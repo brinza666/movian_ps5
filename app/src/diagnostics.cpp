@@ -319,4 +319,7 @@ extern "C" void movian_net_dns_note(int ready, int pool, int resolver, int ntoa)
 {
     movian::diagnostics::record("dns", "ready=%d pool=%d resolver=%d ntoa=%d",
         ready, pool, resolver, ntoa);
+    std::fprintf(stderr, "[movian-dns] ready=%d pool=%d resolver=%d ntoa=%d\n",
+        ready, pool, resolver, ntoa);
+    std::fflush(stderr);
 }

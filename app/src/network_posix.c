@@ -91,6 +91,15 @@ static int dns_lookup_v4(const char *host, struct in_addr *address)
     movian_net_dns_note(1, pool, resolver, ntoa);
     return ntoa >= 0;
 }
+
+void movian_net_dns_probe(void)
+{
+    struct in_addr address;
+    memset(&address, 0, sizeof address);
+    fprintf(stderr, "[movian-dns] probe begin\n");
+    fflush(stderr);
+    (void)dns_lookup_v4("example.com", &address);
+}
 #endif
 
 int movian_net_getaddrinfo(const char *node, const char *service,

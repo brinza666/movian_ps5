@@ -745,6 +745,8 @@ void notify(std::string_view message) noexcept
     (void)sceKernelSendNotificationRequest(0, &notification, sizeof(notification), 0);
 }
 
+extern "C" void movian_net_dns_probe(void);
+
 [[noreturn]] void run(Update update, Draw draw) noexcept
 {
     (void)sceSystemServiceHideSplashScreen();
@@ -806,6 +808,8 @@ void notify(std::string_view message) noexcept
         "eta jailbreak enabled=%d dropped=%d acknowledged=%d data_open=%d status=%u path=%s",
         jailbreak.enabled, jailbreak.dropped, jailbreak.acknowledged, jailbreak.data_open,
         jailbreak.status, jailbreak.path);
+
+    movian_net_dns_probe();
 
     // Returning from main crashes this launch context, so this never ends.
     std::size_t shown = 0;
