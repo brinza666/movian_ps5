@@ -4,6 +4,11 @@
 
 PS5 blocks Remote Play video output for media-player scenes, so a black Remote Play screen during playback is expected and is not a Movian video-rendering bug. Verify video and audio playback with on-console logs, decoder/renderer stats (hardware frames, PCM frames, drops) or an HDMI capture card with HDCP disabled, rather than treating a black Remote Play frame as a failure.
 
+## 2026-12-12 — STPP outbound boolean setting passed on PPSA99456
+
+The Windows bridge flipped `show_extensions` from 1 to 0 and restored 1 on PID 109. It printed `PASS outbound bool show_extensions 1 0 1`, then `RELEASE`, and exited 0. `settings-restored-run2.txt` matches `settings-before-run2.txt`; the flipped file changes only `show_extensions`. `movian-dns-positive-run2.txt` has `[movian-stpp] outbound connected=1 peer=192.168.10.115:42111` and `page url=settings:general`. The control relaunch, PID 110 app id 23, added no outbound line and no page line, and the bridge accepted no second connection. Direct bind still fails with `STPP bind: 13`. Remote numeric, text, and dropdown settings remain open.
+[Build, bridge and console evidence](PORT_LOG.md#2026-12-12--stpp-outbound-boolean-setting).
+
 ## 2026-12-12 — STPP outbound page navigation passed on PPSA99456
 
 PID 99 dialed `192.168.10.115:42111` and logged `[movian-stpp] outbound connected=1 peer=192.168.10.115:42111`, then `page url=page:home`, `page url=movian:plugins`, and `page url=page:home`. The Windows bridge printed `PASS outbound page page:home movian:plugins page:home`, then `RELEASE`, and exited 0. The control relaunch, PID 100 app id 49175, added no outbound line and no page line, and the bridge accepted no second connection. Direct bind still fails with `STPP bind: 13`. Remote settings remain open.

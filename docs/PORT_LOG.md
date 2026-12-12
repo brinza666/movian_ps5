@@ -1,5 +1,24 @@
 # Playback worktree port log
 
+## 2026-12-12 — STPP outbound boolean setting
+
+STPP outbound boolean setting passed on PPSA99456. On `test/native-playback` at `21d2b7a` plus the uncommitted `tests/stpp_outbound.py` prove_bool, a paired PC bridge changed the disposable Show filename extensions toggle and the title persisted it. The git index was left unstaged. Remote numeric, text, and dropdown settings remain open. Direct `0.0.0.0:42000` bind still returns errno 13. The control relaunch logged `1797093794 [movian-stpp] listen=0 port=42000 error=STPP bind: 13`.
+
+**Build.** The installed eboot matched the 2026-12-12T16:50:14 full `movian-build.cmd` PASS (`E:\ps5-tools\logs\build-status.json`, state PASS, mode self-check+build, exit 0). `scripts/test-ui-stpp.sh` printed `Remote OpenURL and real boolean setting write persisted and pushed` (`host-gate.log`). This acceptance uploaded nothing when the installed hash matched.
+
+| Artifact | SHA-256 |
+| --- | --- |
+| eboot.bin | `42e7d1f363421a7d0a494c8bf3f082cd1337aef626af1b970e5240282bb4df2d` |
+| package zip | `36837b83ca1238f93e3f6dd8cad7825d099d1d6c9ae72b8558e92a238ec72486` |
+
+`kstuff.elf` pid 83 and `elfldr.elf` pid 85 were already running and were left running.
+
+**Positive run.** `E:\strata\Strata\terminal\0.1.78\python\python.exe -u` with `MOVIAN_STPP_MODE=bool` and `MOVIAN_STPP_HOLD_S=240` bound `192.168.10.115:42111`. FTP 2121 stored `PPSA99456\n192.168.10.115\n42111\n` as `/mnt/sandbox/PPSA99456_000/download0/movian-stpp-bridge.request` while PID 109 was running. The title consumed that file. The bridge accepted only `192.168.10.238` and printed `INSTANCE 378dfd5c45b7f443a4fff9aa3ea2195fd646210cb27c4ff190d4aa224af4371e`, `FLIP show_extensions 1 0`, and `PASS outbound bool show_extensions 1 0 1`. `movian-dns-positive-run2.txt` contains `[movian-stpp] outbound connected=1 peer=192.168.10.115:42111` and `page url=settings:general`. `settings-flipped-run2.txt` differs only by `show_extensions=0`. `settings-restored-run2.txt` matches `settings-before-run2.txt`.
+
+**Control relaunch.** PID 109 was stopped. `games_launch` of PPSA99456 came up as PID 110, app id 23. `movian-dns-control-run2.txt` has the probe and `ntoa=0` lines only. `settings-control-run2.txt` matches `settings-before-run2.txt`. Creating the release file made the same bridge print `RELEASE` and exit 0, with no `FAIL` and no second `ACCEPTED`.
+
+An earlier bridge printed the same PASS and was killed while HOLDING (`bridge-hold-killed.log`, `bridge-run.exit` left as `exit=`). That run is not the acceptance. Evidence directory: `E:\ps5-tools\logs\stpp-bool-42e7d1f3\`.
+
 ## 2026-12-12 — STPP outbound page navigation
 
 STPP outbound page navigation passed on PPSA99456. On `test/native-playback` at `7b20c44` plus the uncommitted navigation changes, PPSA99456 opened one TCP session to a paired PC bridge. The bridge subscribed to `navigators/current/currentpage/url`, sent OpenURL `movian:plugins`, then Back, and saw `page:home`, `movian:plugins`, `page:home`. The title appended the same three `page url=` lines. The git index was left unstaged. Remote settings remain open. Direct `0.0.0.0:42000` bind still returns errno 13.
