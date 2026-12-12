@@ -1,49 +1,57 @@
 ---
 name: movian-ps5-port
-description: Port Movian to PS5 as a native ShadowMountPlus title (PPSA99455) following VLC for PS5. Use when building, deploying, or extending Movian on this workstation; when the user mentions movian_ps5, PPSA99455, movian-go on PS5, or the VLC-style rewrite.
+description: Port Movian to PS5 as a native ShadowMountPlus title, tested as PPSA99456 with production PPSA99455 preserved, following VLC for PS5. Use when building, deploying, or extending Movian on this workstation; when the user mentions movian_ps5, PPSA99455, PPSA99456, movian-go on PS5, or the VLC-style rewrite.
 ---
 
 # Movian PS5 port
 
 ## Load first
 
-1. `docs/NEW_SESSION.md` — workstation facts, first commands
-2. `docs/ARCHITECTURE.md` — native title, not Go, not 9021
-3. `docs/PORTING_PLAN.md` — current phase and done-when
-4. `docs/STATUS.md` — do not contradict this table
-5. `docs/M7_CAPABILITIES.md` — official M7 (live WSL 7.0.273 + Android 7.0.288)
+1. `AGENTS.md` - authority and the three guardrails
+2. `docs/STATUS.md` - do not contradict this table
+3. `docs/NEW_SESSION.md` - workstation facts, first commands
+4. `docs/ARCHITECTURE.md` - native title, not Go, not 9021
+5. `docs/PORTING_PLAN.md` - current phase and done-when
+6. `docs/M7_CAPABILITIES.md` - official M7 (live WSL 7.0.273 + Android 7.0.288)
 
-Repo: `C:\Users\brinza\Documents\deep\movian_ps5`
-Remote: https://github.com/brinza666/movian_ps5
+Related skills: [movian-ps5-dev-loop](../movian-ps5-dev-loop/SKILL.md) for build, deploy and verify; [ps5upload-ops](../ps5upload-ops/SKILL.md) for PS5Upload MCP, shell, payloads and logs.
+
+Checkout: `/home/brinza/work/movian_ps5` in WSL Ubuntu-24.04 (user `brinza`), branch `test/native-playback`. Windows view: `\\wsl.localhost\Ubuntu-24.04\home\brinza\work\movian_ps5`.
+Remote: https://github.com/brinza666/movian_ps5 (do not push unless asked)
 Console: `192.168.10.238`
+
+## Verified state (Milestone 1, 2026-12-12)
+
+- DNS: `sceNetResolver` resolved `example.com` on the console (`ntoa=0`). Evidence: `docs/M1_DNS_PROBE.md`.
+- Sandbox access: the opt-in lift reported `enabled=1 dropped=1 acknowledged=1 data_open=1 status=5`. Evidence: `docs/M1_SANDBOX.md`.
+- Not yet shown: a successful HTTP fetch, torrent playback or an STPP round trip. Pick the next unfinished acceptance test from `docs/STATUS.md`.
+- The older "no sandbox lift" and v60-v64 notes in `docs/STATUS.md` and `docs/STPP_V64_CONSOLE.md` are history, not restrictions.
 
 ## Non-negotiable
 
-- Ship a **folder title** `dist/PPSA99455` / `build/app/PPSA99455`.
-- Build in **WSL Ubuntu 24.04** with `bash app/build.sh`.
-- Use public **ps5-payload-sdk**, never Sony’s proprietary SDK.
+- Ship a **folder title**. Test builds go to `build/app/PPSA99456` and deploy to `/data/homebrew/PPSA99456`. Production `PPSA99455` is preserved.
+- Build in **WSL Ubuntu 24.04** with `bash app/build.sh` (or `E:\ps5-tools\movian-build.cmd` from Windows). Building and rebuilding are always allowed.
+- Use public **ps5-payload-sdk**, never Sony's proprietary SDK.
 - Do not mark FFmpeg / torrent / plugins **done** unless the live `app/` binary does it.
 - Do not `go build` movian-go for the console. Read it as a spec.
-- Do not send `eboot.bin` to port 9021.
+- Never bare-connect to port 9021 (`nc`, `/dev/tcp`, `Test-NetConnection`, `port-check`). Send payloads through PS5Upload; use `ps5upctl elfldr health` for loader health.
+- Never start `etaHEN_2.5B.bin` while `kstuff.elf` is running.
+- Keep destructive tests on `PPSA99456`; never touch `PPSA99455`.
 - `main` must not return (CRT SIGSEGV). `movian::screen::run` loops.
+- Title access stays default-off; the sandbox lift is an opt-in request supplied separately on the console.
 
 ## Build / deploy
 
-```bash
-export PS5_PAYLOAD_SDK=/home/brinza/.ps5-starter/ps5-payload-sdk
-export PS5_STARTER=/mnt/c/Users/brinza/Documents/deep/ps5-homebrew-starter
-export PS5_HOST=192.168.10.238
-cd /mnt/c/Users/brinza/Documents/deep/movian_ps5
-bash scripts/doctor.sh
-bash app/build.sh
-bash app/build.sh deploy "$PS5_HOST"
+Follow [movian-ps5-dev-loop](../movian-ps5-dev-loop/SKILL.md). In short:
+
+```powershell
+Set-Location -LiteralPath 'E:\ps5-tools'
+& .\movian-build.cmd
+& .\ps5upctl.cmd --addr 192.168.10.238 status
 ```
 
-Windows FTP: `C:\Users\brinza\Documents\deep\tools\ps5-ftp.ps1 -Action ls -Remote /data/homebrew`
-
-ShadowMount: `POST http://192.168.10.238:10101/api/v1/scan` and `/api/v1/games` (POST). Mount: `POST /api/v1/games/mount` `{"title_id":"PPSA99455"}`.
-
-klog: TCP 3232. Success: `createApp PPSA99455`, `EXEC /app0/eboot.bin`.
+Deploy with PS5Upload MCP (`http://127.0.0.1:19113/mcp`): `games_stop`, `upload_file`/`upload_dir`, `jobs_wait`, `games_launch` with `title_id=PPSA99456`. Read runtime logs with `shell_run` from `/mnt/sandbox/PPSA99456_000/download0/` (`movian-ps5.log`, `movian-dns.txt`) plus `ps5upctl klog`.
+Success in klog: `createApp PPSA99456`, `EXEC /app0/eboot.bin`.
 
 ## Code map
 
@@ -51,21 +59,20 @@ klog: TCP 3232. Success: `createApp PPSA99455`, `EXEC /app0/eboot.bin`.
 | --- | --- |
 | `app/src/main.cpp` | entry |
 | `app/src/ui.cpp` | four places |
-| `app/src/screen.cpp` | VideoOut compositor (from starter / Breeze / boilerplate) |
+| `app/src/screen.cpp` | VideoOut compositor and runtime probes |
 | `app/src/pad.cpp` | DualSense |
 | `app/sce_sys/param.json` | identity; Media category 65536 |
-| `archive/` | frozen failures — harvest files, do not build the tree |
+| `archive/` | frozen failures - harvest files, do not build the tree |
 | `plugins/repo.json` | alternate Movian plugin feed |
 
-## References (read, don’t vendor wholesale)
+## References (read, don't vendor wholesale)
 
-- https://github.com/ZiZc3/VLC — `ps5/build-title.sh`, `src/platform_ps5.c`, `ps5/modules/ps5vdec.c`
-- https://github.com/czz/movian-go — `USER_GUIDE.md`, `PLUGINS.md`, `internal/backend/bittorrent`
-- `C:\Users\brinza\Documents\deep\ps5-homebrew-starter\app\src\page_notes.cpp` — list UI
-- `archive/splicer/src/hwdec.c`, `avdec.c`, `bt.c` — local decode/bt sketches
+- https://github.com/ZiZc3/VLC - `ps5/build-title.sh`, `src/platform_ps5.c`, `ps5/modules/ps5vdec.c`
+- https://github.com/czz/movian-go - `USER_GUIDE.md`, `PLUGINS.md`, `internal/backend/bittorrent`
+- https://github.com/YouROK/TorrServer - BitTorrent reference
+- `archive/splicer/src/hwdec.c`, `avdec.c`, `bt.c` - local decode/bt sketches
 
-## Next slice (until PORTING_PLAN says otherwise)
+## Next slice
 
-Phase 1: Videos lists real files from `/download0` and best-effort USB.
-Keep the title launching after every change. Update `docs/STATUS.md` in
-the same commit as a behaviour change.
+Work one acceptance test at a time, starting from the first unfinished item in `docs/STATUS.md` and `docs/PORTING_PLAN.md` (next after M1: HTTP fetch, then torrent playback, then STPP round trip).
+Keep the title launching after every change. Update `docs/STATUS.md` in the same commit as a behaviour change.
