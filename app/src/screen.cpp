@@ -692,25 +692,31 @@ float Canvas::text_width(std::string_view s, font::Face face, int px, float trac
     return w;
 }
 
-#ifdef MOVIAN_HOST_PREVIEW
-const std::uint32_t *pixels() noexcept
-{
-    return frame;
-}
-
 bool write_ppm(const char *path) noexcept
 {
     FILE *f = fopen(path, "wb");
     if (!f)
         return false;
-    fprintf(f, "P6 %d %d 255\n", width, height);
-    for (const std::uint32_t p : frame)
+    bool ok = fprintf(f, "P6 %d %d 255\n", width, height) > 0;
+    unsigned char row[width * 3];
+    for (int y = 0; ok && y < height; ++y)
     {
-        const unsigned char rgb[3] = {static_cast<unsigned char>(p), static_cast<unsigned char>(p >> 8),
-                                      static_cast<unsigned char>(p >> 16)};
-        fwrite(rgb, 1, 3, f);
+        for (int x = 0; x < width; ++x)
+        {
+            const auto p = frame[y * width + x];
+            row[3 * x] = static_cast<unsigned char>(p);
+            row[3 * x + 1] = static_cast<unsigned char>(p >> 8);
+            row[3 * x + 2] = static_cast<unsigned char>(p >> 16);
+        }
+        ok = fwrite(row, 1, sizeof row, f) == sizeof row;
     }
-    return fclose(f) == 0;
+    return fclose(f) == 0 && ok;
+}
+
+#ifdef MOVIAN_HOST_PREVIEW
+const std::uint32_t *pixels() noexcept
+{
+    return frame;
 }
 
 bool preview(Draw draw, const char *ppm_path) noexcept
@@ -864,7 +870,20 @@ static void probe_http_tracker() noexcept
     }};
     Canvas canvas;
     (void)update();
-    draw(canvas);
+    // Keep the opt-in frame independent of user content and the UI clock.
+    FILE *request = fopen("/app0/movian-pixels.request", "rb");
+    const bool fixture = request != nullptr;
+    if (fixture)
+    {
+        fclose(request);
+        canvas.clear(Color::bg);
+        canvas.rect(0, 0, 641, 479, Color::orange);
+        canvas.rect(641, 0, width - 641, 479, Color::accent);
+        canvas.rect(0, 479, 641, height - 479, Color::green);
+        canvas.rect(width - 1, height - 1, 1, 1, Color::white);
+    }
+    else
+        draw(canvas);
     copy_to(buffers[0].data);
     flush_range(buffers[0].data, used_bytes);
 
@@ -880,6 +899,12 @@ static void probe_http_tracker() noexcept
     if (sceVideoOutSubmitFlip(video, 0, 1, 1) < 0)
         halt("Movian: first flip failed");
     (void)sceVideoOutWaitVblank(video);
+
+    if (fixture)
+    {
+        const bool ok = write_ppm("/download0/movian-pixels.ppm");
+        diagnostics::record("pixels", "flip=1 width=%d height=%d saved=%d", width, height, ok);
+    }
 
     // The jailbreak drop only goes out after the first frame is on screen:
     // the daemon's sandbox lift breaks later sceSysmoduleLoadModule calls,
@@ -937,7 +962,7 @@ static void probe_http_tracker() noexcept
     {
         (void)sceVideoOutWaitVblank(video);
         if (handshake.server) handshake.tick();
-        if (!update())
+        if (!update() && !(fixture && flip == 2))
             continue;
         const std::size_t back = shown ^ 1U;
         draw(canvas);

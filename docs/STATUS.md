@@ -4,6 +4,40 @@
 
 PS5 blocks Remote Play video output for media-player scenes, so a black Remote Play screen during playback is expected and is not a Movian video-rendering bug. Verify video and audio playback with on-console logs, decoder/renderer stats (hardware frames, PCM frames, drops) or an HDMI capture card with HDCP disabled, rather than treating a black Remote Play frame as a failure.
 
+## 2026-12-12 - Remote framebuffer fixture passed on PPSA99456
+
+On `test/native-playback` at `2edcd52` plus this change, `app/src/screen.cpp`
+and `screen.hpp` share the row-based PPM writer with host preview.
+An optional `/app0/movian-pixels.request` selects a fixed Canvas scene
+for flip 1. After successful submission and vblank the title saves the
+same CPU frame to `/download0/movian-pixels.ppm` and redraws the UI on
+the next tick. The marker applies on every launch until removed.
+
+Full self-check and build exited 0 at 19:54:33 local. PS5Upload completed
+both uploads. Eboot matched at 8,396,423 bytes and CRC32 `32ab4983`.
+Syslog showed createApp and EXEC for PID 131 (app 40983, sandbox `_014`).
+CLI klog was empty. Startup and PPM mtime both recorded 1797101716.
+The bulk download rejected the sandbox path, so FTP retrieved the
+6,220,817-byte file. Run `python3 tests/framebuffer.py movian-pixels.ppm`
+on the copy. All 2,073,600 RGB pixels matched the independent raster.
+Flipping the final bit in memory correctly failed at (1919, 1079), blue.
+
+Remote Play frame 0.3586 was black at 106 ms. This separate capture path
+tests compositor pixels only. Scanout, HDMI, video content and STPP
+screenshot transport remain unverified. After deleting the test PPM and
+marker, PID 132 (app 49175, sandbox `_015`) logged startup at 1797101765
+and produced no PPM. DNS returned ntoa=0 and title access stayed off.
+STPP bind still returned errno 13. Next test is remote diagnostics during
+a controlled torrent run, including listener shutdown.
+
+Evidence lives in `E:\ps5-tools\logs\pixels-cycle7\`.
+
+| Artifact | SHA-256 |
+| --- | --- |
+| eboot.bin | `ee2b9500487b352f376fb26103a10deeb39de5064c9ea9eef5a310ea136e4029` |
+| PPSA99456.zip | `c7ef9a3cad0f2fa1a3f687cc28876ad0eb2f0135281262570350b35b7e83f6ff` |
+| movian-pixels.ppm | `d0aeb3345378e2a9992669c9a8f1f5bbcae6678be1d4874f9325dead62a285dd` |
+
 ## 2026-12-12 - STPP reconnect during playback passed on PPSA99456
 
 On `test/native-playback` at `7128aab` plus this change, the new

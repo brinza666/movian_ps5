@@ -54,8 +54,9 @@ using Draw = void (*)(Canvas &) noexcept;
 bool preview(Draw draw, const char *ppm_path) noexcept;
 
 // PC builds only (the preview and the simulator): the last frame drawn, row
-// by row, as 0xAABBGGRR pixels; and that frame written as a PPM image.
+// by row, as 0xAABBGGRR pixels.
 [[nodiscard]] const std::uint32_t *pixels() noexcept;
+// Write the current CPU frame as a PPM image on the drawing thread.
 bool write_ppm(const char *path) noexcept;
 
 // Draws into a plain buffer in RAM; run() copies it to the screen. Opacity is
