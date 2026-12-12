@@ -4,6 +4,50 @@
 
 PS5 blocks Remote Play video output for media-player scenes, so a black Remote Play screen during playback is expected and is not a Movian video-rendering bug. Verify video and audio playback with on-console logs, decoder/renderer stats (hardware frames, PCM frames, drops) or an HDMI capture card with HDCP disabled, rather than treating a black Remote Play frame as a failure.
 
+## 2026-12-12 - Corrupt first torrent piece rejected on PPSA99456
+
+SPEC section 2 hash verification passed for the contiguous RAM reader on
+test/native-playback, b5ef589 plus this change. The rolling cache needs
+its own console test. This uses the [seeded HEVC fixture](PORT_LOG.md#2026-12-12--seeded-hevc-playback)
+and its existing TorrServer MatriX.151 / tsynik/torrent v1.2.34 references.
+
+Compile tests/console_http_tracker.c with -DMOVIAN_CORRUPT_FIRST_PIECE
+using cc for build/tracker-corrupt-host and prospero-clang for
+build/tracker-corrupt.elf. Run python3 tests/console_playback.py --corrupt
+and repeat without the flag using the ordinary tracker-host. Both passed.
+The negative test checked every byte through offset 262143, where the
+peer flipped the low bit, then disconnected (peer exit 13 on the next
+request wait). Clean transfer matched 2,640,741 bytes. Both used info hash
+ef264bd06c6a735e6f6a4e112e810ab94bb29cb3. Full self-check+build passed
+20:16:18 local, exit 0. ZIP integrity passed. Both uploads finished done.
+Installed eboot CRC32 2974736527 (8,398,199 bytes), unchanged descriptor
+CRC32 3427277584 (357 bytes) as movian-diagnostics-test.request.
+
+* PID 147 (_024), corrupt peer, start 1797103004. HTTP 200, one candidate,
+  RAM 2,654,208 bytes. At 22803735 ms remote-diagnostics.log recorded
+  `hash rejection piece=0 offset=0 waiting=1 read_bytes=0`. The one-byte
+  read in app/src/torrent_peer.cpp ran before finish(false) could mask
+  access. The title logged an invalid hash without opening playback.
+* PID 149 (_025), clean peer, same binary and request, start 1797103034.
+  First verified piece 262144 bytes, first HEVC hardware frame at
+  22833519 ms before completion, 11 verified pieces at 22834097 ms,
+  picture after 3 s seek at frame 32. Audio drain reported 40065 drops.
+  Both runs used file fallback (42001 bind errno 13), DNS ntoa=0,
+  access disabled. Direct LAN diagnostics remains open.
+* Removed the descriptor, verified ENOENT and normal startup at 1797103054
+  on PID 150 (_026), focus 8215. CLI klog showed splash activity.
+  Syslog confirmed createApp and EXEC for all three launches. Remote Play
+  frames 0.3988, 0.3998 and 0.4002 were black at 91, 103 and 90 ms.
+  Logs and test binaries are under E:\ps5-tools\logs\hash11.
+
+| Artifact | SHA-256 |
+| --- | --- |
+| Prebuild eboot.bin | `28be7cf929b38ce570e13855dc64630c7986dd12de40c6c2ccb4e6330dc540dd` |
+| Prebuild ZIP | `72e76da9f175db31292470ba34809228cf33d78a0fa339e14f2fcfee71ae527b` |
+| eboot.bin | `32e95124f2a41bcc77e03b8254471b980d0669c4115d4ef0fd75e97b6c7849d9` |
+| PPSA99456.zip | `7d9374a2e745273e2c335cb8b7e5f79a043b35d559342d9a99ae48ab31b580ab` |
+| tracker-corrupt.elf | `a75f4051162b112be85732521beb397c9bd067a4d8ea936932b530e35a2e5f83` |
+
 ## 2026-12-12 - Diagnostics host race fixed and post-DNS bind tested
 
 On `test/native-playback` at `46a4eb2` plus the working changes, the

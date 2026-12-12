@@ -73,6 +73,10 @@ static int seed_clip(int fd)
         reply[4] = 7;
         memcpy(reply + 5, fields, 8);
         if (fread(reply + 13, 1, n, clip) != n) return 14;
+#ifdef MOVIAN_CORRUPT_FIRST_PIECE
+        // Flip only the last byte of piece zero on the wire.
+        if (pos + n == span) reply[13 + n - 1] ^= 1;
+#endif
         for (size_t sent = 0; sent < 13 + n; )
         {
             ssize_t count = send(fd, reply + sent, 13 + n - sent, 0);

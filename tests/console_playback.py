@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Run from the repo root after compiling console_http_tracker.c to build/tracker-host."""
+import argparse
 import hashlib
 import http.client
 from pathlib import Path
@@ -18,7 +19,7 @@ def descriptor(clip, span):
             hashlib.sha1(info).digest())
 
 
-def check_peer(clip, span, digest):
+def check_peer(clip, span, digest, corrupt=False):
     peer_id = b"-MV0029-000000000123"
 
     def encode(data):
@@ -50,18 +51,27 @@ def check_peer(clip, span, digest):
             index, offset = divmod(pos, span)
             sock.sendall(struct.pack("!IBIII", 13, 6, index, offset, len(block)))
             assert reader.read(13) == struct.pack("!IBII", 9 + len(block), 7, index, offset)
+            if corrupt and pos + len(block) == span:
+                assert reader.read(len(block)) == block[:-1] + bytes([block[-1] ^ 1])
+                return
             assert reader.read(len(block)) == block
 
 
 if __name__ == "__main__":
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--corrupt", action="store_true",
+                        help="check tracker-corrupt-host built with -DMOVIAN_CORRUPT_FIRST_PIECE")
+    args = parser.parse_args()
     media = Path("app/assets/hevc-test.mp4").read_bytes()
     request, info_hash = descriptor(media, 262144)
-    with subprocess.Popen(["build/tracker-host"]) as server:
+    binary = "build/tracker-corrupt-host" if args.corrupt else "build/tracker-host"
+    with subprocess.Popen([binary]) as server:
         try:
-            check_peer(media, 262144, info_hash)
-            assert server.wait(timeout=3) == 0
+            check_peer(media, 262144, info_hash, args.corrupt)
+            assert server.wait(timeout=3) == (13 if args.corrupt else 0)
         finally:
             if server.poll() is None:
                 server.terminate()
     Path("build/movian-playback-test.request").write_bytes(request)
-    print("Verified", len(media), "bytes, info hash", info_hash.hex())
+    print("Verified single-bit corruption at offset 262143" if args.corrupt else
+          f"Verified {len(media)} bytes", "info hash", info_hash.hex())

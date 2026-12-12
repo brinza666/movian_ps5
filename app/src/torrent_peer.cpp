@@ -1147,7 +1147,16 @@ bool download(const char *descriptor, const char *address, char (&path)[384],
         unsigned char actual[20];
         if (!problem && (!sha1(piece, length, actual) ||
                          std::memcmp(actual, info.pieces + 20 * i, 20)))
+        {
+            // Probe the rejected boundary before finish(false) masks all reads.
+            unsigned char byte;
+            std::size_t count = 0;
+            const auto result = stream.read(written, &byte, 1, count);
+            diagnostics::record("peer", "hash rejection piece=%u offset=%llu waiting=%d read_bytes=%zu",
+                                i, static_cast<unsigned long long>(written),
+                                result == VerifiedFile::ReadResult::waiting, count);
             problem = "Peer sent a piece with an invalid hash";
+        }
         if (!problem && !stream.append_verified(piece, length))
             problem = "Could not buffer verified torrent piece";
         if (!problem)
