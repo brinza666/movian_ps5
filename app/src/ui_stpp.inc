@@ -158,10 +158,11 @@ void note_stpp_page() noexcept {
     const std::string url=current_page_url();
     static std::string logged;
     if(url==logged) return;
+    logged=url;
+    diagnostics::record("stpp","page url=%s",url.c_str());
     if(FILE *file=std::fopen(MOVIAN_DOWNLOAD0 "/movian-dns.txt","a")) {
         std::fprintf(file,"[movian-stpp] page url=%s\n",url.c_str());
         std::fclose(file);
-        logged=url;
     }
 }
 
@@ -315,11 +316,14 @@ bool publish_properties() {
         stpp::Node node; node.id=id; node.type=stpp::Type::Directory;
         b.at(logs).children.push_back(id); b.graph.nodes.push_back(std::move(node));
         // Scalar IDs are stable for a retained record, independent of its slot.
-        for(int field=0;field<3;++field) {
-            stpp::Node value; value.id=static_cast<uint32_t>(0x40000000u+((entries[i].sequence%0x0fffffffu)*3)+field);
+        for(int field=0;field<4;++field) {
+            stpp::Node value; value.id=static_cast<uint32_t>(0x40000000u+((entries[i].sequence%0x10000000u)*4)+field);
             value.type=field==2?stpp::Type::Integer:stpp::Type::String;
-            value.name=field==0?"prefix":field==1?"message":"severity";
-            value.text=field==0?"PS5":entries[i].text; value.integer=1;
+            value.name=field==0?"prefix":field==1?"message":field==2?"severity":"sequence";
+            // STPP integers are signed 32-bit. Preserve the full session counter.
+            if(field==3) value.text=std::to_string(entries[i].sequence);
+            else if(field==2) value.integer=1;
+            else value.text=field==0?"PS5":entries[i].text;
             b.at(id).children.push_back(value.id); b.graph.nodes.push_back(std::move(value));
         }
     }

@@ -9,6 +9,7 @@ LAN address the PS5 can dial.
 
 MOVIAN_STPP_EXPECT_PEER defaults to 192.168.10.238. MOVIAN_STPP_HOLD_S and
 MOVIAN_STPP_RELEASE keep the backhaul listening for the control relaunch.
+MOVIAN_STPP_MODE=logs tests live log entries and reconnect directly on the backhaul.
 MOVIAN_STPP_MODE=nav proves OpenURL movian:plugins and Back to page:home.
 MOVIAN_STPP_MODE=bool flips the Show filename extensions toggle over the live
 settings model, holds it until MOVIAN_STPP_RESTORE appears (or 90 s elapse),
@@ -104,6 +105,10 @@ def ws_send(sock, payload, opcode=2):
 
 def ws_connect(port):
     sock = socket.create_connection(("127.0.0.1", port), 10)
+    return ws_upgrade(sock, port)
+
+
+def ws_upgrade(sock, port):
     key = base64.b64encode(os.urandom(16)).decode("ascii")
     request = (
         "GET /api/stpp HTTP/1.1\r\n"
@@ -808,6 +813,90 @@ def restore_name(reader, target, value_sid, origin, fixture):
     print(f"PASS outbound text system_name {origin} {fixture} {origin}", flush=True)
 
 
+def log_session(sock, expected):
+    reader = Frames(*ws_upgrade(sock, sock.getsockname()[1]))
+    ws_send(sock, b"\x00\x03\x00")
+    hello = reader.frame(10)
+    if len(hello) != 19 or hello[:2] != b"\x00\x03" or hello[2:18] == bytes(16):
+        raise Fail("log session handshake")
+    ws_send(sock, subscribe_message(1, 0, ["navigators", "current", "currentpage", "url"]))
+    page = current_page(reader)
+    if expected == "page:home" and page == "movian:plugins":
+        ws_send(sock, action_message(0, ("navigators", "current", "eventSink"), ["Back"]))
+        wait_page(reader, expected)
+    elif page != expected:
+        raise Fail("unexpected starting page")
+    ws_send(sock, subscribe_message(2, 0, ["logbuffer"]))
+    return reader
+
+
+def log_vector(reader):
+    deadline = time.monotonic() + 10
+    while time.monotonic() < deadline:
+        event = decode_notification(reader.frame(deadline - time.monotonic()))
+        if event["subscription"] == 2 and event["kind"] == 6 and event["refs"]:
+            return event["refs"]
+    raise Fail("missing log additions")
+
+
+def page_entry(reader, ref, page):
+    fields = ("prefix", "severity", "message", "sequence")
+    for sid, field in enumerate(fields, 3):
+        ws_send(reader.sock, subscribe_message(sid, ref, [field]))
+    values = {}
+    deadline = time.monotonic() + 10
+    while len(values) < 4 and time.monotonic() < deadline:
+        event = decode_notification(reader.frame(deadline - time.monotonic()))
+        sid = event["subscription"]
+        if 3 <= sid <= 6:
+            values[sid] = event.get("value")
+    if (values.get(3) != "PS5" or values.get(4) != 1
+            or not str(values.get(5)).endswith(" [stpp] page url=" + page)
+            or not isinstance(values.get(6), str) or not values[6].isdecimal()):
+        print("fields", values.get(3), values.get(4), values.get(6),
+              "page match", str(values.get(5)).endswith(" [stpp] page url=" + page), flush=True)
+        raise Fail("unexpected log fields for " + page)
+    print("ENTRY", values[6], values[3], values[4], values[5], flush=True)
+    return int(values[6])
+
+
+def prove_logs(backhaul, wait_s):
+    back = action_message(0, ("navigators", "current", "eventSink"), ["Back"])
+    with accept_console(backhaul, wait_s) as sock:
+        # Allow the first periodic snapshot to replace the pre-connect graph.
+        time.sleep(0.6)
+        reader = log_session(sock, "page:home")
+        initial = log_vector(reader)
+        ws_send(sock, open_url_message("movian:plugins"))
+        ref = log_vector(reader)[-1]
+        if ref in initial:
+            raise Fail("expected a new log reference")
+        last = page_entry(reader, ref, "movian:plugins")
+        # Intentionally miss two log updates while watching the page independently.
+        ws_send(sock, struct.pack("<BI", 2, 2))
+        ws_send(sock, back)
+        wait_page(reader, "page:home")
+        ws_send(sock, open_url_message("movian:plugins"))
+        wait_page(reader, "movian:plugins")
+    with accept_console(backhaul, 25) as sock:
+        reader = log_session(sock, "movian:plugins")
+        refs = log_vector(reader)
+        if len(refs) < 3:
+            raise Fail("missing retained entries")
+        newest = page_entry(reader, refs[-1], "movian:plugins")
+        if newest != last + 2 or page_entry(reader, refs[-2], "page:home") != last + 1:
+            raise Fail("missed sequence not recovered")
+        if page_entry(reader, refs[-3], "movian:plugins") != last:
+            raise Fail("sequence changed across reconnect")
+        ws_send(sock, back)
+        wait_page(reader, "page:home")
+        print(f"PASS logbuffer gap {last} -> {newest}, recovered {last+1}", flush=True)
+        extras = []
+        threading.Thread(target=watch_extra, args=(backhaul, extras, threading.Event()),
+                         daemon=True).start()
+        return hold_open(extras)
+
+
 def hold_open(extras):
     release = os.environ.get("MOVIAN_STPP_RELEASE", "")
     try:
@@ -837,6 +926,9 @@ def main():
     wait_s = float(os.environ.get("MOVIAN_STPP_WAIT_S", "120"))
     address = route_ipv4()
     backhaul = bind_backhaul(address)
+    if os.environ.get("MOVIAN_STPP_MODE") == "logs":
+        print(f"BACKHAUL {address}:{backhaul.getsockname()[1]}", flush=True)
+        return prove_logs(backhaul, wait_s)
     control = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
     control.bind(("127.0.0.1", 0))
     control.listen(1)

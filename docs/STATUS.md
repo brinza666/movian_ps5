@@ -4,6 +4,43 @@
 
 PS5 blocks Remote Play video output for media-player scenes, so a black Remote Play screen during playback is expected and is not a Movian video-rendering bug. Verify video and audio playback with on-console logs, decoder/renderer stats (hardware frames, PCM frames, drops) or an HDMI capture card with HDCP disabled, rather than treating a black Remote Play frame as a failure.
 
+## 2026-12-12 - STPP live log buffer passed on PPSA99456
+
+On `test/native-playback` at `088b472` plus this change, `app/src/ui_stpp.inc`
+records page transitions in the diagnostics ring. Each log entry exposes its
+session sequence as a decimal string to preserve all 64 bits. This extends
+the [M7 log model](REMOTE_CONTROL_STPP.md). Prefix PS5 and severity 1 remain
+fixed. Other severity levels and recovery after ring eviction are untested.
+
+With `MOVIAN_STPP_MODE=logs`, `tests/stpp_outbound.py` subscribed directly
+over the outbound socket on PID 124 (app 49175, sandbox `_007`). Opening
+Plugins pushed a new child with sequence 16, prefix PS5, severity 1 and
+message `20443707 [stpp] page url=movian:plugins`. The client unsubscribed
+from logs, verified Home then Plugins through the page subscription, closed
+TCP and accepted a new connection from the same title. The new snapshot
+ended at 18. Reading its children recovered Home at 17 and the original
+Plugins entry at 16. Back restored Home.
+
+The previous PID consumed the first request before shutdown. The first
+PID 124 attempt also failed the field check. The passing run used a 600 ms
+startup wait before subscribing. The control relaunch (PID 125, app 57367,
+`_008`) made no connection before bridge release. Both launches reported
+title access disabled. Direct bind still failed with errno 13.
+
+Full self-check and build exited 0 at 19:35:14 local. Seven protocol tests
+passed on Windows and WSL. PS5Upload completed the upload and FTP readback
+matched all 8,387,479 bytes. CLI klog was empty. Syslog captured createApp
+and EXEC for PID 124. Remote Play frame `0.3248` was black at 89 ms.
+Evidence is in `E:\ps5-tools\logs\logbuffer-cycle4\`, including `bridge.log`,
+`movian-dns.txt`, `movian-ps5.log` and `syslog.txt`.
+
+| Artifact | SHA-256 |
+| --- | --- |
+| eboot.bin | `0e2b9dddbccbe2546a1446cbc52196cb0f17eb82a3571e38666430c983c47342` |
+| PPSA99456.zip | `5e33a4e98b5d129f9ee152112677825eab1be7ffeb5ea2687651ecac2a1037b4` |
+
+Next STPP test is remote artwork retrieval and cancellation.
+
 ## 2026-12-12 - STPP remote playback and seek passed on PPSA99456
 
 On `test/native-playback` at `95c816f` plus this change, `app/src/ui_stpp.inc`
