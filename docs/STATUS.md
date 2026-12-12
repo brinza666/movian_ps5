@@ -4,6 +4,41 @@
 
 PS5 blocks Remote Play video output for media-player scenes, so a black Remote Play screen during playback is expected and is not a Movian video-rendering bug. Verify video and audio playback with on-console logs, decoder/renderer stats (hardware frames, PCM frames, drops) or an HDMI capture card with HDCP disabled, rather than treating a black Remote Play frame as a failure.
 
+## 2026-12-12 - HTTP tracker replacement passed on PPSA99456
+
+SPEC section 2, phase 3, test/native-playback from d864656.
+[WSL M7 7.0.273 tracker options](M7_CAPABILITIES.md) and
+[TorrServer MatriX.151 and tsynik/torrent v1.2.34 source paths](PORT_LOG.md#2026-12-12--controlled-http-tracker).
+In app/src/ui.cpp the optional movian-retracker-replace.request selects
+TCP and Replace for one RAM job without changing saved settings.
+app/src/torrent_peer.cpp checks the exact loopback set after configure_trackers
+and before any announce. Repeat the Add fixture procedure below with this
+request filename. Both Python host runs verified 2640741 bytes.
+
+Full self-check+build passed 21:32:31 local, exit 0. ZIP integrity passed.
+Uploads completed with matching sizes and CRC32 for eboot (8403335 bytes,
+098f1a07), list (32, 18d55532), public (345, 1c433086) and private (357, cc481b10).
+SHA-256 values for build/app
+
+- PPSA99456/eboot.bin 0d445ae5b79b5ce28bb4ce06efef0d12e38d15aeceb33b331a685eb1a24a8596
+- PPSA99456.zip ffa778472ea7b71be2db95a5f906beaa58ea2cbcd5ad16edcf7c5c2997af1605
+
+| Fixture | PID / focus / sandbox | Sole HTTP listener | 11 pieces verified (ms) | Audio dropped |
+| --- | --- | --- | --- | --- |
+| Public | 196 / 40983 / _054 | Replacement 48643 | 27393797 | 38017 |
+| Private | 198 / 49175 / _055 | Original 48641 | 27436850 | 40065 |
+
+Both diagnostics logs show one effective tracker, one HTTP 200 announce,
+one candidate, 2640741 verified bytes and HEVC drain at 211 hardware frames.
+Ports follow from the endpoint check and separate test listeners. Remote Play
+frames 0.5455 and 0.5471 were black (84 and 80 ms old). Sandbox logs, focus,
+CLI klog and syslog under E:\ps5-tools\logs\replace-cycle9. Public klog was
+empty. Syslog confirmed createApp, EXEC and peer exits 0 (195 and 197).
+Removed both fixture files, confirmed absence and normal playlist restart
+1797107663, PID 199, focus 57367, _056. STPP bind still returned 13.
+Next check is tracker removal with private announce preservation.
+Persisted selection, HTTPS and desktop mode parity remain open.
+
 ## 2026-12-12 - HTTP retracker addition passed on PPSA99456
 
 SPEC section 2, phase 3, test/native-playback from d144066.

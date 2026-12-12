@@ -2336,7 +2336,7 @@ void *download_torrent(void *opaque) noexcept
 void start_torrent_download(const char *peer, torrent::CacheProbe probe = torrent::CacheProbe::none,
                             torrent::TrackerProtocols protocols = static_cast<torrent::TrackerProtocols>(
                                 settings::get().torrent_tracker_protocols),
-                            bool retracker_test = false) noexcept
+                            torrent::RetrackersMode test_mode = torrent::RetrackersMode::original) noexcept
 {
     auto &job = g_torrent_job;
     if (g_torrent_metadata.stream_only && !settings::get().torrent_progressive)
@@ -2354,8 +2354,8 @@ void start_torrent_download(const char *peer, torrent::CacheProbe probe = torren
     job.options = {{d.torrent_cache_mib, d.torrent_read_ahead, d.torrent_preload},
                    d.torrent_connections, d.torrent_requests, d.torrent_block_timeout,
                    static_cast<torrent::RetrackersMode>(d.torrent_retrackers),
-                   protocols, probe, retracker_test};
-    if (retracker_test) job.options.retrackers = torrent::RetrackersMode::add;
+                   protocols, probe, test_mode != torrent::RetrackersMode::original};
+    if (job.options.retracker_test) job.options.retrackers = test_mode;
     diagnostics::record("torrent", "start cache=%d source=%s protocols=%u connections=%u requests=%u",
                         static_cast<int>(job.storage), peer[0] ? "direct peer" : "tracker",
                         static_cast<unsigned>(protocols), d.torrent_connections, d.torrent_requests);
@@ -2453,13 +2453,23 @@ void start_seeded_playback_test() noexcept
             break;
         }
     }
-    bool retracker_test = false;
+    auto test_mode = torrent::RetrackersMode::original;
     if (!data)
     {
         request = MOVIAN_APP0 "/movian-retracker-add.request";
         data = input::read_bounded(request, 1024, length);
-        retracker_test = data != nullptr;
-        if (retracker_test) protocols = torrent::TrackerProtocols::tcp;
+        if (data) test_mode = torrent::RetrackersMode::add;
+    }
+    if (!data)
+    {
+        request = MOVIAN_APP0 "/movian-retracker-replace.request";
+        data = input::read_bounded(request, 1024, length);
+        if (data) test_mode = torrent::RetrackersMode::replace;
+    }
+    const bool retracker_test = test_mode != torrent::RetrackersMode::original;
+    if (retracker_test)
+    {
+        protocols = torrent::TrackerProtocols::tcp;
     }
     const bool diagnostic_test = data != nullptr;
     if (!data)
@@ -2506,7 +2516,7 @@ void start_seeded_playback_test() noexcept
                    diagnostics::lan_enabled() ? "Seeded diagnostics LAN 42001" :
                                                "Seeded diagnostics file fallback");
     }
-    start_torrent_download("", probe, protocols, retracker_test);
+    start_torrent_download("", probe, protocols, test_mode);
 }
 
 bool finish_torrent_download() noexcept
