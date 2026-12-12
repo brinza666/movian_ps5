@@ -133,6 +133,27 @@ void property_command(const stpp::Command &command) noexcept {
     else screen::notify("This remote action is not implemented yet");
 }
 
+std::string current_page_url() {
+    const bool settings_page=g_overlay==Overlay::settings || g_overlay==Overlay::setting_detail;
+    if(settings_page)
+        return g_settings_in_category ? std::string("settings:")+category_uri[g_settings_category] : std::string("settings:");
+    if(g_place==Place::home) return "page:home";
+    const char *key=g_place==Place::plugins ? "plugins" : g_place==Place::videos ? "files" : "torrents";
+    return std::string("movian:")+key;
+}
+
+void note_stpp_page() noexcept {
+    if(!g_property_server.port()) return;
+    const std::string url=current_page_url();
+    static std::string logged;
+    if(url==logged) return;
+    if(FILE *file=std::fopen(MOVIAN_DOWNLOAD0 "/movian-dns.txt","a")) {
+        std::fprintf(file,"[movian-stpp] page url=%s\n",url.c_str());
+        std::fclose(file);
+        logged=url;
+    }
+}
+
 bool publish_properties() {
     static std::vector<std::pair<std::string,uint32_t>> ids{{"global",0}};
     static uint32_t next=1;
@@ -182,8 +203,7 @@ bool publish_properties() {
     auto page=b.dir("page/"+pagekey,"",pages); b.at(pages).selected=page;
     b.at(b.add("currentpage","currentpage",stpp::Type::Void,nav)).link=page;
     b.at(b.add("page/event/"+pagekey,"eventSink",stpp::Type::Void,page)).binding="nav";
-    std::string url=settings_page ? (g_settings_in_category ? std::string("settings:")+category_uri[g_settings_category] : "settings:") :
-        g_place==Place::home ? "page:home" : "movian:"+pagekey;
+    const std::string url=current_page_url();
     b.str(page,"page/url/"+pagekey,"url",url.c_str());
     auto model=b.dir("model/"+pagekey,"model",page);
     b.str(model,"model/type/"+pagekey,"type",settings_page ? "settings" : g_place==Place::home ? "home" : "directory");

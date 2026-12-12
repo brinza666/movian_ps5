@@ -4,6 +4,28 @@
 
 PS5 blocks Remote Play video output for media-player scenes, so a black Remote Play screen during playback is expected and is not a Movian video-rendering bug. Verify video and audio playback with on-console logs, decoder/renderer stats (hardware frames, PCM frames, drops) or an HDMI capture card with HDCP disabled, rather than treating a black Remote Play frame as a failure.
 
+## 2026-12-12 — STPP outbound page navigation passed on PPSA99456
+
+PID 99 dialed `192.168.10.115:42111` and logged `[movian-stpp] outbound connected=1 peer=192.168.10.115:42111`, then `page url=page:home`, `page url=movian:plugins`, and `page url=page:home`. The Windows bridge printed `PASS outbound page page:home movian:plugins page:home`, then `RELEASE`, and exited 0. The control relaunch, PID 100 app id 49175, added no outbound line and no page line, and the bridge accepted no second connection. Direct bind still fails with `STPP bind: 13`. Remote settings remain open.
+[Build, bridge and console evidence](PORT_LOG.md#2026-12-12--stpp-outbound-page-navigation).
+
+## 2026-12-12 — STPP OpenURL page round trip passed on PPSA99456
+
+PID 98 dialed `192.168.10.115:42111` and the bridge pushed OpenURL
+`movian:plugins`; Back returned `page:home`. The title logged
+`[movian-stpp] outbound connected=1 peer=192.168.10.115:42111` followed by
+`page url=page:home`, `page url=movian:plugins` and `page url=page:home`, and
+the bridge printed `PASS outbound page page:home movian:plugins page:home`,
+then `RELEASE` and exited 0. Control relaunches PIDs 99 and 100 logged no
+outbound and no `page url=` lines. Direct bind still fails with `STPP bind: 13`.
+Remote settings writes remain open.
+[Build, bridge and console evidence](PORT_LOG.md#2026-12-12--stpp-openurl-page).
+
+## 2026-12-12 — STPP outbound live property passed on PPSA99456
+
+PID 96 dialed `192.168.10.115:42111` and logged `[movian-stpp] outbound connected=1 peer=192.168.10.115:42111`. The Windows bridge printed `PASS outbound unixtime 1797082438 1797082439` and exited 0. The control relaunch, PID 97, added no outbound line and the bridge accepted no second connection. Direct bind still fails with `STPP bind: 13`. Remote navigation and settings remain open.
+[Build, bridge and console evidence](PORT_LOG.md#2026-12-12--stpp-outbound-live-property).
+
 ## 2026-12-12 — STPP v3 handshakes passed through a file fixture on PPSA99456
 
 Unmodified WSL M7 7.0.273 and a modern WebSocket client each negotiated

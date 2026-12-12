@@ -1,5 +1,155 @@
 # Playback worktree port log
 
+## 2026-12-12 — STPP outbound page navigation
+
+STPP outbound page navigation passed on PPSA99456. On `test/native-playback` at `7b20c44` plus the uncommitted navigation changes, PPSA99456 opened one TCP session to a paired PC bridge. The bridge subscribed to `navigators/current/currentpage/url`, sent OpenURL `movian:plugins`, then Back, and saw `page:home`, `movian:plugins`, `page:home`. The title appended the same three `page url=` lines. The git index was left unstaged. Remote settings remain open. Direct `0.0.0.0:42000` bind still returns errno 13.
+
+**Build.** Full `movian-build.cmd` self-check and build passed at 2026-12-12T15:03:37. `scripts/test-ui-stpp.sh` printed `Remote plugins page OpenURL and Back restored page:home` (`E:\ps5-tools\logs\stpp-nav-42e7d1f3\host-gate.log`). This acceptance did not replace the installed eboot. The running binary matches the tree and the preserved copy.
+
+| Artifact | SHA-256 |
+| --- | --- |
+| eboot.bin | `42e7d1f363421a7d0a494c8bf3f082cd1337aef626af1b970e5240282bb4df2d` |
+| package zip | `04aae0cfc52ebeaaa00d46b76c680e139ddd31a022f00bab46a42a35292f1464` |
+| preserved eboot | `42e7d1f363421a7d0a494c8bf3f082cd1337aef626af1b970e5240282bb4df2d` (`E:\ps5-tools\logs\stpp-nav-42e7d1f3\eboot.bin`) |
+
+`kstuff.elf` pid 83 and `elfldr.elf` pid 85 were already running and were left running.
+
+**Positive run.** Windows bridge `E:\strata\Strata\terminal\0.1.78\python\python.exe` with `MOVIAN_STPP_MODE=nav`, `tests/stpp_outbound.py`. It bound `192.168.10.115:42111` and printed `CONTROL 51150`. FTP 2121 stored `PPSA99456\n192.168.10.115\n42111\n` as `/mnt/sandbox/PPSA99456_000/download0/movian-stpp-bridge.request` while PID 99 was running. The title consumed that file and connected. The bridge accepted only `192.168.10.238` and printed:
+
+```
+INSTANCE 434e066ac235fc63a6eef1b0c5edd64fcebb6b9e2878d23577f6d6bfa7d700f1
+PASS outbound page page:home movian:plugins page:home
+```
+
+`movian-dns-positive2.txt` is PID 99's `movian-dns.txt`: `[movian-stpp] outbound connected=1 peer=192.168.10.115:42111`, then `page url=page:home`, `page url=movian:plugins`, `page url=page:home`. An earlier bridge on PID 98 printed the same PASS and then `FAIL hold timeout` (exit 1) because its 300 s hold ended before the release file. That file is `bridge.log`. It is not the acceptance result.
+
+**Control relaunch.** PID 99 was stopped. `games_launch` of PPSA99456 returned HTTP 502 and PID 100 still came up, app id 49175, focus 49175. The new `movian-dns.txt` (`movian-dns-control2.txt`) has the probe and `ntoa=0` lines only: no outbound line and no page line. `movian-ps5.log` added `1797086154 [movian-stpp] listen=0 port=42000 error=STPP bind: 13`. The held bridge accepted no second connection, printed `RELEASE`, and exited 0 (`bridge-run2.exit`). At record time, focus was still app id 49175, pid 100, title PPSA99456.
+
+Remote Play frame `rp-frame.png` is black and is not the page result. Evidence directory: `E:\ps5-tools\logs\stpp-nav-42e7d1f3\`.
+
+## 2026-12-12 — STPP OpenURL page
+
+On `test/native-playback` with the uncommitted nav working changes, proved the
+STPP OpenURL `movian:plugins` push and the Back return on PPSA99456 against a
+paired PC bridge. The git index was left unstaged.
+
+**Build.** The saved build was reused unchanged, so nothing was uploaded. The
+deployed and preserved eboot hashes matched `42e7d1f3...4df2d` and the plan's
+zip hash. The host gate `scripts/test-ui-stpp.sh` exited 0 with
+`Remote plugins page OpenURL and Back restored page:home` and
+`Shared UI STPP host acceptance passed (inert playback; no PS5/audio claims)`.
+
+| Artifact | SHA-256 |
+| --- | --- |
+| eboot.bin | `42e7d1f363421a7d0a494c8bf3f082cd1337aef626af1b970e5240282bb4df2d` |
+| package zip | `04aae0cfc52ebeaaa00d46b76c680e139ddd31a022f00bab46a42a35292f1464` |
+
+**Bridge and request.** The bridge ran as
+`E:\strata\Strata\terminal\0.1.78\python\python.exe` with `MOVIAN_STPP_MODE=nav`
+from `E:\ps5-tools`, printed `CONTROL`/`BACKHAUL 192.168.10.115:42111`, and
+accepted only `192.168.10.238` with a nonzero instance id. FTP 2121 stored the
+31-byte request `PPSA99456\n192.168.10.115\n42111\n` in the sandbox while the
+title was running; the readback matched byte for byte and the title unlinked
+the file (`stat` afterwards: `No such file or directory`).
+
+**Run 1, pid 98.** The client printed
+
+```
+ACCEPTED 192.168.10.238
+INSTANCE b09be51efdc39d58a479193da670cb943677931835c0e01235db955be3c650bb
+PASS outbound page page:home movian:plugins page:home
+```
+
+and `movian-dns.txt` ended with `[movian-stpp] outbound connected=1
+peer=192.168.10.115:42111`, then `page url=page:home`, `page url=movian:plugins`,
+`page url=page:home`. The control relaunch (pid 99) came up clean. But the
+bridge kept the default 300 s hold and the release file was written too late:
+it printed `FAIL hold timeout` and exited 1. Those logs are kept as evidence
+of the hold limit; the control side of run 1 passed.
+
+**Run 2, pid 99, full pass.** With `MOVIAN_STPP_HOLD_S=600` the bridge printed
+`INSTANCE 434e066ac235fc63a6eef1b0c5edd64fcebb6b9e2878d23577f6d6bfa7d700f1`,
+`PASS outbound page page:home movian:plugins page:home`, and the dns file
+repeated the exact outbound and page-url order. The control leg then stopped
+pid 99 (`games_stop` sigkill, confirmed gone), relaunched PPSA99456 (the launch
+call returned HTTP 502 but pid 100 came up with focus 49175), and its fresh
+`movian-dns.txt` had only the probe/jail lines — no `outbound`, no `page url=`.
+`movian-ps5.log` added
+`1797086154 [movian-stpp] listen=0 port=42000 error=STPP bind: 13`
+(prior line 1797085777, older 1797084170). The release file made the bridge
+print `RELEASE` with zero `EXTRA 192.168.10.238` and exit 0.
+
+Remote Play session 7 returned a black 1280×720 frame during the hold
+(`rp-frame.png`); that is the expected media-scene block and is not the page
+result. Direct `0.0.0.0:42000` bind still returns errno 13 and remote settings
+writes remain open.
+
+Evidence: `E:\ps5-tools\logs\stpp-nav-42e7d1f3\`
+(`host-gate.log`, `bridge.log`, `bridge-run2.log`, `movian-dns-positive.txt`,
+`movian-dns-positive2.txt`, `movian-dns-control2.txt`, `syslog-control.txt`,
+`syslog-run2.txt`, `rp-frame.png`, `rp-frame-note.txt`, `hashes.txt`).
+
+## 2026-12-12 — STPP outbound live property
+
+On `test/native-playback` at `7b20c44` plus the uncommitted outbound changes,
+PPSA99456 opened one TCP session to a paired PC bridge, subscribed the live
+clock, and pushed a changed `unixtime`. The git index was left unstaged.
+Remote navigation and settings remain open. Direct `0.0.0.0:42000` bind
+still returns errno 13.
+
+**Build.** Full `movian-build.cmd` self-check and build passed at
+2026-12-12T14:29:08. The host STPP test printed `outbound connect passed`.
+The tree contained no `movian-stpp-bridge.request`. The previous eboot was
+kept at `E:\ps5-tools\logs\pre-outbound-67dff192.eboot.bin`.
+
+| Artifact | SHA-256 |
+| --- | --- |
+| eboot.bin | `8a675ce93c073ed5171d914a2569e4cbb1223f3f3a3f750d6d3bad37018bcc1e` |
+| package zip | `8043a3da8da03f1770b2a4cab67ab5630cc66a8818df4b0080653e65458d0b2a` |
+| preserved eboot | `67dff1924b06f84d135a8bd7dccdd860d3150bf1ab183c92fc8acaba2ed660ce` |
+
+Uploaded only that eboot to `/data/homebrew/PPSA99456/eboot.bin`. The
+download readback matched the eboot SHA-256. `kstuff.elf` pid 83 and
+`elfldr.elf` pid 85 were already running and were left running.
+
+**No-request launch.** `games_launch` of PPSA99456 returned HTTP 502 and
+the title still came up as pid 96, app id 16407, focus 16407. Syslog has
+`createApp PPSA99456` and `EXEC /app0/eboot.bin`. Its `movian-dns.txt` had
+no `[movian-stpp] outbound` line.
+
+**Bridge.** Windows `py` is not installed. The bridge ran as
+`E:\strata\Strata\terminal\0.1.78\python\python.exe` (Python 3.12.15),
+which is the interpreter `ps5upctl.cmd` uses. It bound `192.168.10.115:42111`,
+the `Find-NetRoute` address for `192.168.10.238`, and printed `CONTROL 64197`.
+Sandbox upload was refused, so FTP 2121 stored and read back
+`PPSA99456\n192.168.10.115\n42111\n` while pid 96 was running. The title's
+listen retry consumed that file and connected. No firewall change was needed.
+
+The client accepted only `192.168.10.238`, required a nonzero instance id,
+and subscribed `clock` then its one child. It printed:
+
+```
+INSTANCE f722515532b8bbb0023a19f6619050156b92c6577efed728913c6d9a3b3b6f5e
+PASS outbound unixtime 1797082438 1797082439
+```
+
+While pid 96 was still running, `movian-dns.txt` ended with
+`[movian-stpp] outbound connected=1 peer=192.168.10.115:42111`.
+The request file was gone. Remote Play session 7 returned a black
+1280×720 frame (`rp-frame.png`, frame id 0.336). That frame is recorded
+and is not the property result.
+
+**Control relaunch.** Stopped pid 96, confirmed no game process, and
+launched PPSA99456 again. The launch call returned HTTP 502; pid 97 came
+up with app id and focus 24599. Syslog has `createApp PPSA99456` and
+`<97> EXEC /app0/eboot.bin`. The new `movian-dns.txt` has no outbound line.
+`movian-ps5.log` added
+`1797082496 [movian-stpp] listen=0 port=42000 error=STPP bind: 13`.
+The held bridge accepted no second connection, printed `RELEASE`, and
+exited 0.
+
+Evidence: `E:\ps5-tools\logs\stpp-outbound-8a675ce9\`.
+
 ## 2026-12-12 — STPP v3 handshakes
 
 On `test/native-playback` at `d901738` plus the working changes, tested the

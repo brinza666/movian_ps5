@@ -377,6 +377,29 @@ int main(int argc,char **argv) {
     assert(plugins::open(keep_plugin,nullptr,kept,plugin_error,sizeof plugin_error)&&kept.count==1);
     g_overlay=Overlay::none;g_place=Place::home;
     puts("Local and native remote Uninstall remove real ZIP/settings/stores, invalidate pages and preserve other plugins");
+    // The snapshot still names the plugin page until the publish throttle runs.
+    pump(200);
+    auto nav_url=wire.subscribe(0,{"navigators","current","currentpage","url"});
+    assert(wire.text(nav_url)=="page:home");
+    wire.open("movian:plugins");
+    assert(wire.text(nav_url)=="movian:plugins");
+    assert(g_place==Place::plugins&&g_plugin_depth==0&&g_overlay==Overlay::none);
+    wire.action(0,"Back",true);
+    assert(wire.text(nav_url)=="page:home");
+    assert(g_place==Place::home&&g_plugin_depth==0);
+    {
+        std::ifstream page_log("download0/movian-dns.txt");
+        assert(page_log);
+        std::string page_line;std::vector<std::string> page_urls;
+        const std::string page_prefix="[movian-stpp] page url=";
+        while(std::getline(page_log,page_line))
+            if(page_line.rfind(page_prefix,0)==0) page_urls.push_back(page_line.substr(page_prefix.size()));
+        assert(page_urls.size()>=3);
+        assert(page_urls[page_urls.size()-3]=="page:home");
+        assert(page_urls[page_urls.size()-2]=="movian:plugins");
+        assert(page_urls.back()=="page:home");
+    }
+    puts("Remote plugins page OpenURL and Back restored page:home");
 
     run_sidebar_action({MenuAction::exit,"Exit"});pump(50);
     assert(host_exits==5&&g_quit==QuitState::idle);

@@ -5,6 +5,7 @@
 #include <atomic>
 #include <cerrno>
 #include <cmath>
+#include <cstdio>
 #include <cstring>
 #include <cstdlib>
 #include <fcntl.h>
@@ -287,11 +288,29 @@ struct Server::Impl {
     pthread_t worker{};
     bool worker_created = false;
     int listener = -1;
+    int outbound_fd = -1;
+    bool outbound = false;
+    uint16_t outbound_port = 0;
+    std::string outbound_peer;
     std::unique_ptr<Connection> probe;
     std::array<uint8_t, 16> instance{};
     void enqueue(Command command) {
         Lock lock(mutex);
         if (commands.size() < 256) commands.push_back(std::move(command));
+    }
+    void note_outbound(bool connected, int err) const {
+#if defined(__PROSPERO__)
+        if (auto *file = std::fopen("/download0/movian-dns.txt", "a")) {
+            if (connected)
+                std::fprintf(file, "[movian-stpp] outbound connected=1 peer=%s\n", outbound_peer.c_str());
+            else
+                std::fprintf(file, "[movian-stpp] outbound connected=0 peer=%s errno=%d\n", outbound_peer.c_str(), err);
+            std::fclose(file);
+        }
+#else
+        (void)connected;
+        (void)err;
+#endif
     }
     void message(Connection &c, const Bytes &b, const Snapshot &s) {
         if (b.empty()) return;
@@ -376,16 +395,28 @@ struct Server::Impl {
         uint64_t seen_revision = UINT64_MAX;
         while (running) {
             { Lock lock(mutex); if (seen_revision != revision) { s = snapshot; seen_revision = revision; } }
-            std::vector<pollfd> fds{{listener, POLLIN, 0}};
+            // Listener POLLIN, or the connecting outbound fd POLLOUT. Never poll fd -1.
+            // Client slots follow that optional first entry.
+            std::vector<pollfd> fds;
+            const bool watch_listener = listener >= 0;
+            const bool watch_outbound = !watch_listener && outbound_fd >= 0;
+            if (watch_listener) fds.push_back({listener, POLLIN, 0});
+            else if (watch_outbound) fds.push_back({outbound_fd, POLLOUT, 0});
+            const size_t client_base = fds.size();
             for (auto &c : clients) {
                 if (c.initialized) update(c, s);
                 fds.push_back({c.fd, short(POLLIN | (c.output_at < c.output.size() ? POLLOUT : 0)), 0});
             }
+            if (fds.empty()) {
+                if (outbound && clients.empty()) bound_port = 0;
+                timespec delay{0, 20000000};
+                nanosleep(&delay, nullptr);
+                continue;
+            }
             const int result = ::poll(fds.data(), fds.size(), 20);
-            if (result < 0 && errno != EINTR) break;
-            // Process the old client list before accepting, keeping poll indices valid.
+            if (result < 0) { if (errno == EINTR) continue; break; }
             for (size_t i=0; i<clients.size(); ++i) {
-                auto &c = clients[i]; auto events = fds[i+1].revents;
+                auto &c = clients[i]; auto events = fds[client_base + i].revents;
                 if (events & (POLLERR | POLLHUP | POLLNVAL)) c.dead = true;
                 if (!c.dead && (events & POLLIN)) {
                     uint8_t buffer[8192]; auto n = recv(c.fd, buffer, sizeof(buffer), 0);
@@ -407,7 +438,8 @@ struct Server::Impl {
                 if (!c.initialized && millis() - c.accepted > 10000) c.dead = true;
             }
             for (auto it=clients.begin(); it!=clients.end();) { if (it->dead) { close(it->fd); it = clients.erase(it); } else ++it; }
-            if (fds[0].revents & POLLIN) {
+            if (outbound && outbound_fd < 0 && clients.empty()) bound_port = 0;
+            if (watch_listener && (fds[0].revents & POLLIN)) {
                 int fd = accept(listener, nullptr, nullptr);
                 if (fd >= 0) {
                     if (clients.size() >= 4 || !nonblock(fd)) close(fd);
@@ -419,8 +451,27 @@ struct Server::Impl {
                     }
                 }
             }
+            if (watch_outbound && (fds[0].revents & (POLLOUT | POLLERR | POLLHUP | POLLNVAL))) {
+                int soerr = 0; socklen_t len = sizeof(soerr);
+                if ((fds[0].revents & POLLNVAL) || getsockopt(outbound_fd, SOL_SOCKET, SO_ERROR, &soerr, &len) < 0)
+                    soerr = (fds[0].revents & POLLNVAL) ? EBADF : errno;
+                const int fd = outbound_fd;
+                outbound_fd = -1;
+                if (!soerr) {
+                    bound_port = outbound_port;
+                    note_outbound(true, 0);
+                    if (!clients.empty()) close(fd);
+                    else { Connection born; born.fd = fd; clients.push_back(std::move(born)); }
+                } else {
+                    note_outbound(false, soerr);
+                    close(fd);
+                    bound_port = 0;
+                    break;
+                }
+            }
         }
         for (auto &c : clients) close(c.fd);
+        if (outbound_fd >= 0) { close(outbound_fd); outbound_fd = -1; }
         running = false;
     }
     static void *run_entry(void *value) { static_cast<Impl *>(value)->run(); return nullptr; }
@@ -486,11 +537,72 @@ bool Server::start(uint16_t port, const std::string &address) {
     }
     p.worker_created = true; return true;
 }
+bool Server::connect_peer(const std::string &ipv4, uint16_t port) {
+    stop();
+    auto &p = *impl_;
+    sockaddr_in sa{};
+    sa.sin_family = AF_INET;
+    sa.sin_port = htons(port);
+#if defined(__PROSPERO__)
+    sa.sin_len = sizeof(sa);
+#endif
+    std::string failure;
+    if (inet_pton(AF_INET, ipv4.c_str(), &sa.sin_addr) != 1)
+        failure = "STPP requires a numeric IPv4 address";
+    else if (!port)
+        failure = "STPP requires a nonzero port";
+    else if (!entropy(p.instance.data(), p.instance.size()))
+        failure = "STPP instance entropy unavailable";
+    else {
+        const int fd = socket(AF_INET, SOCK_STREAM, 0);
+        if (fd < 0) failure = "STPP socket: " + std::to_string(errno);
+        else {
+            if (!nonblock(fd)) failure = "STPP nonblock: " + std::to_string(errno);
+            else {
+#ifdef SO_NOSIGPIPE
+                int one = 1;
+                setsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, &one, sizeof(one));
+#endif
+                if (connect(fd, reinterpret_cast<sockaddr *>(&sa), sizeof(sa)) < 0 &&
+                    errno != EINPROGRESS && errno != EWOULDBLOCK)
+                    failure = "STPP connect: " + std::to_string(errno);
+            }
+            if (!failure.empty()) close(fd);
+            else {
+                p.listener = -1;
+                p.outbound_fd = fd;
+                p.outbound = true;
+                p.outbound_port = port;
+                p.outbound_peer = ipv4 + ":" + std::to_string(static_cast<unsigned>(port));
+            }
+        }
+    }
+    { Lock lock(p.mutex); p.failure = failure; }
+    if (!failure.empty()) return false;
+    p.running = true;
+    const int result = pthread_create(&p.worker, nullptr, Impl::run_entry, &p);
+    if (result) {
+        p.running = false;
+        if (p.outbound_fd >= 0) close(p.outbound_fd);
+        p.outbound_fd = -1;
+        p.outbound = false;
+        p.bound_port = 0;
+        Lock lock(p.mutex);
+        p.failure = "STPP worker: " + std::to_string(result);
+        return false;
+    }
+    p.worker_created = true;
+    return true;
+}
 void Server::stop() {
     auto &p = *impl_; p.running = false;
     if (p.worker_created) { pthread_join(p.worker, nullptr); p.worker_created = false; }
     if (p.listener >= 0) close(p.listener);
-    p.listener = -1; p.bound_port = 0;
+    p.listener = -1;
+    if (p.outbound_fd >= 0) { close(p.outbound_fd); p.outbound_fd = -1; }
+    p.outbound = false;
+    p.outbound_port = 0;
+    p.bound_port = 0;
     Lock lock(p.mutex); p.commands.clear();
 }
 bool Server::publish(Graph graph) {

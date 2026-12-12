@@ -1,0 +1,409 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""Paired outbound STPP bridge for PPSA99456.
+
+The bridge relays raw TCP and generates no STPP bytes. A stdlib WebSocket
+client on the control port subscribes to the live clock and waits for a
+pushed unixtime change. Run with Windows py -3 so the bind address is the
+LAN address the PS5 can dial.
+
+MOVIAN_STPP_EXPECT_PEER defaults to 192.168.10.238. MOVIAN_STPP_HOLD_S and
+MOVIAN_STPP_RELEASE keep the backhaul listening for the control relaunch.
+MOVIAN_STPP_MODE=nav proves OpenURL movian:plugins and Back to page:home.
+The default mode remains the live clock proof.
+"""
+import base64
+import hashlib
+import os
+import re
+import select
+import socket
+import struct
+import subprocess
+import sys
+import threading
+import time
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "scripts"))
+from movian_stpp import (  # noqa: E402
+    action_message,
+    decode_notification,
+    open_url_message,
+    subscribe_message,
+)
+
+GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
+EXPECT_PEER = os.environ.get("MOVIAN_STPP_EXPECT_PEER", "192.168.10.238")
+
+
+class Fail(Exception):
+    pass
+
+
+def route_ipv4():
+    command = (
+        "(Find-NetRoute -RemoteIPAddress 192.168.10.238 | "
+        "Where-Object { $_.IPAddress -match '^\\d+\\.\\d+\\.\\d+\\.\\d+$' } | "
+        "Select-Object -First 1 -ExpandProperty IPAddress)"
+    )
+    output = subprocess.check_output(
+        ["powershell", "-NoProfile", "-Command", command], text=True)
+    address = output.strip()
+    if not re.fullmatch(r"(?:\d{1,3}\.){3}\d{1,3}", address):
+        raise Fail(f"route address {output!r}")
+    return address
+
+
+def bind_backhaul(address):
+    sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+    for port in range(42111, 42141):
+        try:
+            sock.bind((address, port))
+        except OSError:
+            continue
+        sock.listen(4)
+        return sock
+    sock.close()
+    raise Fail("no free backhaul port from 42111")
+
+
+def ws_send(sock, payload, opcode=2):
+    mask = os.urandom(4)
+    size = len(payload)
+    header = bytearray([0x80 | opcode])
+    if size < 126:
+        header.append(0x80 | size)
+    elif size < 65536:
+        header.append(0x80 | 126)
+        header += struct.pack(">H", size)
+    else:
+        header.append(0x80 | 127)
+        header += struct.pack(">Q", size)
+    masked = bytes(byte ^ mask[index % 4] for index, byte in enumerate(payload))
+    sock.sendall(bytes(header) + mask + masked)
+
+
+def ws_connect(port):
+    sock = socket.create_connection(("127.0.0.1", port), 10)
+    key = base64.b64encode(os.urandom(16)).decode("ascii")
+    request = (
+        "GET /api/stpp HTTP/1.1\r\n"
+        f"Host: 127.0.0.1:{port}\r\n"
+        "Upgrade: websocket\r\n"
+        "Connection: Upgrade\r\n"
+        f"Sec-WebSocket-Key: {key}\r\n"
+        "Sec-WebSocket-Version: 13\r\n\r\n"
+    )
+    sock.sendall(request.encode("ascii"))
+    buffer = b""
+    sock.settimeout(10)
+    while b"\r\n\r\n" not in buffer:
+        chunk = sock.recv(4096)
+        if not chunk:
+            raise Fail("upgrade closed")
+        buffer += chunk
+        if len(buffer) > 8192:
+            raise Fail("upgrade too large")
+    head, rest = buffer.split(b"\r\n\r\n", 1)
+    if not head.startswith(b"HTTP/1.1 101 "):
+        raise Fail(f"upgrade status {head[:48]!r}")
+    expected = base64.b64encode(hashlib.sha1((key + GUID).encode("ascii")).digest()).decode("ascii")
+    accept = ""
+    for line in head.decode("latin1").split("\r\n")[1:]:
+        if line.lower().startswith("sec-websocket-accept:"):
+            accept = line.split(":", 1)[1].strip()
+    if accept != expected:
+        raise Fail("accept key mismatch")
+    return sock, rest
+
+
+class Frames:
+    def __init__(self, sock, leftover=b""):
+        self.sock = sock
+        self.buffer = leftover
+
+    def pull(self, timeout):
+        self.sock.settimeout(max(0.01, timeout))
+        chunk = self.sock.recv(65536)
+        if not chunk:
+            raise Fail("connection closed")
+        self.buffer += chunk
+
+    def frame(self, timeout):
+        deadline = time.monotonic() + timeout
+        while True:
+            payload = self._take()
+            if payload is not None:
+                return payload
+            remain = deadline - time.monotonic()
+            if remain <= 0:
+                raise TimeoutError("frame timeout")
+            self.pull(remain)
+
+    def _take(self):
+        data = self.buffer
+        if len(data) < 2:
+            return None
+        if data[0] & 0x70:
+            raise Fail("reserved websocket bits")
+        opcode = data[0] & 0x0F
+        masked = bool(data[1] & 0x80)
+        size = data[1] & 0x7F
+        start = 2
+        if size == 126:
+            if len(data) < 4:
+                return None
+            size = struct.unpack(">H", data[2:4])[0]
+            start = 4
+        elif size == 127:
+            if len(data) < 10:
+                return None
+            size = struct.unpack(">Q", data[2:10])[0]
+            start = 10
+        if masked:
+            start += 4
+        if len(data) < start + size:
+            return None
+        payload = data[start:start + size]
+        if masked:
+            mask = data[start - 4:start]
+            payload = bytes(byte ^ mask[index % 4] for index, byte in enumerate(payload))
+        self.buffer = data[start + size:]
+        if opcode == 2:
+            return payload
+        if opcode == 8:
+            raise Fail("websocket close")
+        if opcode == 9:
+            ws_send(self.sock, payload, 10)
+            return self._take()
+        if opcode in (1, 10):
+            return self._take()
+        raise Fail(f"websocket opcode {opcode}")
+
+
+def relay(left, right, stop):
+    pair = [left, right]
+    for sock in pair:
+        sock.setblocking(False)
+    try:
+        while not stop.is_set():
+            readable, _, _ = select.select(pair, [], [], 0.2)
+            for src in readable:
+                dst = right if src is left else left
+                try:
+                    data = src.recv(65536)
+                except BlockingIOError:
+                    continue
+                if not data:
+                    return
+                while data:
+                    _, writable, _ = select.select([], [dst], [], 5)
+                    if not writable:
+                        return
+                    try:
+                        sent = dst.send(data)
+                    except BlockingIOError:
+                        continue
+                    if sent <= 0:
+                        return
+                    data = data[sent:]
+    finally:
+        stop.set()
+
+
+def accept_console(backhaul, wait_s):
+    deadline = time.monotonic() + wait_s
+    while time.monotonic() < deadline:
+        backhaul.settimeout(min(1.0, max(0.1, deadline - time.monotonic())))
+        try:
+            sock, addr = backhaul.accept()
+        except socket.timeout:
+            continue
+        if addr[0] == EXPECT_PEER:
+            print(f"ACCEPTED {addr[0]}", flush=True)
+            return sock
+        print(f"REJECT {addr[0]}", flush=True)
+        sock.close()
+    raise Fail("no console connection")
+
+
+def watch_extra(backhaul, extras, stop):
+    while not stop.is_set():
+        backhaul.settimeout(0.5)
+        try:
+            sock, addr = backhaul.accept()
+        except socket.timeout:
+            continue
+        except OSError:
+            return
+        sock.close()
+        extras.append(addr[0])
+        print(f"EXTRA {addr[0]}", flush=True)
+
+
+def prove(reader):
+    ws_send(reader.sock, b"\x00\x03\x00")
+    hello = reader.frame(10)
+    if len(hello) != 19 or hello[:2] != b"\x00\x03" or hello[18] != 0:
+        raise Fail(f"hello {hello[:24]!r}")
+    instance = hello[2:18]
+    if instance == bytes(16):
+        raise Fail("zero instance id")
+    print("INSTANCE " + hashlib.sha256(instance).hexdigest(), flush=True)
+    ws_send(reader.sock, subscribe_message(1, 0, ["clock"]))
+    directory = False
+    child = None
+    deadline = time.monotonic() + 15
+    while time.monotonic() < deadline and (not directory or child is None):
+        event = decode_notification(reader.frame(deadline - time.monotonic()))
+        if event.get("subscription") != 1:
+            continue
+        if event["kind"] == 5:
+            directory = True
+        elif event["kind"] == 6:
+            refs = event.get("refs") or []
+            if len(refs) != 1 or not refs[0]:
+                raise Fail(f"clock children {refs}")
+            child = refs[0]
+    if not directory or child is None:
+        raise Fail("clock directory was not pushed")
+    ws_send(reader.sock, subscribe_message(2, child, []))
+    first = None
+    deadline = time.monotonic() + 15
+    while first is None and time.monotonic() < deadline:
+        event = decode_notification(reader.frame(deadline - time.monotonic()))
+        if event.get("subscription") == 2 and event["kind"] == 1:
+            first = event["value"]
+    if first is None:
+        raise Fail("missing unixtime")
+    second = None
+    deadline = time.monotonic() + 4
+    while time.monotonic() < deadline:
+        try:
+            event = decode_notification(reader.frame(deadline - time.monotonic()))
+        except TimeoutError:
+            break
+        if event.get("subscription") == 2 and event["kind"] == 1 and event["value"] != first:
+            second = event["value"]
+            break
+    if second is None:
+        raise Fail(f"unixtime stayed {first}")
+    print(f"PASS outbound unixtime {first} {second}", flush=True)
+
+
+def wait_page(reader, expected):
+    deadline = time.monotonic() + 8
+    while time.monotonic() < deadline:
+        event = decode_notification(reader.frame(deadline - time.monotonic()))
+        if event.get("subscription") != 1 or event["kind"] != 3:
+            continue
+        if event["value"] == expected:
+            return
+        raise Fail(f"page {event['value']!r} wanted {expected}")
+    raise Fail(f"missing {expected}")
+
+
+def prove_nav(reader):
+    ws_send(reader.sock, b"\x00\x03\x00")
+    hello = reader.frame(10)
+    if len(hello) != 19 or hello[:2] != b"\x00\x03" or hello[18] != 0:
+        raise Fail(f"hello {hello[:24]!r}")
+    instance = hello[2:18]
+    if instance == bytes(16):
+        raise Fail("zero instance id")
+    print("INSTANCE " + hashlib.sha256(instance).hexdigest(), flush=True)
+    ws_send(reader.sock, subscribe_message(1, 0, ["navigators", "current", "currentpage", "url"]))
+    wait_page(reader, "page:home")
+    ws_send(reader.sock, open_url_message("movian:plugins"))
+    wait_page(reader, "movian:plugins")
+    # Hold the plugins page long enough for a Remote Play frame.
+    time.sleep(2)
+    ws_send(reader.sock, action_message(0, ("navigators", "current", "eventSink"), ["Back"]))
+    wait_page(reader, "page:home")
+    time.sleep(2)
+    print("PASS outbound page page:home movian:plugins page:home", flush=True)
+
+
+def hold_open(extras):
+    release = os.environ.get("MOVIAN_STPP_RELEASE", "")
+    try:
+        seconds = float(os.environ.get("MOVIAN_STPP_HOLD_S", "0"))
+    except ValueError:
+        seconds = 0
+    if seconds <= 0 and not release:
+        return 0
+    print("HOLDING", flush=True)
+    deadline = time.monotonic() + (seconds if seconds > 0 else 300)
+    while time.monotonic() < deadline:
+        if release and os.path.exists(release):
+            print("RELEASE", flush=True)
+            break
+        time.sleep(0.2)
+    else:
+        if release:
+            print("FAIL hold timeout", flush=True)
+            return 1
+    if EXPECT_PEER in extras:
+        print("FAIL second console connection", flush=True)
+        return 2
+    return 0
+
+
+def main():
+    wait_s = float(os.environ.get("MOVIAN_STPP_WAIT_S", "120"))
+    address = route_ipv4()
+    backhaul = bind_backhaul(address)
+    control = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    control.bind(("127.0.0.1", 0))
+    control.listen(1)
+    print(f"CONTROL {control.getsockname()[1]}", flush=True)
+    print(f"BACKHAUL {address}:{backhaul.getsockname()[1]}", flush=True)
+    console = accept_console(backhaul, wait_s)
+    extras = []
+    watch_stop = threading.Event()
+    threading.Thread(target=watch_extra, args=(backhaul, extras, watch_stop), daemon=True).start()
+    accepted = []
+    def accept_control():
+        control.settimeout(20)
+        sock, _addr = control.accept()
+        accepted.append(sock)
+    threading.Thread(target=accept_control, daemon=True).start()
+    relay_stop = threading.Event()
+    def relay_when_ready():
+        try:
+            deadline = time.monotonic() + 20
+            while not accepted and time.monotonic() < deadline and not relay_stop.is_set():
+                time.sleep(0.01)
+            if accepted:
+                relay(console, accepted[0], relay_stop)
+        except OSError as error:
+            print(f"FAIL relay {error}", flush=True)
+            relay_stop.set()
+    threading.Thread(target=relay_when_ready, daemon=True).start()
+    client, leftover = ws_connect(control.getsockname()[1])
+    try:
+        mode = os.environ.get("MOVIAN_STPP_MODE", "")
+        if mode == "nav":
+            prove_nav(Frames(client, leftover))
+        else:
+            prove(Frames(client, leftover))
+        # Leave this socket open until the hold ends so the title does not redial.
+        return hold_open(extras)
+    finally:
+        relay_stop.set()
+        watch_stop.set()
+        client.close()
+
+
+if __name__ == "__main__":
+    try:
+        raise SystemExit(main())
+    except Fail as error:
+        print(f"FAIL {error}", flush=True)
+        raise SystemExit(1)
+    except (TimeoutError, OSError, ValueError) as error:
+        print(f"FAIL {error}", flush=True)
+        raise SystemExit(1)

@@ -26,13 +26,17 @@ struct Client {
         fd = socket(AF_INET, SOCK_STREAM, 0); assert(fd >= 0);
         sockaddr_in sa{}; sa.sin_family=AF_INET; sa.sin_addr.s_addr=htonl(INADDR_LOOPBACK); sa.sin_port=htons(port);
         assert(connect(fd, reinterpret_cast<sockaddr *>(&sa), sizeof(sa)) == 0);
+        handshake();
+    }
+    Client(int connected, bool modern) : fd(connected), masked(modern) { assert(fd >= 0); handshake(); }
+    void handshake() {
         std::string request = "GET /api/stpp HTTP/1.1\r\nConnection: Upgrade\r\nUpgrade: websocket\r\nSec-WebSocket-Key: ";
-        request += modern ? "dGhlIHNhbXBsZSBub25jZQ==\r\nHost: localhost\r\nSec-WebSocket-Version: 13\r\n\r\n" : "1\r\n\r\n";
+        request += masked ? "dGhlIHNhbXBsZSBub25jZQ==\r\nHost: localhost\r\nSec-WebSocket-Version: 13\r\n\r\n" : "1\r\n\r\n";
         send_all(Bytes(request.begin(), request.end()));
         std::string response;
         while (response.find("\r\n\r\n") == std::string::npos) { auto b = read(1); response.push_back(b[0]); assert(response.size() < 4096); }
         assert(response.rfind("HTTP/1.1 101 ", 0) == 0);
-        if (modern) assert(response.find("Sec-WebSocket-Accept: s3pPLMBiTxaQ9kYGzzhZRbK+xOo=") != std::string::npos);
+        if (masked) assert(response.find("Sec-WebSocket-Accept: s3pPLMBiTxaQ9kYGzzhZRbK+xOo=") != std::string::npos);
         send({0,3,0}); auto hello=receive(); assert(hello.size()==19 && hello[0]==0 && hello[1]==3 && hello[18]==0);
         std::copy(hello.begin()+2, hello.begin()+18, instance.begin());
     }
@@ -73,6 +77,67 @@ static Command command(Server &s) {
     assert(false && "callback command timed out"); return c;
 }
 static void no_commands(Server &s) { std::this_thread::sleep_for(std::chrono::milliseconds(80)); Command c; assert(!s.poll(c)); }
+static int thread_count() {
+    FILE *file = std::fopen("/proc/self/status", "r");
+    assert(file);
+    char line[256];
+    int count = -1;
+    while (std::fgets(line, sizeof line, file)) if (std::sscanf(line, "Threads: %d", &count) == 1) break;
+    std::fclose(file);
+    assert(count > 0);
+    return count;
+}
+static void prove_outbound() {
+    Server rejected;
+    const int before = thread_count();
+    assert(!rejected.connect_peer("not-an-ip", 1));
+    assert(!rejected.port() && !rejected.error().empty());
+    std::this_thread::sleep_for(std::chrono::milliseconds(40));
+    assert(thread_count() == before);
+    assert(!rejected.connect_peer("127.0.0.1", 0));
+    assert(!rejected.port() && !rejected.error().empty());
+    std::this_thread::sleep_for(std::chrono::milliseconds(40));
+    assert(thread_count() == before);
+    int listener = socket(AF_INET, SOCK_STREAM, 0);
+    assert(listener >= 0);
+    sockaddr_in sa{};
+    sa.sin_family = AF_INET;
+    sa.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+    sa.sin_port = 0;
+    assert(bind(listener, reinterpret_cast<sockaddr *>(&sa), sizeof(sa)) == 0);
+    assert(listen(listener, 1) == 0);
+    socklen_t length = sizeof(sa);
+    assert(getsockname(listener, reinterpret_cast<sockaddr *>(&sa), &length) == 0);
+    const auto bridge = ntohs(sa.sin_port);
+    assert(bridge);
+    Server server;
+    auto graph = fixture();
+    assert(server.publish(graph));
+    assert(server.connect_peer("127.0.0.1", bridge));
+    pollfd ready{listener, POLLIN, 0};
+    assert(::poll(&ready, 1, 2000) > 0);
+    const int fd = accept(listener, nullptr, nullptr);
+    assert(fd >= 0);
+    close(listener);
+    Client peer(fd, true);
+    const bool nonzero = peer.instance != decltype(peer.instance){};
+    assert(nonzero);
+    for (int i = 0; i < 50 && server.port() != bridge; ++i) std::this_thread::sleep_for(std::chrono::milliseconds(20));
+    assert(server.port() == bridge);
+    peer.send(subscribe(2, 0, {"items"}));
+    peer.notification(2, 5);
+    auto children = peer.notification(2, 6);
+    assert(children.size() == 14);
+    const auto child = get32(children, 6);
+    peer.notification(2, 10);
+    peer.send(subscribe(3, child, {"value"}));
+    assert(get32(peer.notification(3, 1), 6) == 1);
+    graph.nodes.back().integer = 42;
+    assert(server.publish(graph));
+    assert(get32(peer.notification(3, 1), 6) == 42);
+    server.stop();
+    assert(!server.port());
+}
 int main() {
     Server server; auto g=fixture(); assert(server.publish(g)); assert(server.start(0)); assert(server.port());
     const std::string request = "GET /api/stpp HTTP/1.1\r\nConnection: Upgrade\r\n"
@@ -156,5 +221,6 @@ int main() {
     auto invalid=fixture(); invalid.nodes.push_back(invalid.nodes[0]); assert(!server.publish(invalid));
     invalid=fixture(); invalid.nodes[7].link=7; assert(!server.publish(invalid));
     server.stop(); assert(!server.port()); assert(server.start(0)); Client restarted(server.port(),true); assert(restarted.instance!=c.instance); server.stop();
-    std::puts("STPP server: modern/legacy WebSocket, typed callbacks, snapshots, aliases, deltas, unsubscribe, scoped refs and bounds passed");
+    prove_outbound();
+    std::puts("STPP server: modern/legacy WebSocket, typed callbacks, snapshots, aliases, deltas, unsubscribe, scoped refs, bounds and outbound connect passed");
 }

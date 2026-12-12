@@ -40,6 +40,8 @@ public:
     Server(const Server &) = delete;
     Server &operator=(const Server &) = delete;
     bool start(uint16_t port, const std::string &bind_address = "127.0.0.1");
+    // One outbound TCP session. No bind or listen. port() stays 0 until connected.
+    bool connect_peer(const std::string &ipv4, uint16_t port);
     void stop();
     // Isolated fixture server only. One upgrade or one v3 hello per call.
     std::vector<uint8_t> test_handshake(const std::vector<uint8_t> &input);

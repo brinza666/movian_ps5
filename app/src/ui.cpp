@@ -16,6 +16,7 @@
 #include "avdec.hpp"
 #include "fs.hpp"
 #include "network.hpp"
+#include "network_runtime.hpp"
 #include <cerrno>
 #include "hwdec.h"
 #include "input_file.hpp"
@@ -33,6 +34,7 @@
 
 #include <algorithm>
 #include <cstddef>
+#include <cstdint>
 #include <cstdlib>
 #include <cstring>
 #include <atomic>
@@ -40,10 +42,12 @@
 #include <iterator>
 #include <span>
 #include <stdio.h>
+#include <cstdio>
 #include <string.h>
 #include <sys/stat.h>
 #include <time.h>
 #include <pthread.h>
+#include <unistd.h>
 
 namespace movian::ui
 {
@@ -3670,8 +3674,125 @@ void advance_quit() noexcept
 }
 #include "ui_stpp.inc"
 
+struct BridgeEndpoint {
+    bool set = false;
+    char ip[16]{};
+    std::uint16_t port = 0;
+};
+
+BridgeEndpoint &bridge_endpoint() noexcept
+{
+    static BridgeEndpoint endpoint;
+    return endpoint;
+}
+
+bool bridge_ipv4(const char *begin, const char *end, char out[16]) noexcept
+{
+    const auto length = static_cast<std::size_t>(end - begin);
+    if (length < 7 || length > 15) return false;
+    unsigned octets[4]{};
+    int index = 0;
+    const char *cursor = begin;
+    while (index < 4) {
+        if (cursor >= end || *cursor < '0' || *cursor > '9') return false;
+        const char *start = cursor;
+        unsigned value = 0;
+        while (cursor < end && *cursor >= '0' && *cursor <= '9') {
+            value = value * 10u + static_cast<unsigned>(*cursor - '0');
+            if (value > 255 || cursor - start > static_cast<std::ptrdiff_t>(2)) return false;
+            ++cursor;
+        }
+        if (cursor - start > static_cast<std::ptrdiff_t>(1) && *start == '0') return false;
+        octets[index++] = value;
+        if (index < 4) {
+            if (cursor >= end || *cursor != '.') return false;
+            ++cursor;
+        }
+    }
+    if (cursor != end) return false;
+    std::snprintf(out, 16, "%u.%u.%u.%u", octets[0], octets[1], octets[2], octets[3]);
+    return std::memcmp(out, begin, length) == 0 && out[length] == 0;
+}
+
+bool bridge_port(const char *begin, const char *end, std::uint16_t &port) noexcept
+{
+    if (begin == end || *begin == '0') return false;
+    unsigned value = 0;
+    for (const char *cursor = begin; cursor != end; ++cursor) {
+        if (*cursor < '0' || *cursor > '9') return false;
+        value = value * 10u + static_cast<unsigned>(*cursor - '0');
+        if (value > 65535) return false;
+    }
+    if (!value) return false;
+    port = static_cast<std::uint16_t>(value);
+    return true;
+}
+
+// Exact bytes: PPSA99456\n<dotted IPv4>\n<port>\n
+bool bridge_request(const char *data, std::size_t size, char ip[16], std::uint16_t &port) noexcept
+{
+    constexpr char title[] = "PPSA99456\n";
+    constexpr std::size_t title_len = sizeof(title) - 1;
+    if (size < title_len + 9 || size > 64 || std::memchr(data, '\0', size)) return false;
+    if (std::memcmp(data, title, title_len) != 0) return false;
+    const char *ip_begin = data + title_len;
+    const char *ip_end = static_cast<const char *>(std::memchr(ip_begin, '\n', size - title_len));
+    if (!ip_end || !bridge_ipv4(ip_begin, ip_end, ip)) return false;
+    const char *port_begin = ip_end + 1;
+    const char *limit = data + size;
+    const char *port_end = static_cast<const char *>(
+        std::memchr(port_begin, '\n', static_cast<std::size_t>(limit - port_begin)));
+    if (!port_end || port_end + 1 != limit) return false;
+    return bridge_port(port_begin, port_end, port);
+}
+
+void reject_bridge_request() noexcept
+{
+    static bool logged = false;
+    if (logged) return;
+    logged = true;
+    if (FILE *file = std::fopen(MOVIAN_DOWNLOAD0 "/movian-dns.txt", "a")) {
+        std::fputs("[movian-stpp] outbound rejected\n", file);
+        std::fclose(file);
+    }
+}
+
+void consider_bridge_request() noexcept
+{
+    auto &endpoint = bridge_endpoint();
+    if (endpoint.set) return;
+    constexpr const char *path = MOVIAN_DOWNLOAD0 "/movian-stpp-bridge.request";
+    struct stat st{};
+    if (stat(path, &st) != 0) return;
+    std::size_t size = 0;
+    char *data = nullptr;
+    const bool sized = S_ISREG(st.st_mode) && st.st_size > 0 &&
+                       static_cast<std::uint64_t>(st.st_size) <= 64;
+    if (sized) data = input::read_bounded(path, 64, size);
+    char ip[16]{};
+    std::uint16_t port = 0;
+    const bool match = data && size == static_cast<std::size_t>(st.st_size) &&
+                       bridge_request(data, size, ip, port);
+    std::free(data);
+    if (!match) {
+        reject_bridge_request();
+        return;
+    }
+    if (unlink(path) != 0) return;
+    std::snprintf(endpoint.ip, sizeof endpoint.ip, "%s", ip);
+    endpoint.port = port;
+    endpoint.set = true;
+}
+
 void start_property_server() noexcept
 {
+    consider_bridge_request();
+    const auto &bridge = bridge_endpoint();
+    if (bridge.set) {
+        (void)network::initialize_native();
+        g_property_server.connect_peer(bridge.ip, bridge.port);
+        return;
+    }
     const auto previous = g_property_server.error();
     const bool listening = g_property_server.start(42000, "0.0.0.0");
     const auto error = g_property_server.error();
@@ -4290,10 +4411,23 @@ bool update() noexcept
     if (!settings::get().remote_control && g_property_server.port()) g_property_server.stop();
     if (settings::get().remote_control && !g_property_server.port()) {
         static std::uint64_t retry=0;
-        if(screen::now_ms()-retry>5000) { retry=screen::now_ms(); start_property_server(); }
+        const auto &bridge = bridge_endpoint();
+        if (bridge.set) {
+            // port() stays 0 while the handshake is in progress. Arm once, then retry.
+            if (!retry) retry = screen::now_ms();
+            if (screen::now_ms() - retry > 5000 && !g_property_server.port()) {
+                retry = screen::now_ms();
+                (void)network::initialize_native();
+                g_property_server.connect_peer(bridge.ip, bridge.port);
+            }
+        } else if (screen::now_ms() - retry > 5000) {
+            retry = screen::now_ms();
+            start_property_server();
+        }
     }
     const auto now=screen::now_ms();
     if(g_property_server.port() && (dirty || now-g_property_published>=200) && now-g_property_published>=100) {
+        note_stpp_page();
         publish_properties(); g_property_published=now;
     }
     return dirty;
