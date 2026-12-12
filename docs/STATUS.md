@@ -4,6 +4,47 @@
 
 PS5 blocks Remote Play video output for media-player scenes, so a black Remote Play screen during playback is expected and is not a Movian video-rendering bug. Verify video and audio playback with on-console logs, decoder/renderer stats (hardware frames, PCM frames, drops) or an HDMI capture card with HDCP disabled, rather than treating a black Remote Play frame as a failure.
 
+## 2026-12-12 - Rolling RAM cache rejected corrupt piece zero on PPSA99456
+
+SPEC section 2 hash verification passed on test/native-playback at 5c31d37
+plus this change. In app/src/ui.cpp, torrent.hpp and torrent_peer.cpp,
+the separate movian-cache-piece-test.request selects a one-piece rolling
+cache test for the private seeded MP4. Only this test reads the final byte
+before releasing a rejected slot or after publishing a clean slot, since
+a read updates cache demand. Normal transfer selection stays unchanged.
+The next cache test is a distant seek with eviction and re-request.
+
+Both WSL runs of python3 tests/console_playback.py (with --corrupt and
+without) passed using the [seeded fixture](PORT_LOG.md#2026-12-12--seeded-hevc-playback)
+and the peer binaries described below. Info hash ef264bd06c6a735e6f6a4e112e810ab94bb29cb3.
+Full self-check+build passed at 20:21:08 local, exit 0. ZIP integrity
+passed. Both upload jobs finished done. Installed eboot CRC32 187662419
+(8398695 bytes), descriptor CRC32 3427277584 (357 bytes).
+
+Both launches used HTTP 200, one candidate, eight 262144-byte RAM slots,
+DNS ntoa=0 and access disabled. TCP 42001 bind returned errno 13.
+File diagnostics switched off after 12 seconds on each run.
+
+| Peer | PID and sandbox | remote-diagnostics.log at offset 262143 | Verified pieces |
+| --- | --- | --- | --- |
+| tracker-corrupt.elf | 152 / _027 | 23103015 ms, piece hash, waiting=1 read_bytes=0 match=0 | 0 |
+| tracker.elf | 154 / _028 | 23130992 ms, published, waiting=0 read_bytes=1 match=1 | 1 |
+
+The corrupt peer exited after flipping the low bit. Its retry returned
+errno 61 after the rejection. Removed the request, checked ENOENT and
+confirmed normal startup at 1797103351 on PID 155 (_029), focus 32791.
+CLI and API klog were empty. Syslog confirmed createApp and EXEC for
+all three PIDs. Remote Play frames 0.4079, 0.4085 and 0.4095 were black
+at 51, 49 and 48 ms. No playback claim for this probe. Evidence and
+binaries are under E:\ps5-tools\logs\cache12.
+
+| Artifact | SHA-256 |
+| --- | --- |
+| Prebuild eboot.bin | 32e95124f2a41bcc77e03b8254471b980d0669c4115d4ef0fd75e97b6c7849d9 |
+| Prebuild ZIP | fb4679c1a308d891eb5e34cba90e4f0b292a45afb7a2e63d3963ac51e3f79e8f |
+| eboot.bin | 6e80760dcba4a08b1d4ec92069fd9c875c8e17196160c970b2dfcd1e8aafa26b |
+| PPSA99456.zip | 8a01a10083214649480538fce403db441fb5c3eb7068327f91c2df90e0f7f479 |
+
 ## 2026-12-12 - Corrupt first torrent piece rejected on PPSA99456
 
 SPEC section 2 hash verification passed for the contiguous RAM reader on

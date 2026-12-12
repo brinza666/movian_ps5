@@ -792,6 +792,7 @@ struct CacheSession
     VerifiedFile &stream;
     unsigned requests;
     unsigned block_timeout_ms;
+    bool probe_cache_piece;
     char id[21]{};
     std::atomic<bool> stop{false};
     std::atomic<unsigned> received{0};
@@ -854,6 +855,20 @@ const char *serve_cache(CacheSession &job, const char *address, unsigned request
             problem = "piece hash";
         else if (!job.stream.publish_piece(index, piece, size))
             problem = "cache publish";
+        // A cache read changes scheduling. Only the isolated one-piece fixture
+        // may probe the wire mutation offset before release or teardown.
+        if (job.probe_cache_piece && index == 0)
+        {
+            unsigned char byte = 0;
+            std::size_t count = 0;
+            const auto result = job.stream.read(size - 1, &byte, 1, count);
+            const bool match = result == VerifiedFile::ReadResult::data && count == 1 &&
+                               byte == piece[size - 1];
+            diagnostics::record("cache", "piece=0 offset=%u result=%s waiting=%d read_bytes=%zu match=%d",
+                                size - 1, problem ? problem : "published",
+                                result == VerifiedFile::ReadResult::waiting, count, match);
+            if (!problem && !match) problem = "cache readback";
+        }
         if (problem)
         {
             job.stream.release_piece(index);
@@ -862,6 +877,7 @@ const char *serve_cache(CacheSession &job, const char *address, unsigned request
         ++received;
         job.received_bytes.fetch_add(size, std::memory_order_relaxed);
         job.received.fetch_add(1);
+        if (job.probe_cache_piece) return nullptr;
     }
     return nullptr;
 }
@@ -904,7 +920,7 @@ bool stream_cache(const PeerInfo &info, const unsigned char (&hash)[20], const c
 {
     const auto connections = std::clamp(options.connections, 1u, max_cache_connections);
     CacheSession job{info, hash, stream, std::clamp(options.requests, 1u, 32u),
-                     std::clamp(options.block_timeout_seconds, 3u, 30u) * 1000};
+                     std::clamp(options.block_timeout_seconds, 3u, 30u) * 1000, options.probe_cache_piece};
     std::snprintf(job.id, sizeof job.id, "-MV0052-%012llx",
                   static_cast<unsigned long long>(now_ms() & 0xffffffffffffull));
 #if !defined(MOVIAN_TORRENT_TEST) || defined(MOVIAN_TORRENT_TEST_TRACKER)
@@ -1064,6 +1080,7 @@ bool stream_cache(const PeerInfo &info, const unsigned char (&hash)[20], const c
         std::fclose(log);
     }
     if (cancel) return true;
+    if (options.probe_cache_piece && job.received == 1) return true;
     if (!ready && address[0] && peers[0].failure[0])
         return fail(error, error_size, peers[0].failure);
     if (!ready && !job.received)
@@ -1117,7 +1134,7 @@ bool download(const char *descriptor, const char *address, char (&path)[384],
     diagnostics::record("torrent", "effective trackers=%d protocols=%u private=%d",
                         info.tracker_count, static_cast<unsigned>(options.tracker_protocols), info.private_torrent);
     std::memcpy(path, info.file.path, sizeof path);
-    if (info.stream_only)
+    if (info.stream_only || options.probe_cache_piece)
     {
         const bool result = stream_cache(info, info_hash, address, cancel, stream,
                                           error, error_size, storage, options);

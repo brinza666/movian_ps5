@@ -2333,7 +2333,7 @@ void *download_torrent(void *opaque) noexcept
     return nullptr;
 }
 
-void start_torrent_download(const char *peer) noexcept
+void start_torrent_download(const char *peer, bool probe_cache_piece = false) noexcept
 {
     auto &job = g_torrent_job;
     if (g_torrent_metadata.stream_only && !settings::get().torrent_progressive)
@@ -2351,7 +2351,7 @@ void start_torrent_download(const char *peer) noexcept
     job.options = {{d.torrent_cache_mib, d.torrent_read_ahead, d.torrent_preload},
                    d.torrent_connections, d.torrent_requests, d.torrent_block_timeout,
                    static_cast<torrent::RetrackersMode>(d.torrent_retrackers),
-                   static_cast<torrent::TrackerProtocols>(d.torrent_tracker_protocols)};
+                   static_cast<torrent::TrackerProtocols>(d.torrent_tracker_protocols), probe_cache_piece};
     diagnostics::record("torrent", "start cache=%d source=%s protocols=%u connections=%u requests=%u",
                         static_cast<int>(job.storage), peer[0] ? "direct peer" : "tracker",
                         d.torrent_tracker_protocols, d.torrent_connections, d.torrent_requests);
@@ -2402,9 +2402,15 @@ bool bridge_request(const char *, std::size_t, char *, std::uint16_t &) noexcept
 
 void start_seeded_playback_test() noexcept
 {
-    const char *request = MOVIAN_APP0 "/movian-diagnostics-test.request";
+    const char *request = MOVIAN_APP0 "/movian-cache-piece-test.request";
     std::size_t length = 0;
     auto *data = input::read_bounded(request, 1024, length);
+    const bool probe_cache_piece = data != nullptr;
+    if (!data)
+    {
+        request = MOVIAN_APP0 "/movian-diagnostics-test.request";
+        data = input::read_bounded(request, 1024, length);
+    }
     const bool diagnostic_test = data != nullptr;
     if (!data)
     {
@@ -2444,7 +2450,7 @@ void start_seeded_playback_test() noexcept
                    diagnostics::lan_enabled() ? "Seeded diagnostics LAN 42001" :
                                                "Seeded diagnostics file fallback");
     }
-    start_torrent_download("");
+    start_torrent_download("", probe_cache_piece);
 }
 
 bool finish_torrent_download() noexcept

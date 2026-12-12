@@ -27,6 +27,7 @@ struct TransferOptions
     unsigned block_timeout_seconds = 6;
     RetrackersMode retrackers = RetrackersMode::add;
     TrackerProtocols tracker_protocols = TrackerProtocols::tcp_udp;
+    bool probe_cache_piece = false;
 };
 
 constexpr unsigned cache_limit_mib(CacheStorage storage) noexcept
