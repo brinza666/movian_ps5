@@ -4,6 +4,47 @@
 
 PS5 blocks Remote Play video output for media-player scenes, so a black Remote Play screen during playback is expected and is not a Movian video-rendering bug. Verify video and audio playback with on-console logs, decoder/renderer stats (hardware frames, PCM frames, drops) or an HDMI capture card with HDCP disabled, rather than treating a black Remote Play frame as a failure.
 
+## 2026-12-12 - Eight requests in flight per peer passed on PPSA99456
+
+SPEC section 2, phase 3, test/native-playback from fae9bc4. See
+[WSL M7 7.0.273](M7_CAPABILITIES.md) and [TorrServer MatriX.151 and
+tsynik/torrent v1.2.34 source paths](PORT_LOG.md#2026-12-12--controlled-http-tracker).
+Only the controlled peer and host driver changed. The title binary matched
+the previous SHA-256.
+
+Compile tests/console_http_tracker.c with -DMOVIAN_WINDOW -O2 -Wall
+-Wextra -Werror using cc for build/tracker-window-host and prospero-clang
+for build/window.elf. Run python3 tests/console_playback.py --window.
+Nine initial requests produced exit 19. Eight passed with 262144 matching
+bytes. The ordinary tracker-host control verified 2640741 bytes.
+
+Use the saved policy S procedure below with a missing test profile and
+build/movian-cache-piece-test.request. Start window.elf before launch.
+The private loopback peer requires eight sequential 16384-byte requests
+for piece zero, then 500 ms without further input before sending any data.
+The piece has sixteen blocks, so the piece boundary cannot explain the cap.
+
+Full self-check+build passed 21:56:00 local, exit 0. ZIP integrity passed.
+Jobs done with matching sizes and decimal CRC32 for eboot 8404503/3484222473,
+descriptor 357/3427277584, S 1/543223747 and C 1/1037565863. SHA-256
+
+- build/app/PPSA99456/eboot.bin 59a4547e841ffaef0ae53eb2977bc40e938e48e4db17851e577763ac5287942f
+- build/app/PPSA99456.zip d17845d8bb395eb08b2ca145f7cd02fd29b3e4f7f90b5f955d4a9f690f0f1c54
+- build/window.elf 670aae78391feb1c1c42e4c24e3b08e59162c48c83eb129073acee9fd0d7f1b8
+
+PID 220, focus 57367, sandbox _072. File diagnostics showed requests=8,
+timeout 9000 ms, HTTP 200 with one candidate at 28802511 ms, published
+piece zero offset 262143 match=1 at 28803111, workers_started=1 verified=1
+and RAM unmap rc=0. DNS ntoa=0. STPP and diagnostics bind returned 13.
+CLI klog was empty. Syslog confirmed createApp, EXEC and peer PID 219
+exit_value=0. Remote Play frame 0.5920 was black, age 69 ms. Captures and
+staged files are under E:\ps5-tools\logs\window-cycle13.
+
+Removed descriptor, ran C and verified missing test profile in _073.
+Removed policy request and checked installed directory. Normal playlist
+restart 1797109074, PID 222, focus 8215, _074. Next check is sliding
+window refill after releasing just one block.
+
 ## 2026-12-12 - Controlled HTTPS retracker addition passed on PPSA99456
 
 SPEC section 2, phase 3, test/native-playback from 073e194.

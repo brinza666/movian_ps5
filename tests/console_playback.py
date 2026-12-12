@@ -64,7 +64,7 @@ def udp_peer(digest, peer_id, left):
         return reply[20:]
 
 
-def check_peer(clip, span, digest, corrupt=False, seek=False, stall_piece=None, udp=False, port=48641):
+def check_peer(clip, span, digest, corrupt=False, seek=False, stall_piece=None, udp=False, port=48641, window=0):
     peer_id = b"-MV0029-000000000123"
     endpoint = udp_peer(digest, peer_id, len(clip)) if udp else announce(digest, peer_id, len(clip), port)[-7:-1]
     ip, port = struct.unpack("!4sH", endpoint)
@@ -77,10 +77,20 @@ def check_peer(clip, span, digest, corrupt=False, seek=False, stall_piece=None, 
         positions = range(0, len(clip), 16384)
         if seek:
             positions = [i * span + off for i in (0, 1, 8, 0) for off in range(0, span, 16384)]
+        if window:
+            positions = range(0, span, 16384)
+            sock.sendall(b"".join(struct.pack("!IBIII", 13, 6, 0, i * 16384, 16384) for i in range(window)))
+            if window == 9:
+                try:
+                    assert reader.read(1) == b""
+                except ConnectionResetError:
+                    pass  # The peer closes with the ninth request unread.
+                return
         for pos in positions:
             block = clip[pos:pos + 16384]
             index, offset = divmod(pos, span)
-            sock.sendall(struct.pack("!IBIII", 13, 6, index, offset, len(block)))
+            if pos >= window * 16384:
+                sock.sendall(struct.pack("!IBIII", 13, 6, index, offset, len(block)))
             if index == stall_piece and offset == 0:
                 sock.settimeout(0.3)
                 try:
@@ -167,6 +177,7 @@ def check_peers_reject(digest, left):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--window", action="store_true", help="check tracker-window-host built with -DMOVIAN_WINDOW")
     mode.add_argument("--seek", action="store_true", help="check tracker-seek-host built with -DMOVIAN_CACHE_SEEK")
     mode.add_argument("--corrupt", action="store_true",
                         help="check tracker-corrupt-host built with -DMOVIAN_CORRUPT_FIRST_PIECE")
@@ -219,6 +230,18 @@ if __name__ == "__main__":
         binary = "build/tracker-stall-host"
     if args.seek:
         binary = "build/tracker-seek-host"
+    if args.window:
+        for count, expected in ((9, 19), (8, 0)):
+            with subprocess.Popen(["build/tracker-window-host"]) as server:
+                try:
+                    check_peer(media, 262144, info_hash, window=count)
+                    assert server.wait(timeout=3) == expected
+                finally:
+                    if server.poll() is None:
+                        server.terminate()
+        Path("build/movian-cache-piece-test.request").write_bytes(request)
+        print("Rejected ninth request, verified 262144 bytes with eight initial requests", info_hash.hex())
+        raise SystemExit(0)
     if args.peers:
         binary = "build/tracker-peers-host"
         with subprocess.Popen([binary]) as server:

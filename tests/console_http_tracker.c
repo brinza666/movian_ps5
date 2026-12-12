@@ -107,6 +107,16 @@ static int seed_clip(int fd)
     // Eleven available pieces, then unchoke.
     if (send(fd, "\0\0\0\3\5\xff\xe0\0\0\0\1\1", 12, 0) != 12) return 12;
     unsigned char reply[13 + 16384];
+#ifdef MOVIAN_WINDOW
+    // Isolated policy S sets eight requests. Piece zero has sixteen blocks.
+    for (unsigned i = 0; i < 8; ++i)
+    {
+        uint32_t fields[] = {0, htonl(i * block), htonl(block)};
+        if (!expect(fd, "\0\0\0\x0d\6", 5) || !expect(fd, fields, sizeof fields)) return 18;
+    }
+    struct pollfd pending = {fd, POLLIN, 0};
+    if (poll(&pending, 1, 500) != 0) return 19;
+#endif
 #ifdef MOVIAN_CACHE_SEEK
     static const unsigned order[] = {0, 1, 8, 0};
     for (unsigned sent_bytes = 0; sent_bytes < 4 * span; sent_bytes += block)
@@ -119,7 +129,13 @@ static int seed_clip(int fd)
 #endif
         const unsigned n = size - pos < block ? size - pos : block;
         uint32_t fields[] = {htonl(pos / span), htonl(pos % span), htonl(n)};
-        if (!expect(fd, "\0\0\0\x0d\6", 5) || !expect(fd, fields, sizeof fields)) return 13;
+#ifdef MOVIAN_WINDOW
+        if (pos == span) break;
+        if (pos >= 8 * block)
+#endif
+        {
+            if (!expect(fd, "\0\0\0\x0d\6", 5) || !expect(fd, fields, sizeof fields)) return 13;
+        }
 #ifdef MOVIAN_CACHE_STALL
         if (pos == MOVIAN_CACHE_STALL * span)
         {
