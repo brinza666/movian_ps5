@@ -2466,6 +2466,12 @@ void start_seeded_playback_test() noexcept
         data = input::read_bounded(request, 1024, length);
         if (data) test_mode = torrent::RetrackersMode::replace;
     }
+    if (!data)
+    {
+        request = MOVIAN_APP0 "/movian-retracker-remove.request";
+        data = input::read_bounded(request, 1024, length);
+        if (data) test_mode = torrent::RetrackersMode::remove;
+    }
     const bool retracker_test = test_mode != torrent::RetrackersMode::original;
     if (retracker_test)
     {

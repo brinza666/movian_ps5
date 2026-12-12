@@ -1202,10 +1202,11 @@ bool download(const char *descriptor, const char *address, char (&path)[384],
         // Fail closed even if the fixture files changed or the bundled list was loaded.
         configure_trackers(info, MOVIAN_APP0 "/movian-retrackers.txt", options.retrackers);
         const bool original = info.private_torrent || options.retrackers == RetrackersMode::add;
-        const int expected = (original ? 1 : 0) + (info.private_torrent ? 0 : 1);
+        const bool added = !info.private_torrent && options.retrackers != RetrackersMode::remove;
+        const int expected = (original ? 1 : 0) + (added ? 1 : 0);
         if (info.stream_only || info.tracker_count != expected ||
             (original && std::strcmp(info.trackers[0], "http://127.0.0.1:48641/announce")) ||
-            (!info.private_torrent && std::strcmp(info.trackers[expected - 1], "http://127.0.0.1:48643/announce")))
+            (added && std::strcmp(info.trackers[expected - 1], "http://127.0.0.1:48643/announce")))
         {
             std::free(data);
             return fail(error, error_size, "Unexpected loopback retracker configuration");
