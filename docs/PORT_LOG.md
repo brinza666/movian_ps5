@@ -1,5 +1,295 @@
 # Playback worktree port log
 
+## 2026-12-12 — STPP v3 handshakes
+
+On `test/native-playback` at `d901738` plus the working changes, tested the
+[SPEC](../SPEC.md) native and modern STPP v3 version and instance check.
+The [WSL wire observations](REMOTE_CONTROL_STPP.md#discovery-and-transport)
+and [viewer identity](STPP_V60_NATIVE.md) are the reference.
+
+**Direct connection failed.** PID 107 had `remote_control=1` and diagnostics
+off. WSL received a refusal on port 42000. Split socket setup errors in
+`app/src/stpp.cpp` and logged listener state changes in `app/src/ui.cpp`
+when debug logging is enabled. Repeated failures do not flood the log.
+The 13:22:48 full build passed. Its eboot SHA-256 was
+`43a22a4428f7685ee3038a90913608915baf82b0511bc2a1b0610ae683ddb2e9`
+and ZIP SHA-256 was
+`617f49f449a6f5e69d6494b8a475e70f32b184801c4cbfde8dd18faa5f3018b8`.
+Stopped PID 107, uploaded the eboot and verified the downloaded copy.
+PID 108 logged `[movian-stpp] listen=0 port=42000 error=STPP bind: 13`.
+Native M7 reported a reset and the Python client got errno 111.
+See `E:\ps5-tools\logs\stpp-43a22a44\` and `build/stpp4/native-108.log`.
+
+**Isolated protocol test.** The opt-in fixture in `app/src/screen.cpp`
+consumes a separate ten-byte request. For up to 90 seconds it accepts
+four inputs of at most 1 KiB each under the title's `/download0`.
+An isolated `stpp::Server` in `app/src/stpp.{hpp,cpp}` uses the real HTTP,
+WebSocket and STPP parsers with one random instance ID. It has no published
+properties or UI callbacks. The WSL [test](../tests/console_stpp.py) passes
+the clients' original bytes and the title's replies between local sockets
+and the four file pairs via FTP 2121. It never generates a server hello.
+
+The recorded viewer was absent from this WSL installation. Extracted the
+[publisher's WSL2 package](https://movian.eu/Linux/movianM7-7.0.273-wsl2-amd64.deb)
+under ignored `build/stpp4/m7`. The unmodified showtime SHA-256 matched
+`da133c4a6ee509da8f3b74dd2dfd1b445988381c5b3210d57b15a2e3a96ac9b1`.
+Used a disposable profile, local package resources and Ubuntu
+websocket-client 1.7.0. The viewer connected to the host fixture on
+127.0.0.1:42011 before the console tests.
+
+1. With the test title running, run
+   `python3 tests/console_stpp.py 192.168.10.238 --arm` in WSL. This checks
+   for leftover files and verifies the marker by readback.
+2. Restart only PPSA99456. Start M7 with a disposable profile and find its
+   local HTTP port in the debug log. Within 90 seconds run
+   `python3 tests/console_stpp.py 192.168.10.238 --viewer 42000` using
+   that port. The script opens an ephemeral loopback endpoint via M7's
+   local /api/open and then runs the modern client from scripts/movian_stpp.py.
+3. Check both ID hashes, the four console exchanges, cleanup and a normal
+   restart. A fresh test requires a fresh marker.
+
+**Build and deployment.** Full self-check and build exited 0 at 13:27:17
+local time. The extended `tests/stpp_server.cpp` covered a busy bind and
+recovery, both hello forms, an extra frame and a wrong version. Signed-file
+integrity and ZIP CRC passed. No request files were packaged. Stopped PID
+108, confirmed exit, uploaded only the eboot to `/data/homebrew/PPSA99456`,
+waited for successful upload and download jobs, and verified the installed
+size and the full SHA-256 of the independent readback.
+
+| Artifact | Bytes | SHA-256 |
+| --- | ---: | --- |
+| `build/app/PPSA99456/eboot.bin` | 8377751 | `67dff1924b06f84d135a8bd7dccdd860d3150bf1ab183c92fc8acaba2ed660ce` |
+| `build/app/PPSA99456.zip` | 7235877 | `9fd146cef04e3661df95c249a6cca9f45b4d89f9b22e552ae4582ce332ca9008` |
+
+**Live results.** Both clients got HTTP 101 and a binary v3 hello with
+the same nonzero 16-byte ID per run. These are hashes of the IDs.
+
+| PID | Playlist start | SHA-256 shared by both clients |
+| --- | --- | --- |
+| 109 | 1797078496 | `cbffe8fb2460fd19098c262735b07d2812ed54cb1cd5f976f4ede2ec290e1770` |
+| 110 | 1797078542 | `198af1c88dedfff3912e2005b485f3ea97cbf24993b555d6f488e6becbfceeb0` |
+
+Both helper reads of `/mnt/sandbox/PPSA99456_000/download0/movian-dns.txt`
+showed `ntoa=0`, consumed access and the same four lines.
+
+```text
+[movian-stpp] file step=0 in=89 out=129 ok=1
+[movian-stpp] file step=1 in=5 out=21 ok=1
+[movian-stpp] file step=2 in=194 out=129 ok=1
+[movian-stpp] file step=3 in=9 out=21 ok=1
+```
+
+M7 sent a subscription after the hello. The repeat checked its complete
+26-byte payload for the subscribe opcode. The fixture ended there and M7
+reported a reset. No subscription reached the title. Direct bind still
+failed with errno 13. Testing live property updates requires a sustained
+transport such as the [paired outbound connection](REMOTE_CONTROL_STPP.md).
+
+**Control and evidence.** The test removed its exchange files. No marker
+or exchange files remained before or after restarting without opt-in.
+Launch returned 502 but PID 111 had focus, a fresh playlist at 1797078559,
+DNS success and no file steps. Syslog confirmed createApp and EXEC on all
+three launches. CLI klog missed the two fixture launches and captured
+`<111> EXEC /app0/eboot.bin`. Remote Play session 6 returned black frames
+0.1 (92 ms old) and 0.17 (77 ms old). The stream was stopped. No visual
+claim. Build logs, ZIP, eboot, readback, client and title logs, syslog
+excerpts, klog and PNGs are under `E:\ps5-tools\logs\stpp-67dff192\`.
+Native viewer logs are in ignored `build/stpp4/native-{109,110}.log`.
+
+## 2026-12-12 — Seeded HEVC playback
+
+**Scope.** On `test/native-playback` at `d901738` plus the working changes,
+`app/src/ui.cpp` accepts a separate private loopback descriptor for
+`seeded.mp4` at startup. It uses the normal tracker worker, verified RAM
+reader and player without changing preferences. Use RAM, HTTP trackers,
+progressive playback and hardware decoding for this check.
+`app/src/avdec.cpp` records the contiguous transfer's completion flag
+at the first hardware frame. The tracker reference is the same TorrServer
+MatriX.151 and tsynik/torrent v1.2.34 source listed in the
+[tracker test](#2026-12-12--controlled-http-tracker).
+
+**Host.** Full `movian-build.cmd` self-check and build passed at 13:15:28
+local time, exit 0. ZIP CRC passed, with no request files packaged.
+Build the standalone peer as in the tracker test below, then run
+`python3 tests/console_playback.py` from the WSL repo root. This checks
+all 2,640,741 bytes against `app/assets/hevc-test.mp4` and writes
+`build/movian-playback-test.request`. The original synthetic block and
+mismatched peer ID regressions also passed. FFprobe reported 6 seconds,
+180 HEVC frames at 1920×1080 and 48 kHz mono AAC input.
+
+| Artifact | SHA-256 |
+| --- | --- |
+| `build/app/PPSA99456/eboot.bin` | `4d034aaf591d4adc716be67a050b50135ed5ba7de4a2c60189a3bcca47a8d18b` |
+| `build/app/PPSA99456.zip` | `fb58b07110048fff648fdeec0f7823421fce279e382796753e9490d4b4a383ca` |
+| `build/tracker.elf` | `5f5cc0e12fa8c753a837e59c0eab96ce18163c3e03680782b700ec923e54b676` |
+| `build/movian-playback-test.request` | `00eacceb9f1d9bffa0da57505c618ac37ce52e005c9057e67f16d8903fa6cea7` |
+
+**Console.** Stopped PID 102. Both upload jobs finished successfully and
+independent downloads of the installed eboot (8,375,655 bytes) and request
+(357 bytes) beside it matched the hashes above. The test title's installed
+clip matched the host size and CRC32 (1649958090). After process and loader
+health checks, PS5Upload sent the single-use loopback fixture before each
+launch. The peer reads that clip and pauses 700 ms after three 256 KiB
+pieces. The title receives all eleven pieces over the peer socket for
+info hash `ef264bd06c6a735e6f6a4e112e810ab94bb29cb3`.
+
+Fixture PIDs 103 and 105 exited. Focus and syslog confirmed PPSA99456
+EXEC for PIDs 104 and 106, even though the second launch returned 502.
+The matching playlist starts were 1797077838 and 1797077880. Helper reads
+under `/mnt/sandbox/PPSA99456_000/download0/` returned exit 0. Both
+`movian-ps5.log` runs recorded the following sequence.
+
+```text
+v52 tracker=1 status=200 rc=0 peers=1
+v52 torrent RAM allocate bytes=2654208 rc=0
+v59 open video seeded.mp4
+playing seeded.mp4
+v59 peer playback started before download completed
+v59 direct peer verified download
+```
+
+Both runs appended the same results to `hevc-test-decode.log`.
+The completion flag was zero at frame one. Demux returned AVERROR_EOF.
+
+```text
+v52 first hardware frame codec=hevc a=1920 b=1080 frames=1
+v52 torrent complete at first frame codec=hevc a=0 b=0 frames=1
+v52 stereo PCM codec=hevc a=1 b=48000 frames=1024
+v52 audio PCM EOF codec=hevc frames=288768
+v52 hardware drain codec=hevc a=-541478725 b=0 frames=180
+v52 AudioOut drain submitted=288768 nonzero=288108 dropped=0 rc=0 ready=1
+```
+
+**Control and limits.** Stopped PID 106, removed only the playback request,
+confirmed absence and launched the same eboot. Despite another 502, klog
+showed `<107> EXEC /app0/eboot.bin` and focus confirmed PID 107. Its
+playlist start at 1797077903 had no tracker or playback entries. The decode
+log tail was unchanged. All three DNS logs showed `ntoa=0` and consumed
+access. CLI klog missed the two playback launches. Remote Play session 4
+returned black frames during PID 106 playback (0.19, 77 ms old) and on the
+control (0.27, 73 ms old). The stream was stopped. TV picture and sound
+remain unconfirmed. See `E:\ps5-tools\logs\playback-4d034aaf\` for
+`probe-104.txt`, `probe-106.txt`, `control-107.txt`, `control-syslog.txt`,
+`during.png`, `control.png`, build logs and `readback\`.
+
+## 2026-12-12 — Controlled HTTP tracker
+
+**Scope.** On `test/native-playback` at `d901738` plus the working changes,
+`app/src/screen.cpp` uses the private one-piece descriptor in
+`/app0/movian-tracker-test.request` to opt into one synchronous transfer
+before the input loop. The native downloader gets an empty direct address,
+original trackers only, TCP and RAM. The test does not change saved settings.
+The WSL M7 7.0.273 [TCP setting](NETWORK_V59.md) informed this choice.
+[TorrServer MatriX.151](https://github.com/YouROK/TorrServer/blob/MatriX.151/server/go.mod)
+pins tsynik/torrent v1.2.34. The fixture follows its
+[compact HTTP announce](https://github.com/tsynik/torrent/blob/v1.2.34/tracker/http.go)
+and [handshake](https://github.com/tsynik/torrent/blob/v1.2.34/peer_protocol/handshake.go).
+
+**Host.** Full `movian-build.cmd` passed self-check and build, exit 0 at
+13:06:01 local time. Both signed files passed integrity checks. ZIP CRC
+passed and the ZIP contained no request files. The standalone
+[fixture](../tests/console_http_tracker.c) built with both WSL cc and public
+SDK prospero-clang using `-Wall -Wextra -Werror`. A WSL client confirmed
+rejection of a mismatched peer ID, then a valid handshake and piece SHA-1.
+The initial Windows LAN fixture timed out at accept. PID 99 reported tracker
+status 0 and rc 0x80431068. Windows blocked inbound Python on the active
+profile. No firewall changes were made.
+
+| Artifact | SHA-256 |
+| --- | --- |
+| `build/app/PPSA99456/eboot.bin` | `fe524d10092c09024fcb280bcf69f8ff8f43aae675d310dcb966fca78f9942e5` |
+| `build/app/PPSA99456.zip` | `60f57678b2fa7bc786f24823b139e783b5b14cedf1ae09be928417993bb7e775` |
+| `tracker.elf` | `c8c29c8cf7dce985e174a0b2ff511324bae243e2ffec62cc2f98330e84506505` |
+| `movian-tracker-test.request` | `3b233ef78b22308237571dee90c9271378c1e62b4d24c9e6cedb2e337c11a1fb` |
+
+**Reproduction.** Build the fixture separately from the package in WSL.
+
+```sh
+cc -Wall -Wextra -Werror tests/console_http_tracker.c -o build/tracker-host
+build/tracker-host --descriptor > build/movian-tracker-test.request
+"$PS5_PAYLOAD_SDK/bin/prospero-clang" -Wall -Wextra -Werror -O2 tests/console_http_tracker.c -o build/tracker.elf
+```
+
+With the test title stopped, put the descriptor beside its eboot. After
+checking processes and loader health, send the fixture with PS5Upload
+`payloads_send` and launch PPSA99456 within 120 seconds. The fixture listens
+only on loopback. It sends the peer address in the compact reply and serves
+the synthetic piece only after the handshake matches the announce for info
+hash `0cea2f24bb8b640c62fb6981cb59490a320f098f`. It exits after one run.
+
+**PS5.** Upload jobs completed and independent downloads from
+`/data/homebrew/PPSA99456/` matched the eboot (8,374,855 bytes) and descriptor
+(154 bytes) hashes. The fixture appeared as PID 100 and exited. Despite
+launch 502 responses, focus and syslog showed `createApp PPSA99456` and
+`<101> EXEC /app0/eboot.bin`. CLI klog samples missed these launches.
+Helper reads under `/mnt/sandbox/PPSA99456_000/download0/` returned exit 0.
+The new section of `movian-ps5.log` and the matching `movian-dns.txt`
+(mtime 1797077440) showed the following.
+
+```text
+1797077440 movian-ps5 playlist start
+v52 tracker=1 status=200 rc=0 peers=1
+v52 torrent RAM allocate bytes=16384 rc=0
+[movian-jail] enabled=0 dropped=0 acknowledged=0 data_open=0 status=1 path=consumed
+[movian-tracker] verified=1 bytes=16384 result=ok
+```
+
+**Control.** Stopped PID 101, removed only the test descriptor, confirmed
+its absence and relaunched the same eboot. PID 102 was focused and syslog
+showed its EXEC. The fresh log at 1797077488 omitted the tracker result.
+Remote Play frames 0.3 (67 ms old) and 0.12 (74 ms old) were black.
+The test establishes loopback HTTP discovery and verified delivery only.
+Local evidence in `E:\ps5-tools\logs\tracker-fe524d10\` includes
+`hostcheck.py`, `readback\`, `syslog.txt`, `probe-101.txt`, `control-102.txt`,
+`rp-101.png` and `rp-102.png`.
+
+## 2026-12-12 — Native HTTP GET
+
+On `test/native-playback` at `d901738` plus the working changes in
+`app/src/screen.cpp`, the existing GET probe now requires a separate
+`/app0/movian-http-test.request`. It runs once after the first flip and DNS
+probe, before the input loop. It checks for `Example Domain` within the bytes
+returned by `plugins::http_request` (8 KiB limit) without logging the body.
+
+**Host.** `movian-build.cmd` passed `self-check+build` with exit 0 at 12:59:31
+local time. Both signed files passed integrity checks. The ZIP passed CRC
+verification and contained no request files. SHA-256 values under `build/app/`
+were as follows.
+
+| Artifact | SHA-256 |
+| --- | --- |
+| `PPSA99456/eboot.bin` | `6fdde35600e6a01ce5a95970ed2e4bfcdf2ac90e54e3cc04168f3f91279ed720` |
+| `PPSA99456.zip` | `a8c98c66f51559a9f3b7ba1aed1118afa854c4c1f52e19a58e351c2e0abc88e8` |
+
+**PS5.** The title was already stopped. PS5Upload reported `ava1_refused_0`
+for the eboot upload. The installed file matched the local size (8,373,831
+bytes) and CRC32. An independent download from
+`/data/homebrew/PPSA99456/eboot.bin` matched the full SHA-256 above.
+Uploaded `movian-http-test.request` containing `PPSA99456` and LF beside it.
+The launch call returned 502. Focus and syslog confirmed `createApp PPSA99456`
+and `<97> EXEC /app0/eboot.bin` without retry. The CLI klog sample missed this
+launch. The playlist start and probe file mtime both read `1797076821`.
+
+`shell_run` read `/mnt/sandbox/PPSA99456_000/download0/movian-dns.txt` with exit 0.
+
+```text
+[movian-dns] probe begin
+[movian-dns] ready=1 pool=3001 resolver=14 ntoa=0
+[movian-dns] addr=172.66.147.243
+[movian-jail] enabled=0 dropped=0 acknowledged=0 data_open=0 status=1 path=consumed
+[movian-http] rc=0 status=200 bytes=577 example_domain=1
+```
+
+**Control.** Stopped PID 97, confirmed exit, removed only the HTTP marker and
+relaunched the same eboot. CLI klog showed `createApp PPSA99456` and
+`<98> EXEC /app0/eboot.bin`. The new log at `1797076926` retained the DNS and
+consumed lines and omitted the HTTP line. PID 98 remained in focus.
+
+Remote Play frames 0.8 (54 ms old) and 0.22 (52 ms old) were black on the
+two launches. They provide no visual confirmation of the UI. Local evidence
+in `E:\ps5-tools\logs\http-6fdde356-readback\` includes the downloaded eboot,
+`launch.txt`, `probe-97.txt`, `rp-97.png`, `control-klog.txt` and `control-98.txt`.
+
 ## 2026-11-22 — v55 SMB2 and FTP
 
 - Active checkout is `C:/Users/brinza/Documents/deep/movian_ps5-playback-publish`,

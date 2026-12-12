@@ -287,6 +287,7 @@ struct Server::Impl {
     pthread_t worker{};
     bool worker_created = false;
     int listener = -1;
+    std::unique_ptr<Connection> probe;
     std::array<uint8_t, 16> instance{};
     void enqueue(Command command) {
         Lock lock(mutex);
@@ -426,6 +427,31 @@ struct Server::Impl {
 };
 Server::Server() : impl_(std::make_unique<Impl>()) {}
 Server::~Server() { stop(); }
+// Exercise the real protocol with no listener, published properties or UI commands.
+Bytes Server::test_handshake(const Bytes &input) {
+    auto &p = *impl_;
+    if (p.worker_created || input.empty() || input.size() > 1024) return {};
+    if (!p.probe) {
+        if (!entropy(p.instance.data(), p.instance.size())) return {};
+        p.probe = std::make_unique<Connection>();
+    }
+    auto &c = *p.probe;
+    if (c.initialized) c = Connection{};
+    c.input = input;
+    if (!c.upgraded) {
+        if (!http(c) || !c.input.empty()) return {};
+    } else {
+        // Exactly one binary frame, masked or legacy, with a three-byte payload.
+        if (input.size() < 2 || input[0] != 0x82 || (input[1] & 127) != 3 ||
+            input.size() != ((input[1] & 128) ? 9u : 5u)) return {};
+        p.frames(c, p.snapshot);
+        if (!c.initialized || c.dead) return {};
+    }
+    Bytes reply;
+    reply.swap(c.output);
+    return reply;
+}
+
 bool Server::start(uint16_t port, const std::string &address) {
     stop(); auto &p = *impl_;
     sockaddr_in sa{}; sa.sin_family = AF_INET; sa.sin_port = htons(port);
@@ -440,7 +466,9 @@ bool Server::start(uint16_t port, const std::string &address) {
         if (p.listener < 0) failure = "STPP socket: " + std::to_string(errno);
         else {
             int one=1; setsockopt(p.listener, SOL_SOCKET, SO_REUSEADDR, &one, sizeof(one));
-            if (!nonblock(p.listener) || bind(p.listener, reinterpret_cast<sockaddr *>(&sa), sizeof(sa)) || listen(p.listener, 4)) failure = "STPP listener: " + std::to_string(errno);
+            if (!nonblock(p.listener)) failure = "STPP nonblock: " + std::to_string(errno);
+            else if (bind(p.listener, reinterpret_cast<sockaddr *>(&sa), sizeof(sa))) failure = "STPP bind: " + std::to_string(errno);
+            else if (listen(p.listener, 4)) failure = "STPP listen: " + std::to_string(errno);
             else {
                 socklen_t size = sizeof(sa);
                 if (getsockname(p.listener, reinterpret_cast<sockaddr *>(&sa), &size)) failure = "STPP getsockname: " + std::to_string(errno);

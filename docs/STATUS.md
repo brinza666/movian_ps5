@@ -1,9 +1,60 @@
 # Status
 
+## Remote Play black screen during playback
+
+PS5 blocks Remote Play video output for media-player scenes, so a black Remote Play screen during playback is expected and is not a Movian video-rendering bug. Verify video and audio playback with on-console logs, decoder/renderer stats (hardware frames, PCM frames, drops) or an HDMI capture card with HDCP disabled, rather than treating a black Remote Play frame as a failure.
+
+## 2026-12-12 — STPP v3 handshakes passed through a file fixture on PPSA99456
+
+Unmodified WSL M7 7.0.273 and a modern WebSocket client each negotiated
+v3 with the PS5 title. Their instance IDs matched within each run and
+changed between PIDs 109 and 110. PID 111 started without the request.
+[Transport, evidence and limits](PORT_LOG.md#2026-12-12--stpp-v3-handshakes).
+
+**Direct LAN access still fails.** The title reported `STPP bind: 13` on
+TCP 42000. The fixture carried only upgrades and hellos. Next, test a
+paired outbound transport with a live property subscription and a pushed
+change from the title. Remote navigation and settings remain open.
+
+## 2026-12-12 — Seeded HEVC playback through EOF passed on PPSA99456
+
+PIDs 104 and 106 each decoded a 1920×1080 hardware frame before the private
+loopback torrent finished. Both runs verified the download in RAM, drained
+all 180 HEVC frames and submitted 288,768 stereo PCM frames to AudioOut
+with zero drops. PID 107 started normally with the descriptor removed.
+[Fixture, hashes and logs](PORT_LOG.md#2026-12-12--seeded-hevc-playback).
+
+Remote Play was black even during playback. Picture on the TV and audibility
+remain unverified. LAN torrent discovery, large-file seeking and HTTPS remain open.
+
+## 2026-12-12 — HTTP tracker and peer passed on PPSA99456
+
+PID 101 announced to a controlled loopback HTTP tracker, connected to its
+only returned peer and verified a 16 KiB piece in RAM. The tracker returned
+HTTP 200. The peer checked the announced info hash and peer ID against
+the handshake. PID 102 skipped the test after removal of the descriptor.
+[Fixture, hashes and console evidence](PORT_LOG.md#2026-12-12--controlled-http-tracker).
+
+This synthetic block tested transport only. The seeded playback follow-up
+is recorded above.
+
+## 2026-12-12 — Native HTTP GET passed on PPSA99456
+
+The test title fetched `http://example.com/` through the native plugin HTTP
+client. PID 97 logged `[movian-http] rc=0 status=200 bytes=577 example_domain=1`.
+The body contained `Example Domain`. The previous title access request was
+already consumed. Relaunching without the HTTP marker skipped the GET (PID 98).
+Remote Play returned black frames, so the UI remains visually unverified.
+[Build, console evidence and control run](PORT_LOG.md#2026-12-12--native-http-get).
+
+The controlled HTTP tracker follow-up is recorded above. HTTPS and range
+reads need separate evidence.
+
+## 2026-12-12 — M1
+
 2026-12-12: Milestone 1 passed on the console: sceNetResolver DNS resolved example.com
 (ntoa=0, aaf1d38) and the opt-in sandbox lift reported enabled=1 dropped=1 acknowledged=1
 data_open=1 status=5 (1397cc4). Evidence: [DNS](M1_DNS_PROBE.md), [sandbox](M1_SANDBOX.md).
-This does not yet show a successful HTTP fetch, torrent playback or an STPP round trip.
 Agent instructions were cleaned up the same day: AGENTS.md now holds three guardrails
 (no bare TCP to 9021, no etaHEN_2.5B while kstuff.elf runs, destructive tests only on
 PPSA99456), building and rebuilding are always allowed, and the PS5Upload and build/deploy

@@ -199,8 +199,12 @@ const AVInputFormat *mpeg_program_stream(const char *path) noexcept
 void present() noexcept
 {
     if (g_hw && ++g_hw_presented == 1)
+    {
         record_decode("first hardware frame", hwdec_shown_width(g_hw),
                       hwdec_shown_height(g_hw), g_hw_presented);
+        if (g_torrent_input && !g_torrent_input->uses_cache())
+            record_decode("torrent complete at first frame", g_torrent_input->complete(), 0, g_hw_presented);
+    }
     if (g_seek_picture >= 0)
     {
         record_decode("torrent picture after seek", static_cast<int>(g_seek_picture),

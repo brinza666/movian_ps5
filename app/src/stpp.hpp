@@ -41,6 +41,8 @@ public:
     Server &operator=(const Server &) = delete;
     bool start(uint16_t port, const std::string &bind_address = "127.0.0.1");
     void stop();
+    // Isolated fixture server only. One upgrade or one v3 hello per call.
+    std::vector<uint8_t> test_handshake(const std::vector<uint8_t> &input);
     bool publish(Graph graph);
     bool poll(Command &command);
     uint16_t port() const;

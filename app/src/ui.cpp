@@ -18,6 +18,7 @@
 #include "network.hpp"
 #include <cerrno>
 #include "hwdec.h"
+#include "input_file.hpp"
 #include "keyboard.hpp"
 #include "pad.hpp"
 #include "paths.hpp"
@@ -2368,6 +2369,30 @@ void start_torrent_download(const char *peer) noexcept
         screen::notify("Could not start peer download");
 }
 
+// The optional private descriptor exercises the normal tracker worker and
+// player. Never change the user's cache or tracker settings for this test.
+void start_seeded_playback_test() noexcept
+{
+    constexpr char request[] = MOVIAN_APP0 "/movian-playback-test.request";
+    std::size_t length = 0;
+    auto *data = input::read_bounded(request, 1024, length);
+    if (!data) return;
+    torrent::PeerInfo info;
+    const bool fixture = torrent::peer_info(data, length, info) && info.private_torrent &&
+        info.tracker_count == 1 && !std::strcmp(info.trackers[0], "http://127.0.0.1:48641/announce") &&
+        !std::strcmp(info.file.path, "seeded.mp4") && info.file.size == 2640741 &&
+        info.piece_length == 262144;
+    std::free(data);
+    if (!fixture || settings::get().torrent_cache_path != static_cast<int>(torrent::CacheStorage::ram) ||
+        settings::get().torrent_tracker_protocols == static_cast<unsigned>(torrent::TrackerProtocols::udp))
+    {
+        append_log("Seeded playback skipped: requires private test descriptor, RAM and HTTP trackers");
+        return;
+    }
+    if (open_torrent_descriptor(request))
+        start_torrent_download("");
+}
+
 bool finish_torrent_download() noexcept
 {
     auto &job = g_torrent_job;
@@ -3644,6 +3669,24 @@ void advance_quit() noexcept
     }
 }
 #include "ui_stpp.inc"
+
+void start_property_server() noexcept
+{
+    const auto previous = g_property_server.error();
+    const bool listening = g_property_server.start(42000, "0.0.0.0");
+    const auto error = g_property_server.error();
+    // A denied bind retries every five seconds. Record only state changes.
+    if (!listening && error == previous) return;
+    char line[128];
+    snprintf(line, sizeof line, "listen=%d port=42000 error=%s", listening,
+             listening ? "none" : error.c_str());
+    diagnostics::record("stpp", "%s", line);
+    if (settings::get().debug_log) {
+        char event[144];
+        snprintf(event, sizeof event, "[movian-stpp] %s", line);
+        append_log(event);
+    }
+}
 } // namespace
 
 void load() noexcept
@@ -3668,10 +3711,10 @@ void load() noexcept
     enter_videos();
     g_place = Place::home;
     if (settings::get().remote_control) {
-        const bool listening=g_property_server.start(42000,"0.0.0.0");
-        diagnostics::record("stpp","listen=%d port=42000 error=%s",listening,g_property_server.error().c_str());
+        start_property_server();
         publish_properties();
     }
+    start_seeded_playback_test();
 }
 
 bool handle_overlay(unsigned pressed) noexcept
@@ -4247,7 +4290,7 @@ bool update() noexcept
     if (!settings::get().remote_control && g_property_server.port()) g_property_server.stop();
     if (settings::get().remote_control && !g_property_server.port()) {
         static std::uint64_t retry=0;
-        if(screen::now_ms()-retry>5000) { retry=screen::now_ms(); g_property_server.start(42000,"0.0.0.0"); }
+        if(screen::now_ms()-retry>5000) { retry=screen::now_ms(); start_property_server(); }
     }
     const auto now=screen::now_ms();
     if(g_property_server.port() && (dirty || now-g_property_published>=200) && now-g_property_published>=100) {

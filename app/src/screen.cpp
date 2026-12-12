@@ -9,11 +9,16 @@
 
 #include "diagnostics.hpp"
 #include "eta_jailbreak.hpp"
+#include "input_file.hpp"
+#include "plugin_http.hpp"
+#include "stpp.hpp"
+#include "torrent.hpp"
 
 #include <array>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <string_view>
 #include <stdio.h>
 #include <stdlib.h>
 #include <time.h>
@@ -747,6 +752,84 @@ void notify(std::string_view message) noexcept
 
 extern "C" void movian_net_dns_probe(void);
 
+// Test-title file transport when LAN bind is unavailable. The host publishes
+// complete inputs by rename. Only two handshake pairs, never UI commands.
+struct HandshakeTest {
+    std::unique_ptr<stpp::Server> server;
+    std::uint64_t deadline = 0, next = 0;
+    unsigned step = 0;
+    HandshakeTest() {
+        constexpr char flag[] = "/download0/movian-stpp-test.request";
+        std::size_t n = 0;
+        auto *data = input::read_bounded(flag, 10, n);
+        if (!data) return;
+        const bool enabled = n == 10 && !std::memcmp(data, "PPSA99456\n", 10);
+        std::free(data);
+        if (!enabled || std::remove(flag)) return;
+        server = std::make_unique<stpp::Server>();
+        deadline = now_ms() + 90000;
+    }
+    void tick() {
+        const auto now = now_ms();
+        if (now >= deadline) { server.reset(); return; }
+        if (now < next) return;
+        next = now + 50;
+        char path[80];
+        snprintf(path, sizeof path, "/download0/movian-stpp-test.%u.in", step);
+        std::size_t n = 0;
+        auto *data = input::read_bounded(path, 1024, n);
+        if (!data) return;
+        const auto reply = server->test_handshake({data, data + n});
+        std::free(data);
+        bool ok = false;
+        snprintf(path, sizeof path, "/download0/movian-stpp-test.%u.out", step);
+        if (!reply.empty()) {
+            if (auto *out = fopen(path, "wb")) {
+                const auto written = fwrite(reply.data(), 1, reply.size(), out);
+                ok = fclose(out) == 0 && written == reply.size();
+            }
+        }
+        if (auto *log = fopen("/download0/movian-dns.txt", "a")) {
+            fprintf(log, "[movian-stpp] file step=%u in=%zu out=%zu ok=%d\n",
+                    step, n, reply.size(), ok);
+            fclose(log);
+        }
+        if (!ok || ++step == 4) server.reset();
+    }
+};
+
+// The separate test request is itself a tiny private .torrent. Keep the
+// synchronous startup test out of the rolling cache and public discovery.
+static void probe_http_tracker() noexcept
+{
+    constexpr char request[] = "/app0/movian-tracker-test.request";
+    std::size_t length = 0;
+    auto *data = input::read_bounded(request, 1024, length);
+    if (!data) return;
+    torrent::PeerInfo info;
+    const bool fixture = torrent::peer_info(data, length, info) && info.private_torrent &&
+        info.tracker_count == 1 && !std::strncmp(info.trackers[0], "http://", 7) &&
+        info.file.size == 16384 && info.piece_length == info.file.size;
+    std::free(data);
+
+    torrent::VerifiedFile stream;
+    torrent::TransferOptions options;
+    options.retrackers = torrent::RetrackersMode::original;
+    options.tracker_protocols = torrent::TrackerProtocols::tcp;
+    std::atomic<bool> cancel{false};
+    std::atomic<unsigned> progress{0};
+    char path[384]{}, error[128]{};
+    const bool ok = fixture && torrent::download(request, "", path, cancel, progress,
+        error, sizeof error, stream, torrent::CacheStorage::ram, options) && stream.complete();
+    if (FILE *log = fopen("/download0/movian-dns.txt", "a"))
+    {
+        fprintf(log, "[movian-tracker] verified=%d bytes=%llu result=%s\n", ok,
+            static_cast<unsigned long long>(stream.size()),
+            !fixture ? "invalid fixture" : ok ? "ok" : error);
+        fclose(log);
+    }
+}
+
 [[noreturn]] void run(Update update, Draw draw) noexcept
 {
     (void)sceSystemServiceHideSplashScreen();
@@ -821,11 +904,39 @@ extern "C" void movian_net_dns_probe(void);
         fclose(file);
     }
 
+    // Only the console test opts into this synchronous GET after the first flip.
+    if (FILE *probe = fopen("/app0/movian-http-test.request", "r")) {
+        fclose(probe);
+        char body[8192];
+        movian::plugins::HttpResponse response;
+        const int rc = movian::plugins::http_request(
+            "http://example.com/", false, nullptr, 0, nullptr, 0,
+            body, sizeof body, response);
+        // sceHttpReadData returns bytes without a terminating NUL.
+        const bool matched = rc == 0 && response.status == 200 &&
+            std::string_view(body, response.length).find("Example Domain") != std::string_view::npos;
+        char line[96];
+        snprintf(line, sizeof line,
+            "[movian-http] rc=%d status=%d bytes=%zu example_domain=%d",
+            rc, response.status, response.length, matched);
+        if (FILE *http_log = fopen("/download0/movian-dns.txt", "a")) {
+            fprintf(http_log, "%s\n", line);
+            fflush(http_log);
+            fclose(http_log);
+        }
+        fprintf(stderr, "%s\n", line);
+        fflush(stderr);
+    }
+
+    probe_http_tracker();
+    HandshakeTest handshake;
+
     // Returning from main crashes this launch context, so this never ends.
     std::size_t shown = 0;
     for (std::int64_t flip = 2;; ++flip)
     {
         (void)sceVideoOutWaitVblank(video);
+        if (handshake.server) handshake.tick();
         if (!update())
             continue;
         const std::size_t back = shown ^ 1U;

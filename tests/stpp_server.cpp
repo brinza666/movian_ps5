@@ -75,6 +75,23 @@ static Command command(Server &s) {
 static void no_commands(Server &s) { std::this_thread::sleep_for(std::chrono::milliseconds(80)); Command c; assert(!s.poll(c)); }
 int main() {
     Server server; auto g=fixture(); assert(server.publish(g)); assert(server.start(0)); assert(server.port());
+    const std::string request = "GET /api/stpp HTTP/1.1\r\nConnection: Upgrade\r\n"
+                                "Upgrade: websocket\r\nSec-WebSocket-Key: 1\r\n\r\n";
+    const Bytes header(request.begin(), request.end());
+    Server probe;
+    assert(!probe.test_handshake(header).empty());
+    auto first_hello = probe.test_handshake({130,3,0,3,0});
+    assert(first_hello.size()==21 && first_hello[0]==130 && first_hello[3]==3);
+    assert(!probe.test_handshake(header).empty());
+    assert(probe.test_handshake({130,131,1,2,3,4,1,1,3}) == first_hello);
+    assert(!probe.test_handshake(header).empty());
+    assert(probe.test_handshake({130,3,0,3,0,130,0}).empty());
+    assert(probe.test_handshake({130,3,0,2,0}).empty());
+    Server retry;
+    assert(!retry.start(server.port()) && !retry.port());
+    assert(retry.error().starts_with("STPP bind: "));
+    assert(retry.start(0) && retry.port() && retry.error().empty());
+    retry.stop();
     Client c(server.port(),true), legacy(server.port(),false);
     assert(c.instance==legacy.instance);
     c.send({1,2,3},9); assert(c.receive(10)==Bytes({1,2,3}));
