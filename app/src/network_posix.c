@@ -13,6 +13,7 @@
 #include <sys/socket.h>
 #include <errno.h>
 #if defined(__PROSPERO__)
+#include <pthread.h>
 #include <sys/types.h>
 #include <sys/sysctl.h>
 #endif
@@ -41,6 +42,57 @@ int movian_net_random_bytes(void *buffer, size_t length)
     return 0;
 }
 
+#if defined(__PROSPERO__)
+extern int sceNetInit(void);
+extern int sceNetPoolCreate(const char *, int, int);
+extern int sceNetPoolDestroy(int);
+extern int sceNetResolverCreate(const char *, int, int);
+extern int sceNetResolverStartNtoa(int, const char *, struct in_addr *, int, int, int);
+extern int sceNetResolverDestroy(int);
+
+/* libSceNet is process-wide. Initialize once and tolerate the already
+ * initialized status, mirroring movian::network::initialize_native(). */
+static int dns_native_ready(void)
+{
+    static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
+    static int ready = 0;
+    pthread_mutex_lock(&lock);
+    if (!ready) {
+        const int result = sceNetInit();
+        ready = result == 0 || (unsigned)result == 0x80410110u;
+    }
+    pthread_mutex_unlock(&lock);
+    return ready;
+}
+
+extern void movian_net_dns_note(int ready, int pool, int resolver, int ntoa);
+
+/* One IPv4 address per name through sceNetResolver on the calling thread,
+ * following the starter's console_curl.c lookup. Returns 1 on success. */
+static int dns_lookup_v4(const char *host, struct in_addr *address)
+{
+    if (!dns_native_ready()) {
+        movian_net_dns_note(0, -1, -1, -1);
+        return 0;
+    }
+    const int pool = sceNetPoolCreate("movian_posix_dns", 16 * 1024, 0);
+    if (pool < 0) {
+        movian_net_dns_note(1, pool, -1, -1);
+        return 0;
+    }
+    int ntoa = -1;
+    const int resolver = sceNetResolverCreate("movian_posix_dns", pool, 0);
+    if (resolver >= 0) {
+        /* 2.5 s per try, 1 retry, like the SMB/FTP transport resolution. */
+        ntoa = sceNetResolverStartNtoa(resolver, host, address, 2500000, 1, 0);
+        (void)sceNetResolverDestroy(resolver);
+    }
+    (void)sceNetPoolDestroy(pool);
+    movian_net_dns_note(1, pool, resolver, ntoa);
+    return ntoa >= 0;
+}
+#endif
+
 int movian_net_getaddrinfo(const char *node, const char *service,
                            const struct addrinfo *hints, struct addrinfo **result)
 {
@@ -59,6 +111,10 @@ int movian_net_getaddrinfo(const char *node, const char *service,
         ipv6 = hints && (hints->ai_flags & AI_PASSIVE) ? in6addr_any : in6addr_loopback;
     } else if (family != AF_INET6 && inet_pton(AF_INET, node, &ipv4) == 1) family = AF_INET;
     else if (family != AF_INET && inet_pton(AF_INET6, node, &ipv6) == 1) family = AF_INET6;
+#if defined(__PROSPERO__) && !defined(MOVIAN_NETWORK_POSIX_TEST)
+    /* Hostnames resolve through libSceNet; the host adapter stays numeric. */
+    else if (family != AF_INET6 && dns_lookup_v4(node, &ipv4)) family = AF_INET;
+#endif
     else return EAI_NONAME;
     struct addrinfo *entry = calloc(1, sizeof(*entry) + sizeof(struct sockaddr_storage));
     if (!entry) return EAI_MEMORY;

@@ -133,6 +133,10 @@ typedef int (*k_munmap_fn)(void *, size_t);
 typedef int (*k_flex_fn)(void **, size_t, int, int, const char *);
 typedef int (*k_flex_plain_fn)(void **, size_t, int, int);
 extern int sceSysmoduleLoadModule(uint32_t module_id);
+/* Defined in eta_jailbreak.cpp: 1 when the eta jailbreak drop preloaded
+ * this sysmodule before opening the sandbox this launch, in which case
+ * loading it again would fail. */
+extern int movian_eta_module_kept(unsigned id);
 
 static vdec_query_compute_fn p_query_compute;
 static vdec_alloc_queue_fn p_alloc_queue;
@@ -311,6 +315,14 @@ record_memory_result(const char *stage, size_t bytes, int rc)
 static bool
 load_videodec_module(void)
 {
+    if (movian_eta_module_kept(VDEC_SYSMODULE))
+    {
+        /* The eta jailbreak drop preloaded sysmodule 207 before opening
+         * the sandbox; loading it again now would fail. */
+        record_probe("Standard sceSysmoduleLoadModule", "kept before eta jailbreak");
+        bind_decoder_imports();
+        return true;
+    }
     const int rc = sceSysmoduleLoadModule(VDEC_SYSMODULE);
     char result[32];
     snprintf(result, sizeof result, "%#x", (unsigned)rc);

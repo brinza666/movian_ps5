@@ -314,3 +314,9 @@ bool enable(bool enabled) noexcept
 bool lan_enabled() noexcept { return serving; }
 bool capture_file() noexcept { return start_fallback(); }
 }
+
+extern "C" void movian_net_dns_note(int ready, int pool, int resolver, int ntoa)
+{
+    movian::diagnostics::record("dns", "ready=%d pool=%d resolver=%d ntoa=%d",
+        ready, pool, resolver, ntoa);
+}

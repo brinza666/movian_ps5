@@ -7,6 +7,9 @@
 
 #include "screen.hpp"
 
+#include "diagnostics.hpp"
+#include "eta_jailbreak.hpp"
+
 #include <array>
 #include <cmath>
 #include <cstddef>
@@ -792,6 +795,17 @@ void notify(std::string_view message) noexcept
     if (sceVideoOutSubmitFlip(video, 0, 1, 1) < 0)
         halt("Movian: first flip failed");
     (void)sceVideoOutWaitVblank(video);
+
+    // The jailbreak drop only goes out after the first frame is on screen:
+    // the daemon's sandbox lift breaks later sceSysmoduleLoadModule calls,
+    // and the modules video decoding and the keyboard need are preloaded
+    // inside the drop path first. Without an app0 request this returns at
+    // once; a normal launch never waits.
+    const auto jailbreak = movian::eta_jailbreak::request_for_test();
+    movian::diagnostics::record("startup",
+        "eta jailbreak enabled=%d dropped=%d acknowledged=%d data_open=%d status=%u path=%s",
+        jailbreak.enabled, jailbreak.dropped, jailbreak.acknowledged, jailbreak.data_open,
+        jailbreak.status, jailbreak.path);
 
     // Returning from main crashes this launch context, so this never ends.
     std::size_t shown = 0;

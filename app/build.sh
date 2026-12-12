@@ -91,7 +91,8 @@ p.write_text(text)
 PY
 # Console-only authorization files must never enter the public title or ZIP.
 if find "$here/sce_sys" "$here/assets" -type f \
-    \( -name 'stpp-title-access-test.request' -o -name 'stpp-fresh-profile.request' \) \
+    \( -name 'stpp-title-access-test.request' -o -name 'stpp-fresh-profile.request' \
+       -o -name 'etahen-jailbreak-test.request' \) \
     -print -quit 2>/dev/null | grep -q .; then
     echo "Remove console-only STPP request files from packaged assets" >&2; exit 2
 fi

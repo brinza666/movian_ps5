@@ -11,6 +11,7 @@
 
 #if !defined(MOVIAN_HOST_PREVIEW)
 
+#include "eta_jailbreak.hpp"
 #include "font.hpp"
 #include "screen.hpp"
 
@@ -130,6 +131,13 @@ bool prepare() noexcept
     const int r = sceCommonDialogInitialize();
     if (r < 0 && static_cast<std::uint32_t>(r) != already_initialized)
         return false;
+    // Preloaded before the eta jailbreak drop opened the sandbox; loading
+    // it again would fail, so trust the preload record.
+    if (movian::eta_jailbreak::module_kept(ime_dialog_module))
+    {
+        g_ready = true;
+        return true;
+    }
     if (sceSysmoduleLoadModule(ime_dialog_module) < 0)
         return false;
     g_ready = true;
