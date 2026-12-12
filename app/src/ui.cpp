@@ -2420,6 +2420,12 @@ void start_seeded_playback_test() noexcept
     }
     if (!data)
     {
+        request = MOVIAN_APP0 "/movian-cache-stall-test.request";
+        data = input::read_bounded(request, 1024, length);
+        if (data) probe = torrent::CacheProbe::stall;
+    }
+    if (!data)
+    {
         request = MOVIAN_APP0 "/movian-diagnostics-test.request";
         data = input::read_bounded(request, 1024, length);
     }
@@ -2492,6 +2498,10 @@ bool finish_torrent_download() noexcept
     const bool used_cache = job.stream.uses_cache();
     if ((!job.ok || used_cache) && !avdec::progressive())
         job.stream.reset();
+    if (job.options.probe == torrent::CacheProbe::stall)
+        diagnostics::record("torrent", "joined cancelled=%d cache=%d decoder=%d progressive=%d attempted=%d",
+                            job.cancel.load(), job.stream.uses_cache(), avdec::active(),
+                            avdec::progressive(), job.playback_attempted);
     if (!job.ok)
     {
         append_log(job.error);
@@ -2512,6 +2522,9 @@ void update_torrents(unsigned pressed) noexcept
 {
     if (g_torrent_job.busy && (pressed & pad::circle))
     {
+        if (g_torrent_job.options.probe == torrent::CacheProbe::stall)
+            diagnostics::record("torrent", "Circle cancel cache=%d decoder=%d",
+                                g_torrent_job.stream.uses_cache(), avdec::active());
         g_torrent_job.cancel = true;
         return;
     }

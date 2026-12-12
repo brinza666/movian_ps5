@@ -96,6 +96,19 @@ static int seed_clip(int fd)
         const unsigned n = size - pos < block ? size - pos : block;
         uint32_t fields[] = {htonl(pos / span), htonl(pos % span), htonl(n)};
         if (!expect(fd, "\0\0\0\x0d\6", 5) || !expect(fd, fields, sizeof fields)) return 13;
+#ifdef MOVIAN_CACHE_STALL
+        if (pos == span)
+        {
+            // Withhold piece one. Drain pipelined requests until the reader closes.
+            fclose(clip);
+            struct timeval limit = {35, 0};
+            if (setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &limit, sizeof limit)) return 16;
+            ssize_t count;
+            do { count = recv(fd, reply, sizeof reply, 0); } while (count > 0);
+            close(fd);
+            return count == 0 ? 0 : 17;
+        }
+#endif
         if (pos == 3 * span) usleep(700000);
         uint32_t length = htonl(9 + n);
         memcpy(reply, &length, 4);

@@ -127,8 +127,14 @@ struct Peer
     std::atomic<bool> &cancel;
     unsigned char bitfield[8192]{};
     std::size_t bitfield_size = 0;
-    ~Peer() { if (fd >= 0) close(fd); }
-    void reset() { if (fd >= 0) close(fd); fd = -1; bitfield_size = 0; }
+    ~Peer() { reset(); }
+    int reset()
+    {
+        const int result = fd >= 0 ? close(fd) : -1;
+        fd = -1;
+        bitfield_size = 0;
+        return result;
+    }
 
     bool wait(short events, std::uint64_t deadline)
     {
@@ -875,7 +881,11 @@ const char *serve_cache(CacheSession &job, const char *address, unsigned request
         unsigned char digest[20];
         const char *problem = nullptr;
         if (!receive_piece(peer, index, size, request_window, message, piece, job.block_timeout_ms))
+        {
+            if (job.probe == CacheProbe::stall && job.stop)
+                diagnostics::record("peer", "cancelled piece=%u close_rc=%d", index, peer.reset());
             problem = "block transfer";
+        }
         else if (!sha1(piece, size, digest) || std::memcmp(digest, job.info.pieces + 20 * index, 20))
             problem = "piece hash";
         else if (!job.stream.publish_piece(index, piece, size))
@@ -957,6 +967,11 @@ bool stream_cache(const PeerInfo &info, const unsigned char (&hash)[20], const c
     if (options.probe == CacheProbe::peers)
         options.connections = 2;
     const auto connections = std::clamp(options.connections, 1u, max_cache_connections);
+    if (options.probe == CacheProbe::stall)
+    {
+        options.cache = {};
+        options.block_timeout_seconds = 30;
+    }
     CacheSession job{info, hash, stream, std::clamp(options.requests, 1u, 32u),
                      std::clamp(options.block_timeout_seconds, 3u, 30u) * 1000, options.probe};
     std::snprintf(job.id, sizeof job.id, "-MV0052-%012llx",

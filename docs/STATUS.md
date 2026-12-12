@@ -4,6 +4,57 @@
 
 PS5 blocks Remote Play video output for media-player scenes, so a black Remote Play screen during playback is expected and is not a Movian video-rendering bug. Verify video and audio playback with on-console logs, decoder/renderer stats (hardware frames, PCM frames, drops) or an HDMI capture card with HDCP disabled, rather than treating a black Remote Play frame as a failure.
 
+## 2026-12-12 - Circle cancelled a stalled torrent before playback on PPSA99456
+
+SPEC section 2, test/native-playback at 85988a9 plus this change.
+The separate movian-cache-stall-test.request selects private seeded.mp4
+in app/src/ui.cpp. The stall probe in app/src/torrent.hpp and
+torrent_peer.cpp uses eight RAM slots and a 30 s block timeout for this
+transfer only. torrent_stream.cpp records the unmap result. No settings
+changed. See [tracker references](PORT_LOG.md#2026-12-12--controlled-http-tracker)
+for TorrServer MatriX.151 server/go.mod and tsynik/torrent v1.2.34
+tracker/http.go and peer_protocol/handshake.go.
+
+Built tests/console_http_tracker.c with cc and prospero-clang using
+-DMOVIAN_CACHE_STALL -O2 -Wall -Wextra -Werror. The peer sends piece 0
+and withholds piece 1 while draining requests. WSL python3
+tests/console_playback.py --stall verified the first piece, an open
+stalled connection and EOF on client close. Ordinary, --peers, --seek
+and --corrupt controls passed. Info hash ef264bd06c6a735e6f6a4e112e810ab94bb29cb3.
+Full self-check+build passed at 20:57:06 local, exit 0. ZIP integrity
+passed. Both upload jobs finished done. Installed eboot (8401191 bytes)
+and request (357 bytes) matched CRC32 4060489422 and 3427277584.
+
+PID 163, focus 8215, sandbox _034, DNS ntoa=0, access disabled.
+TCP bind errno 13 selected file diagnostics. In download0/remote-diagnostics.log
+the HTTP tracker returned 200 and one candidate. Preload required two
+pieces. One worker stayed at 262144 verified bytes across three consecutive
+two-second windows with no further progress.
+
+| Time (ms) | Observation |
+| --- | --- |
+| 25286796 | Remote Play Circle reached the UI with cache=1 decoder=0 |
+| 25286844 | Discovery ended with one worker and one verified piece |
+| 25286983 | Cancelled piece 1, socket close_rc=0 |
+| 25286996 | Unmapped 2097152 bytes rc=0, joined cancelled=1 cache=0 decoder=0 progressive=0 attempted=0 |
+
+Cleanup took 200 ms from UI input. Peer PID 162 exited. Diagnostics
+stopped at 1797105491. Removed the request, verified ENOENT and observed
+ordinary playlist startup at 1797105522 on PID 164 (_035), focus 16407.
+The first CLI klog was empty, the second included focus events. Syslog
+confirmed createApp and EXEC for both. Remote Play frames 0.4782 (78 ms)
+and 0.4787 (59 ms) were black. Evidence and binaries are in
+E:\ps5-tools\logs\stall-cycle2. The decoder never started. Next test
+is cancellation during rebuffering with an already active decoder.
+
+| Artifact | SHA-256 |
+| --- | --- |
+| Prebuild eboot | adced1b39658567ba8b0aa6631604a41d746ed4a6b72122b7382f18e11d89260 |
+| Prebuild ZIP | c5d13ececda8ea6beedadb382783dfd966ffaa10916d98fa798b3f2e86ef069c |
+| Tested eboot | cf70cbba4c724f73fc3fd89cad9aea878e9d89d22b09b321b1f9de09b2f6f197 |
+| Tested ZIP | 610a754fbba8394f79944a643ea0b15ab53bc93294c86f0a18d20f4bcafbc2b3 |
+| tracker-stall.elf | e6c241f7a1b649958cacea9aa70a667f49e8e50cf06bd609e668db7214ea012a |
+
 ## 2026-12-12 - Complementary torrent peers passed on PPSA99456
 
 SPEC section 2, test/native-playback at a0eabec plus the pending seek

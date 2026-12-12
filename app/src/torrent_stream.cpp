@@ -26,7 +26,11 @@ VerifiedFile::~VerifiedFile() { reset(); pthread_mutex_destroy(&lock_); }
 void VerifiedFile::reset() noexcept
 {
 #if defined(__PROSPERO__)
-    if (buffer_) sceKernelMunmap(buffer_, mapped_);
+    if (buffer_)
+    {
+        const int rc = sceKernelMunmap(buffer_, mapped_);
+        diagnostics::record("cache", "unmap bytes=%zu rc=%d", mapped_, rc);
+    }
 #else
     std::free(buffer_);
 #endif

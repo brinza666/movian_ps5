@@ -42,7 +42,7 @@ def encode(data):
     return "".join("%%%02X" % byte for byte in data)
 
 
-def check_peer(clip, span, digest, corrupt=False, seek=False):
+def check_peer(clip, span, digest, corrupt=False, seek=False, stall=False):
     peer_id = b"-MV0029-000000000123"
     body = announce(digest, peer_id, len(clip))
     ip, port = struct.unpack("!4sH", body[-7:-1])
@@ -59,6 +59,13 @@ def check_peer(clip, span, digest, corrupt=False, seek=False):
             block = clip[pos:pos + 16384]
             index, offset = divmod(pos, span)
             sock.sendall(struct.pack("!IBIII", 13, 6, index, offset, len(block)))
+            if stall and pos == span:
+                sock.settimeout(0.3)
+                try:
+                    sock.recv(1)
+                except socket.timeout:
+                    return
+                raise AssertionError("expected an open, stalled peer")
             assert reader.read(13) == struct.pack("!IBII", 9 + len(block), 7, index, offset)
             if corrupt and pos + len(block) == span:
                 assert reader.read(len(block)) == block[:-1] + bytes([block[-1] ^ 1])
@@ -142,10 +149,13 @@ if __name__ == "__main__":
     mode.add_argument("--corrupt", action="store_true",
                         help="check tracker-corrupt-host built with -DMOVIAN_CORRUPT_FIRST_PIECE")
     mode.add_argument("--peers", action="store_true", help="check tracker-peers-host built with -DMOVIAN_CACHE_PEERS")
+    mode.add_argument("--stall", action="store_true", help="check tracker-stall-host built with -DMOVIAN_CACHE_STALL")
     args = parser.parse_args()
     media = Path("app/assets/hevc-test.mp4").read_bytes()
     request, info_hash = descriptor(media, 262144)
     binary = "build/tracker-corrupt-host" if args.corrupt else "build/tracker-host"
+    if args.stall:
+        binary = "build/tracker-stall-host"
     if args.seek:
         binary = "build/tracker-seek-host"
     if args.peers:
@@ -169,11 +179,12 @@ if __name__ == "__main__":
         raise SystemExit(0)
     with subprocess.Popen([binary]) as server:
         try:
-            check_peer(media, 262144, info_hash, args.corrupt, args.seek)
+            check_peer(media, 262144, info_hash, args.corrupt, args.seek, args.stall)
             assert server.wait(timeout=3) == (13 if args.corrupt else 0)
         finally:
             if server.poll() is None:
                 server.terminate()
     Path("build/movian-playback-test.request").write_bytes(request)
-    print("Verified single-bit corruption at offset 262143" if args.corrupt else
+    print("Verified stall after piece 0 and peer EOF" if args.stall else
+          "Verified single-bit corruption at offset 262143" if args.corrupt else
           "Verified pieces 0,1,8,0" if args.seek else f"Verified {len(media)} bytes", "info hash", info_hash.hex())
