@@ -4,6 +4,46 @@
 
 PS5 blocks Remote Play video output for media-player scenes, so a black Remote Play screen during playback is expected and is not a Movian video-rendering bug. Verify video and audio playback with on-console logs, decoder/renderer stats (hardware frames, PCM frames, drops) or an HDMI capture card with HDCP disabled, rather than treating a black Remote Play frame as a failure.
 
+## 2026-12-12 - Sliding request window refill passed on PPSA99456
+
+SPEC section 2, phase 3, test/native-playback from 3644c4b.
+[WSL M7 7.0.273](M7_CAPABILITIES.md) and [TorrServer MatriX.151 /
+tsynik/torrent v1.2.34 source paths](PORT_LOG.md#2026-12-12--controlled-http-tracker).
+Only tests/console_http_tracker.c and tests/console_playback.py changed
+besides this record. The title SHA-256 stayed unchanged.
+
+Repeat the eight-request build and policy S procedure below, naming the
+new peer build/refill.elf. After eight initial requests and 500 ms of
+silence, the peer sends block zero and requires offset 131072, length
+16384 before releasing block one. It rejects additional input for 500 ms
+after that refill. Each of the next seven replies requires the next
+sequential request before continuing. Only the first refill has the
+extra silence check. Host --window rejected initial overflow (exit 19)
+and double refill (21), then matched 262144 bytes (0). Ordinary
+--retracker private matched 2640741 bytes.
+
+Full self-check+build passed 22:00:12 local, exit 0. ZIP integrity passed.
+All upload jobs done, matching sizes and decimal CRC32 for eboot
+8404503/3484222473, descriptor 357/3427277584, S 1/543223747 and
+C 1/1037565863. SHA-256
+
+- build/app/PPSA99456/eboot.bin 59a4547e841ffaef0ae53eb2977bc40e938e48e4db17851e577763ac5287942f
+- build/app/PPSA99456.zip 3c9475e522bd597e4441e27d4eaa6a5282f9aae1f0b0f68f9bbfbbf7eda403db
+- build/refill.elf eb8f79564319d47ab22abc36995e58ecf33cc5540b3e7ad376cdeed43b397268
+
+PID 224, focus 16407, sandbox _075. Syslog confirmed createApp, EXEC
+and peer PID 223 exit_value=0. DNS ntoa=0. STPP and diagnostics bind
+returned 13. File diagnostics recorded requests=8 block_timeout_ms=9000,
+private=1, HTTP 200 with one candidate at 29063448 ms, piece zero published
+offset 262143 match=1 and workers_started=1 verified=1 at 29064550 ms.
+RAM unmap rc=0. CLI klog empty. Remote Play frame 0.5992 black, age 82 ms.
+Staged files and logs in E:\ps5-tools\logs\refill-cycle14.
+
+Removed descriptor, ran C and confirmed the test profile absent in _076.
+Removed policy request and verified installed directory. Normal playlist
+restart 1797109309 in _077, PID 226, focus 32791. Next check is the
+configured block timeout with a peer withholding a requested block.
+
 ## 2026-12-12 - Eight requests in flight per peer passed on PPSA99456
 
 SPEC section 2, phase 3, test/native-playback from fae9bc4. See

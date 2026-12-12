@@ -131,11 +131,9 @@ static int seed_clip(int fd)
         uint32_t fields[] = {htonl(pos / span), htonl(pos % span), htonl(n)};
 #ifdef MOVIAN_WINDOW
         if (pos == span) break;
-        if (pos >= 8 * block)
+#else
+        if (!expect(fd, "\0\0\0\x0d\6", 5) || !expect(fd, fields, sizeof fields)) return 13;
 #endif
-        {
-            if (!expect(fd, "\0\0\0\x0d\6", 5) || !expect(fd, fields, sizeof fields)) return 13;
-        }
 #ifdef MOVIAN_CACHE_STALL
         if (pos == MOVIAN_CACHE_STALL * span)
         {
@@ -165,6 +163,15 @@ static int seed_clip(int fd)
             if (count <= 0) return 15;
             sent += count;
         }
+#ifdef MOVIAN_WINDOW
+        // Withhold the next reply until the freed slot is refilled.
+        if (pos + 8 * block < span)
+        {
+            fields[1] = htonl(pos + 8 * block);
+            if (!expect(fd, "\0\0\0\x0d\6", 5) || !expect(fd, fields, sizeof fields)) return 20;
+            if (pos == 0 && poll(&pending, 1, 500) != 0) return 21;
+        }
+#endif
     }
     fclose(clip);
 #ifdef MOVIAN_MKV_EOF

@@ -64,7 +64,7 @@ def udp_peer(digest, peer_id, left):
         return reply[20:]
 
 
-def check_peer(clip, span, digest, corrupt=False, seek=False, stall_piece=None, udp=False, port=48641, window=0):
+def check_peer(clip, span, digest, corrupt=False, seek=False, stall_piece=None, udp=False, port=48641, window=0, overfill=False):
     peer_id = b"-MV0029-000000000123"
     endpoint = udp_peer(digest, peer_id, len(clip)) if udp else announce(digest, peer_id, len(clip), port)[-7:-1]
     ip, port = struct.unpack("!4sH", endpoint)
@@ -89,7 +89,7 @@ def check_peer(clip, span, digest, corrupt=False, seek=False, stall_piece=None, 
         for pos in positions:
             block = clip[pos:pos + 16384]
             index, offset = divmod(pos, span)
-            if pos >= window * 16384:
+            if not window:
                 sock.sendall(struct.pack("!IBIII", 13, 6, index, offset, len(block)))
             if index == stall_piece and offset == 0:
                 sock.settimeout(0.3)
@@ -103,6 +103,16 @@ def check_peer(clip, span, digest, corrupt=False, seek=False, stall_piece=None, 
                 assert reader.read(len(block)) == block[:-1] + bytes([block[-1] ^ 1])
                 return
             assert reader.read(len(block)) == block
+            refill = pos + window * 16384
+            if window and refill < span:
+                sock.sendall(b"".join(struct.pack("!IBIII", 13, 6, 0, refill + i * 16384, 16384)
+                                      for i in range(2 if overfill else 1)))
+                if overfill:
+                    try:
+                        assert reader.read(1) == b""
+                    except ConnectionResetError:
+                        pass
+                    return
 
 
 def peer_records(body):
@@ -231,16 +241,16 @@ if __name__ == "__main__":
     if args.seek:
         binary = "build/tracker-seek-host"
     if args.window:
-        for count, expected in ((9, 19), (8, 0)):
+        for count, overfill, expected in ((9, False, 19), (8, True, 21), (8, False, 0)):
             with subprocess.Popen(["build/tracker-window-host"]) as server:
                 try:
-                    check_peer(media, 262144, info_hash, window=count)
+                    check_peer(media, 262144, info_hash, window=count, overfill=overfill)
                     assert server.wait(timeout=3) == expected
                 finally:
                     if server.poll() is None:
                         server.terminate()
         Path("build/movian-cache-piece-test.request").write_bytes(request)
-        print("Rejected ninth request, verified 262144 bytes with eight initial requests", info_hash.hex())
+        print("Rejected initial and refill overflow, verified 262144 bytes with sliding window of eight", info_hash.hex())
         raise SystemExit(0)
     if args.peers:
         binary = "build/tracker-peers-host"
