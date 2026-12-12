@@ -4,6 +4,46 @@
 
 PS5 blocks Remote Play video output for media-player scenes, so a black Remote Play screen during playback is expected and is not a Movian video-rendering bug. Verify video and audio playback with on-console logs, decoder/renderer stats (hardware frames, PCM frames, drops) or an HDMI capture card with HDCP disabled, rather than treating a black Remote Play frame as a failure.
 
+## 2026-12-12 - Controlled UDP tracker discovery passed on PPSA99456
+
+SPEC section 2, phase 3. Branch test/native-playback from 3b9d62b.
+app/src/ui.cpp accepts the private loopback UDP fixture with RAM and a
+compatible protocol setting. Normal discovery and settings are unchanged.
+Same [TorrServer references](PORT_LOG.md#2026-12-12--controlled-http-tracker).
+
+Compile tests/console_http_tracker.c with -DMOVIAN_UDP -O2 -Wall -Wextra
+-Werror using cc and prospero-clang to build/tracker-udp-host and
+build/tracker-udp.elf. Run python3 tests/console_playback.py --udp.
+Default HTTP and UDP each verified 2640741 bytes on host, info hash
+ef264bd06c6a735e6f6a4e112e810ab94bb29cb3. Install the generated
+build/movian-playback-test.request as movian-diagnostics-test.request
+in the test title root. Start the fixture before the title. It checks
+the connect and started announce, returns one compact endpoint, then
+matches the TCP handshake hash and peer ID to the UDP announce.
+
+Full self-check+build passed 21:19:25 local, exit 0. ZIP integrity passed.
+Both jobs done. Installed eboot 8401799 bytes CRC32 0997cc9e, request
+356 bytes 8d097038 matched. Staged SHA-256 values
+
+- eboot.bin 9025eb007992d8ced9bd94d223286e2dfbe883de074f6664194f39db8952a117
+- PPSA99456.zip 9082a2240e3b06218d9b4e0a51ada5490a7d75b9ebfff549858c177ad03c89b1
+- tracker-udp.elf 6bf9de34bb3860848fe335f90ea942954dc10404277d4efa3ff222e00555c8f5
+
+PID 181, focus 32791, sandbox _045. DNS ntoa=0, access disabled,
+diagnostics file fallback after bind error 13. remote-diagnostics.log
+recorded one private tracker, protocols=0 (combined), at 26604412 ms
+announce=1 UDP candidates=1 result=ok. First piece at 26604415, first
+1920x1080 hardware HEVC frame at 26604554, all 11 pieces verified at
+26605136 (2640741 bytes). Automatic diagnostics seek to 3 s, hardware
+drain 212 frames, audio submitted=249471 dropped=39297 result=0.
+Audio continuity unverified. Remote Play 0.5205 black, age 64 ms.
+
+CLI klog showed only ClearFrameBuffer. Syslog confirmed createApp, EXEC
+and peer PID 180 exit_value=0. Removed request, confirmed ENOENT and
+ordinary playlist restart at 1797106837, PID 182, focus 40983, _046.
+Evidence in E:\ps5-tools\logs\udp-cycle6. Next check is controlled
+tracker protocol selection with TCP-only and UDP-only settings.
+
 ## 2026-12-12 - Rolling-cache Matroska reached EOF on PPSA99456
 
 SPEC section 2, end of stream. Branch test/native-playback from a2f6dbc.

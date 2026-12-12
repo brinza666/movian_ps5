@@ -2439,17 +2439,21 @@ void start_seeded_playback_test() noexcept
     }
     if (!data) return;
     torrent::PeerInfo info;
-    const bool fixture = torrent::peer_info(data, length, info) && info.private_torrent &&
-        info.tracker_count == 1 && !std::strcmp(info.trackers[0], "http://127.0.0.1:48641/announce") &&
+    const bool single = torrent::peer_info(data, length, info) && info.private_torrent &&
+        info.tracker_count == 1;
+    const bool udp = single && !std::strcmp(info.trackers[0], "udp://127.0.0.1:48641/announce");
+    const bool fixture = single &&
+        (udp || !std::strcmp(info.trackers[0], "http://127.0.0.1:48641/announce")) &&
         ((!std::strcmp(info.file.path, "seeded.mp4") && info.file.size == 2640741) ||
          (probe == torrent::CacheProbe::stall && !std::strcmp(info.file.path, "seeded.mkv") &&
           info.file.size > 10 * 262144 && info.file.size <= 11 * 262144)) &&
         info.piece_length == 262144;
     std::free(data);
     if (!fixture || settings::get().torrent_cache_path != static_cast<int>(torrent::CacheStorage::ram) ||
-        settings::get().torrent_tracker_protocols == static_cast<unsigned>(torrent::TrackerProtocols::udp))
+        settings::get().torrent_tracker_protocols == static_cast<unsigned>(
+            udp ? torrent::TrackerProtocols::tcp : torrent::TrackerProtocols::udp))
     {
-        append_log("Seeded playback skipped: requires private test descriptor, RAM and HTTP trackers");
+        append_log("Seeded playback skipped: requires private test descriptor, RAM and matching tracker protocol");
         return;
     }
     if (!open_torrent_descriptor(request)) return;

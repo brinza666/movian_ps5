@@ -42,10 +42,32 @@ def encode(data):
     return "".join("%%%02X" % byte for byte in data)
 
 
-def check_peer(clip, span, digest, corrupt=False, seek=False, stall_piece=None):
+def udp_peer(digest, peer_id, left):
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
+        sock.settimeout(0.1)
+        target = ("127.0.0.1", 48641)
+        for _ in range(30):
+            sock.sendto(struct.pack("!QII", 0x41727101980, 0, 123), target)
+            try:
+                reply, src = sock.recvfrom(128)
+                break
+            except socket.timeout:
+                continue
+        else:
+            raise TimeoutError("UDP connect")
+        assert src == target and reply == struct.pack("!II8s", 0, 123, b"MVTEST01")
+        sock.settimeout(3)
+        sock.sendto(struct.pack("!8sII20s20sQQQIIIIH", reply[8:], 1, 456, digest, peer_id,
+                                0, left, 0, 2, 0, 789, 24, 6881), target)
+        reply, src = sock.recvfrom(128)
+        assert src == target and reply[:20] == struct.pack("!5I", 1, 456, 60, 0, 1)
+        return reply[20:]
+
+
+def check_peer(clip, span, digest, corrupt=False, seek=False, stall_piece=None, udp=False):
     peer_id = b"-MV0029-000000000123"
-    body = announce(digest, peer_id, len(clip))
-    ip, port = struct.unpack("!4sH", body[-7:-1])
+    endpoint = udp_peer(digest, peer_id, len(clip)) if udp else announce(digest, peer_id, len(clip))[-7:-1]
+    ip, port = struct.unpack("!4sH", endpoint)
     assert socket.inet_ntoa(ip) == "127.0.0.1" and port == 48642
     with socket.create_connection(("127.0.0.1", port), timeout=3) as sock, sock.makefile("rb") as reader:
         sock.sendall(b"\x13BitTorrent protocol" + bytes(8) + digest + peer_id)
@@ -155,6 +177,7 @@ if __name__ == "__main__":
     mode.add_argument("--mkv", action="store_true", help="stall build/seeded.mkv at piece 4")
     mode.add_argument("--mkv-eof", action="store_true", help="serve all MKV pieces with -DMOVIAN_MKV -DMOVIAN_MKV_EOF")
     mode.add_argument("--prepare-mkv", action="store_true", help="generate build/seeded.h before compiling with -DMOVIAN_MKV")
+    mode.add_argument("--udp", action="store_true", help="check tracker-udp-host built with -DMOVIAN_UDP")
     args = parser.parse_args()
     stall_piece = 4 if args.rebuffer else 1 if args.stall else None
     mkv = args.mkv or args.mkv_eof or args.prepare_mkv
@@ -169,6 +192,9 @@ if __name__ == "__main__":
             raise SystemExit(0)
         stall_piece = 4 if args.mkv else None
     binary = "build/tracker-corrupt-host" if args.corrupt else "build/tracker-host"
+    if args.udp:
+        binary = "build/tracker-udp-host"
+        request = request.replace(b"announce31:http:", b"announce30:udp:", 1)
     if args.mkv_eof:
         binary = "build/tracker-mkv-eof-host"
     if args.mkv:
@@ -200,7 +226,7 @@ if __name__ == "__main__":
         raise SystemExit(0)
     with subprocess.Popen([binary]) as server:
         try:
-            check_peer(media, 262144, info_hash, args.corrupt, args.seek, stall_piece)
+            check_peer(media, 262144, info_hash, args.corrupt, args.seek, stall_piece, args.udp)
             assert server.wait(timeout=3) == (13 if args.corrupt else 0)
         finally:
             if server.poll() is None:

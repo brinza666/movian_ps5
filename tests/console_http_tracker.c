@@ -10,7 +10,7 @@
 #include <sys/time.h>
 #include <unistd.h>
 
-static int listener(unsigned short port)
+static int listener(unsigned short port, int type)
 {
     struct sockaddr_in addr = {0};
 #ifdef __FreeBSD__
@@ -19,10 +19,10 @@ static int listener(unsigned short port)
     addr.sin_family = AF_INET;
     addr.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
     addr.sin_port = htons(port);
-    int fd = socket(AF_INET, SOCK_STREAM, 0);
+    int fd = socket(AF_INET, type, 0);
     int yes = 1;
     if (fd < 0 || setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, &yes, sizeof yes) ||
-        bind(fd, (struct sockaddr *)&addr, sizeof addr) || listen(fd, 1))
+        bind(fd, (struct sockaddr *)&addr, sizeof addr) || (type == SOCK_STREAM && listen(fd, 1)))
         return -1;
     return fd;
 }
@@ -53,6 +53,9 @@ static int handshake(int fd, const char *request, int odd)
     if (recv(fd, hello, sizeof hello, MSG_WAITALL) != (ssize_t)sizeof hello ||
         memcmp(hello, "\x13" "BitTorrent protocol", 20))
         return 6;
+#ifdef MOVIAN_UDP
+    if (memcmp(hello + 28, request + 16, 40)) return 7;
+#else
     for (int i = 0; i < 40; ++i)
     {
         const char *encoded = request + (i < 20 ? strlen("GET /announce?info_hash=") :
@@ -61,6 +64,7 @@ static int handshake(int fd, const char *request, int odd)
         snprintf(octet, sizeof octet, "%%%02X", (unsigned)hello[28 + i]);
         if (memcmp(octet, encoded + 3 * (i % 20), 3)) return 7;
     }
+#endif
     memcpy(hello + 48, odd ? "-TEST00-000000000002" : "-TEST00-000000000001", 20);
     if (send(fd, hello, sizeof hello, 0) != (ssize_t)sizeof hello ||
         !expect(fd, "\0\0\0\1\2", 5))
@@ -300,9 +304,39 @@ int main(int argc, char **argv)
             "7:privatei1eee";
         return fwrite(descriptor, 1, sizeof descriptor - 1, stdout) != sizeof descriptor - 1;
     }
-    int tracker = listener(48641), peer = listener(48642);
+    int peer = listener(48642, SOCK_STREAM);
+#ifdef MOVIAN_UDP
+    int tracker = listener(48641, SOCK_DGRAM);
+    if (tracker < 0 || peer < 0) return 1;
+    struct pollfd wait = {tracker, POLLIN, 0};
+    struct sockaddr_in source = {0};
+    socklen_t len = sizeof source;
+    char request[99];
+    if (poll(&wait, 1, 120000) != 1 ||
+        recvfrom(tracker, request, sizeof request, 0, (struct sockaddr *)&source, &len) != 16 ||
+        memcmp(request, "\0\0\x04\x17\x27\x10\x19\x80\0\0\0\0", 12) ||
+        connect(tracker, (struct sockaddr *)&source, len)) return 2;
+    char connected[16] = {0};
+    memcpy(connected + 4, request + 12, 4);
+    memcpy(connected + 8, "MVTEST01", 8);
+    if (send(tracker, connected, 16, 0) != 16 || poll(&wait, 1, 10000) != 1 ||
+        recv(tracker, request, sizeof request, 0) != 98) return 3;
+    uint32_t counters[6] = {0, 0, 0, htonl(CLIP_SIZE), 0, 0};
+    if (memcmp(request, "MVTEST01\0\0\0\1", 12) ||
+        memcmp(request + 56, counters, sizeof counters) ||
+        memcmp(request + 80, "\0\0\0\2", 4)) return 4;
+    // Started announce. Only this reply supplies the compact peer endpoint.
+    unsigned char reply[26] = {0,0,0,1, 0,0,0,0, 0,0,0,60, 0,0,0,0, 0,0,0,1,
+                               127,0,0,1, 0xbe,2};
+    memcpy(reply + 4, request + 12, 4);
+    if (send(tracker, reply, sizeof reply, 0) != sizeof reply) return 5;
+    close(tracker);
+    int fd = client(peer, 10000);
+    const int video = 1;
+#else
+    int tracker = listener(48641, SOCK_STREAM);
 #ifdef MOVIAN_CACHE_PEERS
-    int odd = listener(48643);
+    int odd = listener(48643, SOCK_STREAM);
     if (tracker < 0 || peer < 0 || odd < 0) return 1;
 #else
     if (tracker < 0 || peer < 0) return 1;
@@ -352,6 +386,7 @@ int main(int argc, char **argv)
     close(fd);
 
     fd = client(peer, 10000);
+#endif
     int rc = handshake(fd, request, 0);
     if (rc) return rc;
     if (video) return seed_clip(fd);
