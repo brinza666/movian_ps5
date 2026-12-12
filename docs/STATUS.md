@@ -4,6 +4,40 @@
 
 PS5 blocks Remote Play video output for media-player scenes, so a black Remote Play screen during playback is expected and is not a Movian video-rendering bug. Verify video and audio playback with on-console logs, decoder/renderer stats (hardware frames, PCM frames, drops) or an HDMI capture card with HDCP disabled, rather than treating a black Remote Play frame as a failure.
 
+## 2026-12-12 — STPP outbound text setting passed on PPSA99456
+
+On `test/native-playback` at `d29de9d` plus the working tree, the paired Windows
+client opened `settings:network` and subscribed to System name. Run
+`tests/stpp_outbound.py` with `MOVIAN_STPP_MODE=text` and set
+`MOVIAN_STPP_TEXT_PHASE` to each phase below on successive launches.
+Each positive run consumed its own bridge request, reported title access disabled
+and logged `outbound connected=1 peer=192.168.10.115:42111`.
+
+| PID | Phase | Observed result |
+| --- | --- | --- |
+| 116 | write | The title pushed `ps5-café-я` in place of `movian`. Newline, 96-byte, integer and UTF-8 surrogate writes left the fixture unchanged. |
+| 117 | restore | A new subscription read `ps5-café-я` after restart. The client restored `movian` and received the update. |
+| 118 | check | A third instance reported `PASS restored system_name after restart`. |
+| 119 | no request | App ID 8215 stayed running. The fresh DNS log contained no outbound or page entries. |
+
+The full self-check and build exited 0 at 19:15:08 local time. The shared UI
+host test passed including network config reload, and all seven Python protocol
+tests passed. The staged and deployed 8,385,959-byte eboot matched by SHA-256.
+Evidence is in `E:\ps5-tools\logs\stpp-text-cycle1\` (build, host, bridge logs,
+filtered console logs and syslog). The saved name was verified across restarts
+through STPP. File preview and FTP denied private config access.
+
+| Artifact | SHA-256 |
+| --- | --- |
+| eboot.bin | `966044acf1241fcdcdfccc148f527b384341505b2210852251ab145a79e2ab36` |
+| PPSA99456.zip | `36ecc5602e9129fd304b2c46d6c6f5b0ed3108b60c6bb386948e9df286189654` |
+
+CLI klog was empty. Syslog confirmed `createApp PPSA99456` and
+`EXEC /app0/eboot.bin` for PIDs 118 and 119. Their active sandbox suffixes
+were `_001` and `_002` respectively. Remote Play frame `0.2892` was black
+at 92 ms age, so screen rendering remains unverified. Direct STPP bind still
+reports errno 13. Remote dropdown selection and cancellation are next.
+
 ## 2026-12-12 — STPP outbound numeric setting passed on PPSA99456
 
 The Windows bridge flipped `torrent_connections` from 4 to 7 and restored 4 on PID 111. It printed `FLIP torrent_connections 4 7`, `BOUNDS held 7 rejected=-1,8,2147483647`, then `PASS outbound num torrent_connections 4 7 4`, followed by `RELEASE`, and exited 0. `settings-restored.txt` matches `settings-before.txt`; the bounded file changes only `torrent_connections` to 7. `movian-dns-positive.txt` has `[movian-stpp] outbound connected=1 peer=192.168.10.115:42111` and `page url=settings:bittorrent`. The control relaunch, PID 112 app id 16407, added no outbound line and no page line, and the bridge accepted no second connection. Direct bind still fails with `STPP bind: 13`. Remote text and dropdown settings remain open.

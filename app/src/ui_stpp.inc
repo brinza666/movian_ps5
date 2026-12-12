@@ -91,6 +91,11 @@ void property_command(const stpp::Command &command) noexcept {
     if (command.kind==stpp::Command::Kind::OpenURL && command.binding=="nav") {
         property_open(command.text); return;
     }
+    if (command.binding.starts_with("setting:") && command.kind==stpp::Command::Kind::SetString) {
+        const int action=std::atoi(command.binding.c_str()+8);
+        if(action==settings_menu::system_name && command.string_kind==0) apply_system_name(command.text);
+        return;
+    }
     if (command.binding.starts_with("setting:") &&
         (command.kind==stpp::Command::Kind::SetInteger || command.kind==stpp::Command::Kind::ToggleInteger)) {
         const int action=std::atoi(command.binding.c_str()+8);
@@ -224,8 +229,9 @@ bool publish_properties() {
             for(unsigned i=0;i<rows.size();++i) {
                 const auto &row=rows[i]; auto key=pagekey+"/row/"+property_number(i);
                 const int count=setting_choices(row.action);
+                const bool name_text=row.kind==settings_menu::Kind::text && row.action==settings_menu::system_name;
                 auto item=b.item(nodes,key,row.title,row.kind==settings_menu::Kind::section ? "separator" :
-                    row.kind==settings_menu::Kind::toggle ? "bool" : count ? "multiopt" : "action","");
+                    row.kind==settings_menu::Kind::toggle ? "bool" : name_text ? "string" : count ? "multiopt" : "action","");
                 if(count) {
                     auto value=b.integer(item,key+"/value","value",current_choice(row.action));
                     b.at(value).binding="setting:"+property_number(row.action);
@@ -241,6 +247,10 @@ bool publish_properties() {
                             }
                         }
                     }
+                } else if(name_text) {
+                    auto value=b.add(key+"/value","value",stpp::Type::String,item);
+                    b.at(value).text=network::config().system_name;
+                    b.at(value).binding="setting:"+property_number(row.action);
                 } else {
                     const char *binding=row.action==settings_menu::quit ? "quit" : "pending";
                     b.at(b.add(key+"/event","eventSink",stpp::Type::Void,item)).binding=binding;

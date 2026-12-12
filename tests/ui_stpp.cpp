@@ -11,6 +11,7 @@
 #include <deque>
 #include <filesystem>
 #include <fstream>
+#include <iterator>
 #include <netinet/in.h>
 #include <poll.h>
 #include <sys/socket.h>
@@ -154,6 +155,9 @@ struct Wire {
     void integer(uint32_t base,int value) {
         Bytes payload{1};put32(payload,static_cast<uint32_t>(value));write_value(base,payload);
     }
+    void string(uint32_t base,const std::string &value) {
+        Bytes payload{3,0};payload.insert(payload.end(),value.begin(),value.end());write_value(base,payload);
+    }
 };
 static volatile std::sig_atomic_t serving=1;
 static void stop_serving(int) { serving=0; }
@@ -238,6 +242,52 @@ int main(int argc,char **argv) {
     settings::load();
     assert(settings::get().torrent_connections==static_cast<unsigned>(first+1));
     puts("Remote numeric connection limit write, bounds and restore persisted and pushed");
+    {
+        auto slurp=[](const char *path) {
+            std::ifstream in(path,std::ios::binary);assert(in);
+            return std::string(std::istreambuf_iterator<char>(in),std::istreambuf_iterator<char>());
+        };
+        const std::string original=network::config().system_name;
+        const bool extensions=settings::get().show_extensions;
+        const auto settings_before=slurp("download0/settings.txt");
+        wire.open("settings:network");
+        assert(wire.text(url)=="settings:network");
+        uint32_t name_node=0;
+        for(auto ref:wire.children(wire.subscribe(0,{"navigators","current","currentpage","model","nodes"})))
+            if(wire.text(wire.subscribe(ref,{"metadata","title"}))=="System name") name_node=ref;
+        assert(name_node);
+        auto name_value=wire.subscribe(name_node,{"value"});
+        assert(wire.text(name_value)==network::config().system_name);
+        const std::string fixture="ps5-caf\xc3\xa9-\xd1\x8f";
+        wire.string(name_node,fixture);
+        assert(wire.text(name_value)==fixture);
+        assert(std::strcmp(network::config().system_name,fixture.c_str())==0);
+        network::load();
+        assert(std::strcmp(network::config().system_name,fixture.c_str())==0);
+        assert(slurp("download0/settings.txt")==settings_before);
+        wire.string(name_node,"bad\nname");
+        wire.string(name_node,"\xc0\xaf");
+        wire.string(name_node,"\xed\xa0\x80");
+        wire.string(name_node,"\xf4\x90\x80\x80");
+        wire.string(name_node,"\xe2\x82");
+        wire.string(name_node,std::string(96,'a'));
+        wire.integer(name_node,1);
+        pump(250);
+        for(const auto &event:wire.pending)
+            if(event.size()>=7 && event[1]==3 && get32(event,2)==name_value)
+                assert(std::string(event.begin()+7,event.end())==fixture);
+        assert(std::strcmp(network::config().system_name,fixture.c_str())==0);
+        network::load();
+        assert(std::strcmp(network::config().system_name,fixture.c_str())==0);
+        assert(settings::get().show_extensions==extensions);
+        assert(slurp("download0/settings.txt")==settings_before);
+        wire.string(name_node,original);
+        assert(wire.text(name_value)==original);
+        network::load();
+        assert(std::strcmp(network::config().system_name,original.c_str())==0);
+        assert(slurp("download0/settings.txt")==settings_before);
+        puts("Remote text system name write, UTF-8, reject and restore persisted and pushed");
+    }
     wire.open("page:home");assert(wire.text(url)=="page:home");assert(g_overlay==Overlay::none&&g_place==Place::home);
     assert(quit_ref);
     // General -> Quit uses the actual local row handler and persists state. The

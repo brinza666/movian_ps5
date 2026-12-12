@@ -2985,6 +2985,46 @@ void apply_setting_choice(int action, int choice) noexcept
     settings::save();
 }
 
+bool valid_system_name(const std::string &text) noexcept
+{
+    if (text.size() >= sizeof network::config().system_name) return false;
+    for (std::size_t i = 0; i < text.size();) {
+        const unsigned char lead = text[i++];
+        if (lead < 32 || lead == 127) return false;
+        if (lead < 128) continue;
+        if (lead < 0xc2 || lead > 0xf4) return false;
+        const unsigned extra = lead < 0xe0 ? 1 : lead < 0xf0 ? 2 : 3;
+        if (text.size() - i < extra) return false;
+        // Exclude overlong sequences, surrogates and values above U+10FFFF.
+        const unsigned char second = text[i];
+        if ((lead == 0xe0 && second < 0xa0) || (lead == 0xed && second >= 0xa0) ||
+            (lead == 0xf0 && second < 0x90) || (lead == 0xf4 && second >= 0x90)) return false;
+        for (unsigned j = 0; j < extra; ++j)
+            if ((text[i++] & 0xc0) != 0x80) return false;
+    }
+    return true;
+}
+
+void apply_system_name(const std::string &text) noexcept
+{
+    if (!valid_system_name(text)) return;
+    auto &n = network::config();
+    char previous[sizeof n.system_name];
+    std::memcpy(previous, n.system_name, sizeof previous);
+    std::memset(n.system_name, 0, sizeof n.system_name);
+    copy_text(n.system_name, sizeof n.system_name, text.c_str());
+    if (!network::save()) {
+        std::memcpy(n.system_name, previous, sizeof previous);
+        screen::notify("Could not save network setting");
+        return;
+    }
+    if (n.ftp_server && !network::restart_server()) {
+        n.ftp_server = false;
+        network::save();
+        screen::notify("FTP server could not restart");
+    }
+}
+
 void choice_label(int action, int choice, char *value, std::size_t cap) noexcept
 {
     using namespace settings_menu;

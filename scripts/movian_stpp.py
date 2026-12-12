@@ -60,6 +60,15 @@ def set_int_message(base, path, value):
     return b'\x03' + address(base, path) + b'\x01' + struct.pack('<i', value)
 
 
+def set_string_message(base, path, value, string_kind=0):
+    if not isinstance(string_kind, int) or isinstance(string_kind, bool) or not 0 <= string_kind <= 255:
+        raise ProtocolError('Invalid string kind')
+    encoded = value.encode('utf-8')
+    if b'\0' in encoded or len(encoded) > 16384:
+        raise ProtocolError('Invalid string value')
+    return b'\x03' + address(base, path) + b'\x03' + bytes([string_kind]) + encoded
+
+
 def action_message(base, path, names):
     values = [name.encode('utf-8') for name in names]
     if not values or any(not value or len(value) > 255 for value in values):

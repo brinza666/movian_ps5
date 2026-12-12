@@ -19,6 +19,14 @@ class WireTests(unittest.TestCase):
         self.assertEqual(stpp.set_int_message(12, ['value'], 0),
                          bytes.fromhex('030c0000000576616c7565000100000000'))
 
+    def test_system_name_string_write_is_utf8(self):
+        message = stpp.set_string_message(12, ['value'], 'ps5-caf\u00e9-\u044f')
+        self.assertTrue(message.startswith(bytes.fromhex('030c0000000576616c7565000300')))
+        self.assertTrue(message.endswith(bytes.fromhex('c3a92dd18f')))
+        for value, kind in (('bad\0name', 0), ('x' * 16385, 0), ('ok', 256), ('ok', -1)):
+            with self.assertRaises(stpp.ProtocolError):
+                stpp.set_string_message(12, ['value'], value, kind)
+
     def test_open_and_back_event_vectors(self):
         self.assertTrue(stpp.open_url_message('settings:').endswith(b'\x00\x0e\x01\x09settings:'))
         self.assertEqual(stpp.action_message(0, [], ['Back']), b'\x05\0\0\0\0\0\x01\x04Back')
