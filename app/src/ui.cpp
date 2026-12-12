@@ -2390,7 +2390,9 @@ void update_seeded_diagnostics() noexcept
         append_log("Seeded diagnostics disabled");
         return;
     }
-    if (!diagnostics_seek_sent && g_torrent_job.playback_started &&
+    // Only the diagnostics fixture requests a seek. Cache probes need sequential playback.
+    if (g_torrent_job.options.probe == torrent::CacheProbe::none &&
+        !diagnostics_seek_sent && g_torrent_job.playback_started &&
         avdec::progressive() && avdec::seekable() && player::time() >= 1.0)
     {
         diagnostics_seek_sent = true;

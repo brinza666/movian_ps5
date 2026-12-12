@@ -153,10 +153,11 @@ if __name__ == "__main__":
     mode.add_argument("--rebuffer", action="store_true",
                       help="check tracker-rebuffer-host built with -DMOVIAN_CACHE_STALL=4")
     mode.add_argument("--mkv", action="store_true", help="stall build/seeded.mkv at piece 4")
+    mode.add_argument("--mkv-eof", action="store_true", help="serve all MKV pieces with -DMOVIAN_MKV -DMOVIAN_MKV_EOF")
     mode.add_argument("--prepare-mkv", action="store_true", help="generate build/seeded.h before compiling with -DMOVIAN_MKV")
     args = parser.parse_args()
     stall_piece = 4 if args.rebuffer else 1 if args.stall else None
-    mkv = args.mkv or args.prepare_mkv
+    mkv = args.mkv or args.mkv_eof or args.prepare_mkv
     media = Path("build/seeded.mkv" if mkv else "app/assets/hevc-test.mp4").read_bytes()
     request, info_hash = descriptor(media, 262144, b"seeded.mkv" if mkv else b"seeded.mp4")
     if mkv:
@@ -166,8 +167,10 @@ if __name__ == "__main__":
             Path("build/seeded.h").write_text(
                 f'#define CLIP_SIZE {len(media)}\n#define CLIP_HASH "{encode(info_hash)}"\n')
             raise SystemExit(0)
-        stall_piece = 4
+        stall_piece = 4 if args.mkv else None
     binary = "build/tracker-corrupt-host" if args.corrupt else "build/tracker-host"
+    if args.mkv_eof:
+        binary = "build/tracker-mkv-eof-host"
     if args.mkv:
         binary = "build/tracker-mkv-host"
     if args.rebuffer:

@@ -70,7 +70,9 @@ static int handshake(int fd, const char *request, int odd)
 
 #ifdef MOVIAN_MKV
 #include "seeded.h"
+#ifndef MOVIAN_MKV_EOF
 #define MOVIAN_CACHE_STALL 4
+#endif
 #define CLIP_PATH "seeded.mkv"
 #else
 #define CLIP_SIZE 2640741
@@ -141,6 +143,12 @@ static int seed_clip(int fd)
         }
     }
     fclose(clip);
+#ifdef MOVIAN_MKV_EOF
+    // A rolling reader keeps its peer available for seeks until the player closes.
+    struct timeval limit = {20, 0};
+    if (setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &limit, sizeof limit)) return 16;
+    if (recv(fd, reply, sizeof reply, 0) != 0) return 17;
+#endif
     return 0;
 }
 

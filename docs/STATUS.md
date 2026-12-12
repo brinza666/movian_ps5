@@ -4,6 +4,57 @@
 
 PS5 blocks Remote Play video output for media-player scenes, so a black Remote Play screen during playback is expected and is not a Movian video-rendering bug. Verify video and audio playback with on-console logs, decoder/renderer stats (hardware frames, PCM frames, drops) or an HDMI capture card with HDCP disabled, rather than treating a black Remote Play frame as a failure.
 
+## 2026-12-12 - Rolling-cache Matroska reached EOF on PPSA99456
+
+SPEC section 2, end of stream. Branch test/native-playback from a2f6dbc.
+Reuse the Matroska remux, private descriptor, title paths and
+[TorrServer references](PORT_LOG.md#2026-12-12--controlled-http-tracker)
+in the cancellation test below. In tests/console_http_tracker.c add
+-DMOVIAN_MKV_EOF to the existing -DMOVIAN_MKV build, naming the outputs
+build/tracker-mkv-eof-host and build/tracker-mkv-eof.elf. Run python3
+tests/console_playback.py --mkv-eof. The peer serves the final partial
+piece and waits up to 20 seconds for client close. Use the same
+movian-cache-stall-test.request for the eight-slot RAM policy. Press
+Circle only after audio drain. Host verified all 2637327 bytes, hash
+4d7600b3e0817ee238eae2ab8bb9cb993b7972d4. The original --mkv stall
+check passed too. ffprobe counted 180 HEVC and 282 AAC frames.
+
+PID 174 exposed an automatic diagnostics seek to 3 s after 1 s of play.
+The sequential peer rejected the request after nine pieces. app/src/ui.cpp
+now confines this seek to the diagnostics fixture. PID 176 drained all
+frames but reported lost peers when the sender exited after piece 11.
+The final fixture stays connected through EOF. Early peer disconnect
+can still produce that warning even with enough buffered data to finish.
+
+Full self-check+build passed at 21:15:01 local, exit 0. ZIP integrity
+passed. Upload jobs done, installed sizes and CRC32 matched for eboot
+(8401671 bytes, fec27a1b), remux and request. Staged SHA-256 values
+
+- eboot.bin 1b65da135403b11ae5b4027587a3153c96b5545cd9b01906975268c6d88e082d
+- PPSA99456.zip d595de76a9817dd01d16b67f28b795b182afb3b2c035150b03c9637a9ca6efab
+- tracker-mkv-eof.elf 328e001d830dda400e732ec375ce21c45041b266af002bcb5e85eb2ca7cf8fde
+
+PID 178, focus 16407, sandbox _043. DNS ntoa=0, access disabled,
+diagnostics file fallback after bind error 13. Tracker HTTP 200, one
+peer. Playback began before completion. Times from remote-diagnostics.log
+
+| Monotonic ms | Observation |
+| --- | --- |
+| 26321088 | First hardware HEVC frame, 1920x1080 |
+| 26322952 | 11 verified pieces, 2637327 bytes |
+| 26327034 | Hardware drain a=-541478725 b=0 frames=180 |
+| 26327102 | Stereo 48 kHz PCM drain submitted=289024 nonzero=288894 dropped=0 result=0 |
+| 26329905 | Circle after EOF |
+| 26329972 | RAM unmap 2097152 rc=0, joined cancelled=1 cache=0 decoder=0 progressive=0 |
+
+hevc-test-decode.log confirmed PCM EOF 289024 and AudioOut ready=1.
+CLI klog captured. Syslog confirmed createApp, EXEC and peer PID 177
+exit_value=0. Remote Play frames 0.5114 and 0.5117 were black (53 and
+75 ms old). TV picture and audibility unverified. Removed both temporary
+files, verified ENOENT and ordinary playlist startup at 1797106553
+(PID 179, focus 24599, _044). Evidence in E:\ps5-tools\logs\mkv-eof-cycle5.
+Next test: controlled UDP tracker announce and peer connection on PS5.
+
 ## 2026-12-12 - Circle cancelled active Matroska rolling-cache playback on PPSA99456
 
 SPEC section 2, cancellation while buffering. Branch test/native-playback
