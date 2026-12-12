@@ -46,17 +46,7 @@ if timeout 2 bash -c "echo >/dev/tcp/$host/10101" 2>/dev/null; then
 else
     soft "ShadowMount 10101 closed"
 fi
-# Never open a bare TCP connection to the payload loader (9021) by default: an
-# empty connection can disturb it. Probe only when explicitly requested.
-if [[ ${MOVIAN_DOCTOR_PROBE_9021:-0} == 1 ]]; then
-    if timeout 2 bash -c "echo >/dev/tcp/$host/9021" 2>/dev/null; then
-        note "elfldr 9021 open (optional; titles do not use this)"
-    else
-        soft "elfldr 9021 closed (expected for ShadowMount titles)"
-    fi
-else
-    note "elfldr 9021 not probed (set MOVIAN_DOCTOR_PROBE_9021=1 to opt in)"
-fi
+note "Skipping elfldr 9021. Use ps5upctl --addr $host elfldr health for a loader check."
 
 echo
 if [[ $ok -eq 0 ]]; then
