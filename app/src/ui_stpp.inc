@@ -232,6 +232,13 @@ bool publish_properties() {
                 const bool name_text=row.kind==settings_menu::Kind::text && row.action==settings_menu::system_name;
                 auto item=b.item(nodes,key,row.title,row.kind==settings_menu::Kind::section ? "separator" :
                     row.kind==settings_menu::Kind::toggle ? "bool" : name_text ? "string" : count ? "multiopt" : "action","");
+                const bool focused=static_cast<int>(i)==g_settings_row;
+                if(focused) b.at(nodes).selected=item;
+                if(count && row.kind==settings_menu::Kind::select) {
+                    // A tentative highlight never replaces the committed options selection.
+                    const bool editing=focused && g_overlay==Overlay::setting_detail;
+                    b.integer(item,key+"/preview","preview",editing ? g_setting_choice : -1);
+                }
                 if(count) {
                     auto value=b.integer(item,key+"/value","value",current_choice(row.action));
                     b.at(value).binding="setting:"+property_number(row.action);

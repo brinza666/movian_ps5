@@ -16,6 +16,7 @@ then restores it so settings.txt matches the pre-flip file.
 MOVIAN_STPP_MODE=num flips torrent_connections (bounded 1..8) to a different
 choice, proves out-of-range writes are rejected, holds until MOVIAN_STPP_RESTORE
 appears (or 90 s elapse), then restores it so settings.txt matches the pre-flip file.
+MOVIAN_STPP_MODE=dropdown commits, cancels and restores Time format.
 MOVIAN_STPP_MODE=text writes the System name string, rejects a newline, a 96-byte
 value and an integer, holds until MOVIAN_STPP_RESTORE appears (or 90 s elapse),
 then restores the original name. settings.txt is not part of that write.
@@ -558,8 +559,7 @@ def prove_num(reader):
     print(f"PASS outbound num torrent_connections {first+1} {other+1} {first+1}", flush=True)
 
 
-def prove_text(reader):
-    """Prove UTF-8 system_name write, rejection, and restore."""
+def settings_row(reader, url, title):
     ws_send(reader.sock, b"\x00\x03\x00")
     hello = reader.frame(10)
     if len(hello) != 19 or hello[:2] != b"\x00\x03" or hello[18] != 0:
@@ -571,9 +571,9 @@ def prove_text(reader):
     ws_send(reader.sock, subscribe_message(1, 0, ["navigators", "current", "currentpage", "url"]))
     page = current_page(reader)
     print(f"PAGE {page}", flush=True)
-    if page != "settings:network":
-        ws_send(reader.sock, open_url_message("settings:network"))
-        wait_page(reader, "settings:network")
+    if page != url:
+        ws_send(reader.sock, open_url_message(url))
+        wait_page(reader, url)
     ws_send(reader.sock, subscribe_message(2, 0, ["navigators", "current", "currentpage", "model", "nodes"]))
     directory = False
     children = []
@@ -603,10 +603,86 @@ def prove_text(reader):
         if sub not in rows or event["kind"] != 3:
             continue
         titles[sub] = event["value"]
-        if event["value"] == "System name":
+        if event["value"] == title:
             target = rows[sub]
     if target is None:
-        raise Fail("missing System name row")
+        raise Fail(f"missing {title} row")
+    return target, sid
+
+
+def prove_dropdown(reader):
+    """Drive the local Time format menu and compare its draft and committed properties."""
+    target, sid = settings_row(reader, "settings:languages", "Time format")
+    pending = {}
+
+    def subscribe(offset, path):
+        ws_send(reader.sock, subscribe_message(sid + offset, target, path))
+
+    def receive(sub, kind):
+        key = (sub, kind)
+        deadline = time.monotonic() + 8
+        while not pending.get(key):
+            event = decode_notification(reader.frame(deadline - time.monotonic()))
+            tag = (event["subscription"], event["kind"])
+            pending.setdefault(tag, []).append(event.get("refs", event.get("value")))
+        return pending[key].pop(0)
+
+    def action(name):
+        ws_send(reader.sock, action_message(0, ("navigators", "current", "eventSink"), [name]))
+
+    def expect(actual, expected):
+        if actual != expected:
+            raise Fail(f"dropdown expected {expected!r}, received {actual!r}")
+
+    def committed(index):
+        expect(receive(sid, 1), index)
+        expect(receive(sid + 1, 3), labels[index])
+        expect(receive(sid + 2, 10), [options[index]])
+
+    def choose(start, finish):
+        action("Activate")
+        expect(receive(sid + 3, 1), start)
+        action("Up" if start else "Down")
+        expect(receive(sid + 3, 1), 1 - start)
+        action(finish)
+        expect(receive(sid + 3, 1), -1)
+        print(f"{finish} preview {labels[1-start]}", flush=True)
+
+    labels = ["24 Hour", "12 Hour"]
+    for offset, path in enumerate([["value"], ["current", "title"], ["options"], ["preview"]]):
+        subscribe(offset, path)
+    options = receive(sid + 2, 6)
+    expect(len(options), 2)
+    expect(receive(sid + 3, 1), -1)
+    first = receive(sid, 1)
+    if first not in (0, 1):
+        raise Fail("invalid clock setting")
+    expect(receive(sid + 1, 3), labels[first])
+    expect(receive(sid + 2, 10), [options[first]])
+    action("Down")
+    expect(receive(2, 10), [target])
+    other = 1 - first
+    try:
+        choose(first, "Activate")
+        committed(other)
+        choose(other, "Back")
+        # Fresh subscriptions check the state after Back even without a change event.
+        subscribe(4, ["current", "title"])
+        subscribe(5, ["value"])
+        expect(receive(sid + 4, 3), labels[other])
+        expect(receive(sid + 5, 1), other)
+        print(f"Back retained {labels[other]}", flush=True)
+        choose(other, "Activate")
+        committed(first)
+    except Exception:
+        ws_send(reader.sock, set_int_message(target, ["value"], first))
+        raise
+    print(f"PASS dropdown restored {labels[first]}", flush=True)
+
+
+def prove_text(reader):
+    """Prove UTF-8 system_name write, rejection, and restore."""
+    target, sid = settings_row(reader, "settings:network", "System name")
     value_sid = sid
     ws_send(reader.sock, subscribe_message(value_sid, target, ["value"]))
     origin = None
@@ -752,6 +828,8 @@ def main():
             prove_bool(Frames(client, leftover))
         elif mode == "num":
             prove_num(Frames(client, leftover))
+        elif mode == "dropdown":
+            prove_dropdown(Frames(client, leftover))
         elif mode == "text":
             prove_text(Frames(client, leftover))
         else:

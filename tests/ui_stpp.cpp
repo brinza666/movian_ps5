@@ -213,6 +213,39 @@ int main(int argc,char **argv) {
     settings::get().show_extensions=true;settings::load();assert(!settings::get().show_extensions);
     wire.write_value(extension,{13});assert(get32(wire.event(value,1),6)==1);assert(settings::get().show_extensions);
     puts("Native boolean toggle updates the shared persisted setting and pushes both directions");
+    {
+        wire.open("settings:languages");assert(wire.text(url)=="settings:languages");
+        auto list=wire.subscribe(0,{"navigators","current","currentpage","model","nodes"});
+        auto items=wire.children(list);
+        assert(items.size()>1 && wire.text(wire.subscribe(items[1],{"metadata","title"}))=="Time format");
+        auto selected=[&](uint32_t sid){return get32(wire.event(sid,10),6);};
+        assert(selected(list)==items[0]);
+        wire.action(0,"Down",true);assert(selected(list)==items[1]);
+        auto preview=wire.subscribe(items[1],{"preview"});
+        auto current=wire.subscribe(items[1],{"current","title"});
+        auto options=wire.subscribe(items[1],{"options"});
+        auto refs=wire.children(options);
+        auto highlight=[&](){return static_cast<int32_t>(get32(wire.event(preview,1),6));};
+        const int from=!settings::get().clock_24h, to=1-from;
+        auto check=[&](int index){
+            assert(selected(options)==refs.at(index));
+            assert(wire.text(current)==(index?"12 Hour":"24 Hour"));
+            assert(current_choice(settings_menu::time_format)==index);
+            settings::load();assert((!settings::get().clock_24h)==index);
+        };
+        assert(highlight()==-1);check(from);
+        auto choose=[&](int start,const char *finish){
+            wire.action(0,"Activate",true);assert(highlight()==start);
+            wire.action(0,start?"Up":"Down",true);assert(highlight()==1-start);
+            assert(current_choice(settings_menu::time_format)==start);
+            wire.action(0,finish,true);assert(highlight()==-1);
+        };
+        choose(from,"Activate");check(to);
+        choose(to,"Back");assert(g_overlay==Overlay::settings);
+        settings::load();assert(current_choice(settings_menu::time_format)==to);
+        choose(to,"Activate");check(from);
+        puts("Time format dropdown commit, preview, Back and persisted restore passed");
+    }
     wire.open("settings:bittorrent");
     assert(wire.text(url)=="settings:bittorrent");
     uint32_t connections=0;

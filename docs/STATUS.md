@@ -4,6 +4,43 @@
 
 PS5 blocks Remote Play video output for media-player scenes, so a black Remote Play screen during playback is expected and is not a Movian video-rendering bug. Verify video and audio playback with on-console logs, decoder/renderer stats (hardware frames, PCM frames, drops) or an HDMI capture card with HDCP disabled, rather than treating a black Remote Play frame as a failure.
 
+## 2026-12-12 - STPP outbound dropdown passed on PPSA99456
+
+On `test/native-playback` at `17066ea` plus this change, the settings model
+publishes the focused row and a read-only dropdown `preview` (-1 when closed).
+The preview reflects the local highlight. The committed choice remains
+available through `value`, `current/title` and the selected child of `options`.
+
+With `MOVIAN_STPP_MODE=dropdown`, the Windows client in
+`tests/stpp_outbound.py` opened `settings:languages` on PID 120 (sandbox
+`_003`). It used Down and Activate to operate Time format through the local
+menu handlers. All three committed properties changed from 24 Hour to
+12 Hour. The next preview reached 24 Hour, then Back closed the dropdown.
+Fresh subscriptions still returned 12 Hour and index 1. Activating 24 Hour
+again restored the original selection. The bridge logged
+`PASS dropdown restored 24 Hour` and `RELEASE` without a second connection.
+
+Control PID 121 (app 24599, `_004`) launched without another request and
+logged no outbound or page entries. Both launches reported title access
+disabled. Before deployment, after restoration and after relaunch,
+`settings.txt` had `clock24=1` and SHA-256
+`2e88ad6d0a4a58c21ae57d3c19e730fa82b444db774defa9aeb25d6bdbde110d`.
+
+The shared UI host test also reloaded the saved choice after commit, Back
+and restore. All seven Python protocol tests passed. Full self-check and
+build exited 0 at 19:24:03 local time. FTP readback matched the staged
+8,386,455-byte binary byte for byte.
+
+| Artifact | SHA-256 |
+| --- | --- |
+| eboot.bin | `8d69d5dd125910844b0b51488ff8f3bd37aafcc8c9c14edbff47ed3527df67da` |
+| PPSA99456.zip | `6eb55689c1316100d8e1a924fd814af8c31721e5a470d23236240d39aafbbba7` |
+
+Evidence is in `E:\ps5-tools\logs\dropdown-cycle2\`. CLI klog was empty.
+Syslog recorded createApp and EXEC for both launches. Remote Play frame
+`0.3016` was black at 83 ms age, so pixel rendering remains unverified.
+Direct bind still reports errno 13. Remote playback and seek are next.
+
 ## 2026-12-12 — STPP outbound text setting passed on PPSA99456
 
 On `test/native-playback` at `d29de9d` plus the working tree, the paired Windows
