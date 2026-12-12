@@ -8,6 +8,7 @@
 
 #include "paths.hpp"
 
+#include <cerrno>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -34,6 +35,7 @@ constexpr const char *kRepoLabel[repo_preset_count] = {
 };
 
 Data g_data{};
+const char *settings_path = MOVIAN_SETTINGS_PATH;
 Resume g_resume{};
 struct Bookmark
 {
@@ -180,7 +182,7 @@ bool valid_repo_url(const char *url) noexcept
 
 void load_settings_file() noexcept
 {
-    FILE *f = std::fopen(MOVIAN_SETTINGS_PATH, "r");
+    FILE *f = std::fopen(settings_path, "r");
     if (!f)
         return;
     char line[512];
@@ -398,6 +400,31 @@ void load() noexcept
 {
     mkdir(MOVIAN_DOWNLOAD0, 0777);
     g_data = Data{};
+    settings_path = MOVIAN_SETTINGS_PATH;
+    // Keep the restart fixture separate from the user's settings on both launches.
+    if (FILE *request = std::fopen(MOVIAN_APP0 "/movian-policy-test.request", "rb"))
+    {
+        const int action = std::fgetc(request);
+        const bool valid = std::fgetc(request) == EOF && !std::ferror(request);
+        std::fclose(request);
+        constexpr auto profile = MOVIAN_DOWNLOAD0 "/movian-policy-test.txt";
+        if (valid && action == 'C')
+            std::remove(profile);
+        if (valid && (action == 'S' || action == 'L'))
+        {
+            settings_path = profile;
+            struct stat st{};
+            if (action == 'S' && stat(profile, &st) != 0 && errno == ENOENT)
+            {
+                g_data.torrent_connections = 2;
+                g_data.torrent_requests = 8;
+                g_data.torrent_block_timeout = 9;
+                g_data.torrent_retrackers = 3; // Remove, preserving private announces.
+                save();
+                g_data = Data{};
+            }
+        }
+    }
     load_settings_file();
     load_browser_prefs();
     load_resume_file();
@@ -461,7 +488,7 @@ void save() noexcept
                   g_data.torrent_requests, g_data.torrent_block_timeout, g_data.torrent_retrackers,
                   g_data.torrent_tracker_protocols,
                   g_data.resume_ask, g_data.show_extensions, g_data.playback_clock, g_data.remote_control, g_data.custom_repo_url);
-    write_atomic(MOVIAN_SETTINGS_PATH, body);
+    write_atomic(settings_path, body);
 }
 
 Data &get() noexcept

@@ -4,6 +4,45 @@
 
 PS5 blocks Remote Play video output for media-player scenes, so a black Remote Play screen during playback is expected and is not a Movian video-rendering bug. Verify video and audio playback with on-console logs, decoder/renderer stats (hardware frames, PCM frames, drops) or an HDMI capture card with HDCP disabled, rather than treating a black Remote Play frame as a failure.
 
+## 2026-12-12 - Saved torrent peer policy passed after restart on PPSA99456
+
+SPEC section 2, phase 3, test/native-playback from 4a4268e.
+See [WSL M7 7.0.273](M7_CAPABILITIES.md) and [TorrServer MatriX.151
+and tsynik/torrent v1.2.34 source paths](PORT_LOG.md#2026-12-12--controlled-http-tracker).
+The PS5-specific fixture in app/src/settings.cpp runs the normal serializer
+and parser against /download0/movian-policy-test.txt. Use exactly one ASCII
+byte in /app0/movian-policy-test.request per launch, without a newline.
+Stop the title between launches. Normal settings.txt stays separate.
+
+- C removed the earlier test profile. Confirmed ENOENT in _062.
+- S seeded the missing file (PID 208, focus 49175, _063). Saved 2 connections,
+  8 requests, 9 seconds and Remove. The setup and restart file captures matched.
+- L loaded without seeding (PID 210, focus 57367, _064). Install the private
+  descriptor as movian-cache-piece-test.request and start tracker.elf before
+  this launch. At 28052226 ms remote-diagnostics.log reported connections=2
+  requests=8 block_timeout_ms=9000 retrackers=3 trackers=1 private=1.
+  HTTP 200 returned one candidate. Piece zero matched at offset 262143,
+  workers_started=1 verified=1, RAM unmap rc=0 at 28052292 ms.
+- Removed the descriptor, launched C and verified ENOENT for the profile in
+  _065. Removed the policy request and verified both requests absent.
+  Normal playlist restart 1797108289, PID 212, focus 8215, _066.
+
+WSL python3 tests/console_playback.py --retracker private verified 2640741
+bytes. Final self-check+build passed 21:43:26 local, exit 0. ZIP tested OK.
+Both uploads finished done with matching lengths and CRC32 (decimal).
+Eboot 8404055 bytes 78488458, descriptor 357 bytes 3427277584.
+SHA-256 for build/app
+
+- PPSA99456/eboot.bin 68da4a063517b4337e4c2b6896cbd02489bb4af9078e87c2e4ab3e584d7b457e
+- PPSA99456.zip ff57ea80d5f4ea2f8c0e4c3eaa840c7b75f081fe07871cccafef6b59d8cad798
+
+Evidence under E:\ps5-tools\logs\policy-cycle11 (save-, load-, clean-,
+normal- and final.bin). Klog empty, syslog confirmed createApp and EXEC.
+Remote Play frame 0.5670 was black, age 72 ms. DNS ntoa=0. STPP and
+diagnostics bind returned 13, so verification used file diagnostics.
+This checks effective limits with one peer. Saturation and UI selection
+remain untested here. Next check is controlled HTTPS retracker addition.
+
 ## 2026-12-12 - Tracker removal passed on PPSA99456
 
 SPEC section 2, phase 3, test/native-playback from a7ee6d4.
