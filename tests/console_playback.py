@@ -64,7 +64,7 @@ def udp_peer(digest, peer_id, left):
         return reply[20:]
 
 
-def check_peer(clip, span, digest, corrupt=False, seek=False, stall_piece=None, udp=False, port=48641, window=0, overfill=False):
+def check_peer(clip, span, digest, corrupt=False, seek=False, stall_piece=None, udp=False, port=48641, window=0, overfill=False, close_after=None):
     peer_id = b"-MV0029-000000000123"
     endpoint = udp_peer(digest, peer_id, len(clip)) if udp else announce(digest, peer_id, len(clip), port)[-7:-1]
     ip, port = struct.unpack("!4sH", endpoint)
@@ -80,6 +80,9 @@ def check_peer(clip, span, digest, corrupt=False, seek=False, stall_piece=None, 
         if window:
             positions = range(0, span, 16384)
             sock.sendall(b"".join(struct.pack("!IBIII", 13, 6, 0, i * 16384, 16384) for i in range(window)))
+            if close_after is not None:
+                time.sleep(close_after)
+                return
             if window == 9:
                 try:
                     assert reader.read(1) == b""
@@ -187,6 +190,7 @@ def check_peers_reject(digest, left):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--block-timeout", action="store_true", help="check tracker-timeout-host built with -DMOVIAN_BLOCK_TIMEOUT")
     mode.add_argument("--window", action="store_true", help="check tracker-window-host built with -DMOVIAN_WINDOW")
     mode.add_argument("--seek", action="store_true", help="check tracker-seek-host built with -DMOVIAN_CACHE_SEEK")
     mode.add_argument("--corrupt", action="store_true",
@@ -240,6 +244,18 @@ if __name__ == "__main__":
         binary = "build/tracker-stall-host"
     if args.seek:
         binary = "build/tracker-seek-host"
+    if args.block_timeout:
+        for delay, expected in ((0, 22), (11, 23), (9, 0)):
+            with subprocess.Popen(["build/tracker-timeout-host"]) as server:
+                try:
+                    check_peer(media, 262144, info_hash, window=8, close_after=delay)
+                    assert server.wait(timeout=3) == expected
+                finally:
+                    if server.poll() is None:
+                        server.terminate()
+        Path("build/movian-cache-piece-test.request").write_bytes(request)
+        print("Rejected early and late close, accepted nine-second EOF", info_hash.hex())
+        raise SystemExit(0)
     if args.window:
         for count, overfill, expected in ((9, False, 19), (8, True, 21), (8, False, 0)):
             with subprocess.Popen(["build/tracker-window-host"]) as server:

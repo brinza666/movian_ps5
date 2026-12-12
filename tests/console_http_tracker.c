@@ -107,7 +107,7 @@ static int seed_clip(int fd)
     // Eleven available pieces, then unchoke.
     if (send(fd, "\0\0\0\3\5\xff\xe0\0\0\0\1\1", 12, 0) != 12) return 12;
     unsigned char reply[13 + 16384];
-#ifdef MOVIAN_WINDOW
+#if defined(MOVIAN_WINDOW) || defined(MOVIAN_BLOCK_TIMEOUT)
     // Isolated policy S sets eight requests. Piece zero has sixteen blocks.
     for (unsigned i = 0; i < 8; ++i)
     {
@@ -115,7 +115,16 @@ static int seed_clip(int fd)
         if (!expect(fd, "\0\0\0\x0d\6", 5) || !expect(fd, fields, sizeof fields)) return 18;
     }
     struct pollfd pending = {fd, POLLIN, 0};
+#ifdef MOVIAN_BLOCK_TIMEOUT
+    // Policy S allows nine seconds without progress. Require a clean EOF
+    // between 8.5 and 10 seconds after the last request, with no retries.
+    fclose(clip);
+    if (poll(&pending, 1, 8500) != 0) return 22;
+    if (poll(&pending, 1, 1500) != 1) return 23;
+    return recv(fd, reply, 1, 0) == 0 ? 0 : 24;
+#else
     if (poll(&pending, 1, 500) != 0) return 19;
+#endif
 #endif
 #ifdef MOVIAN_CACHE_SEEK
     static const unsigned order[] = {0, 1, 8, 0};

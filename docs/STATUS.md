@@ -4,6 +4,52 @@
 
 PS5 blocks Remote Play video output for media-player scenes, so a black Remote Play screen during playback is expected and is not a Movian video-rendering bug. Verify video and audio playback with on-console logs, decoder/renderer stats (hardware frames, PCM frames, drops) or an HDMI capture card with HDCP disabled, rather than treating a black Remote Play frame as a failure.
 
+## 2026-12-12 - Withholding-peer block timeout passed on PPSA99456
+
+SPEC section 2, phase 3, test/native-playback from 9d4fe62.
+See [WSL M7 7.0.273](M7_CAPABILITIES.md) and [TorrServer MatriX.151 /
+tsynik/torrent v1.2.34 source paths](PORT_LOG.md#2026-12-12--controlled-http-tracker).
+Only tests/console_http_tracker.c and tests/console_playback.py changed
+besides this record. The title SHA-256 stayed unchanged.
+
+Compile tests/console_http_tracker.c with -DMOVIAN_BLOCK_TIMEOUT -O2
+-Wall -Wextra -Werror using cc for build/tracker-timeout-host and
+prospero-clang for build/timeout.elf. Run python3 tests/console_playback.py
+--block-timeout. The peer accepted one tracker connection, then one peer
+that withheld piece zero: early close at 0 s was rejected (exit 22), late
+close at 11 s was rejected (23) and nine-second EOF was accepted (0) with
+descriptor ef264bd06c6a735e6f6a4e112e810ab94bb29cb3, which the driver
+rewrote as build/movian-cache-piece-test.request (357 bytes, CRC32
+3427277584). The default tracker rebuild with --retracker private
+verified 2640741 bytes. timeout.elf rebuilt deterministically.
+
+Full self-check+build passed 22:16:44 local, exit 0. All upload jobs done,
+matching sizes and decimal CRC32 for eboot 8404503/3484222473, descriptor
+357/3427277584, S 1/543223747 and C 1/1037565863. SHA-256
+
+- build/app/PPSA99456/eboot.bin 59a4547e841ffaef0ae53eb2977bc40e938e48e4db17851e577763ac5287942f
+- build/app/PPSA99456.zip 404173a4c904f800fdbdab52edf8635b924a9d26ab40da45a1233f333f5f6083
+- build/timeout.elf a2e2e0729bf23285a9c9f24f113724adfe5c9fe0a1f25376acf610fd0ab23790
+
+PID 230, focus 49175, sandbox _079. Syslog confirmed createApp, EXEC
+/app0/eboot.bin and peer PID 229 exit_value=0. DNS ntoa=0. File
+diagnostics recorded requests=8 block_timeout_ms=9000 retrackers=3
+trackers=1, private=1, announce=1 status=200 candidates=1 at 30303149 ms
+and piece zero result=block transfer waiting=1 read_bytes=0 match=0 at
+30312154 ms with no piece published. movian-ps5.log for start 1797110504
+recorded window=8 verified=0 reason=block transfer, then the smaller-window
+retry ending errno 61, workers verified=0 and "No torrent peer supplied a
+verified piece" at 1797110513. CLI klog empty. No Remote Play session was
+open, so no frame was taken. Staged files and sandbox logs in
+E:\ps5-tools\logs\timeout-cycle15.
+
+Removed both request files after confirming the C profile: launch PID 231
+in _080 wrote no movian-policy-test.txt (ENOENT), and the post-pass retry
+lines were connect failures only. Verified the installed directory, then a
+normal playlist restart 1797111059 in _081, PID 232, focus 23, with no
+block-timeout torrent lines. Next check is upload speed against a
+throttled test peer.
+
 ## 2026-12-12 - Sliding request window refill passed on PPSA99456
 
 SPEC section 2, phase 3, test/native-playback from 3644c4b.
