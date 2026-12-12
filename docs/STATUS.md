@@ -1,5 +1,14 @@
 # Status
 
+2026-12-12: Milestone 1 passed on the console: sceNetResolver DNS resolved example.com
+(ntoa=0, aaf1d38) and the opt-in sandbox lift reported enabled=1 dropped=1 acknowledged=1
+data_open=1 status=5 (1397cc4). Evidence: [DNS](M1_DNS_PROBE.md), [sandbox](M1_SANDBOX.md).
+This does not yet show a successful HTTP fetch, torrent playback or an STPP round trip.
+Agent instructions were cleaned up the same day: AGENTS.md now holds three guardrails
+(no bare TCP to 9021, no etaHEN_2.5B while kstuff.elf runs, destructive tests only on
+PPSA99456), building and rebuilding are always allowed, and the PS5Upload and build/deploy
+details live in .agents/skills/ps5upload-ops and .agents/skills/movian-ps5-dev-loop.
+
 2026-11-24 console follow-up: v64 is uploaded, exact signed-file readback verified,
 mounted and running; diagnostics reached UI initialization. Actual WSL STPP
 connection failed: console bind errno13, native client Connection reset by peer.
