@@ -3,6 +3,7 @@
 #include "paths.hpp"
 
 #include <algorithm>
+#include <arpa/inet.h>
 #include <atomic>
 #include <cerrno>
 #include <cstdarg>
@@ -35,6 +36,7 @@ unsigned fallback_lines = 0;
 std::atomic<bool> serving{false};
 int listener = -1;
 pthread_t worker{};
+int paired_fd = -1;
 
 void startup_failure(const char *stage, int error) noexcept
 {
@@ -124,7 +126,8 @@ void reply(int fd, const char *status, const char *body, std::size_t size) noexc
     char header[192];
     const int length = std::snprintf(header, sizeof header,
         "HTTP/1.1 %s\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Length: %zu\r\n"
-        "Cache-Control: no-store\r\nConnection: close\r\n\r\n", status, size);
+        "Cache-Control: no-store\r\nConnection: %s\r\n\r\n", status, size,
+        fd == paired_fd ? "keep-alive" : "close");
     const auto deadline = millis() + 2000;
     if (length > 0 && static_cast<std::size_t>(length) < sizeof header &&
         send_all(fd, header, length, deadline))
@@ -182,6 +185,26 @@ void handle(int fd) noexcept
     }
     pthread_mutex_unlock(&log_lock);
     reply(fd, "200 OK", snapshot, length);
+}
+
+void *serve_paired(void *) noexcept
+{
+    int error = 0;
+    socklen_t size = sizeof error;
+    if (!wait_for(paired_fd, POLLOUT, millis() + 2000) ||
+        getsockopt(paired_fd, SOL_SOCKET, SO_ERROR, &error, &size) || error)
+    {
+        record("diagnostics", "paired connection failed");
+        return nullptr;
+    }
+    record("diagnostics", "paired HTTP connected");
+    while (serving && wait_for(paired_fd, POLLIN, millis() + 15000))
+    {
+        char byte;
+        if (recv(paired_fd, &byte, 1, MSG_PEEK) <= 0) break;
+        handle(paired_fd);
+    }
+    return nullptr;
 }
 
 void *serve(void *) noexcept
@@ -259,6 +282,35 @@ std::size_t copy_entries(Entry *entries, std::size_t capacity) noexcept
     return count;
 }
 
+bool connect_test_client(const char *ipv4) noexcept
+{
+    sockaddr_in peer{};
+#if defined(__PROSPERO__)
+    peer.sin_len = sizeof peer;
+#endif
+    peer.sin_family = AF_INET;
+    peer.sin_port = htons(port);
+    if (serving || !ipv4 || inet_pton(AF_INET, ipv4, &peer.sin_addr) != 1 ||
+        !lan_client(ntohl(peer.sin_addr.s_addr))) return false;
+    paired_fd = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
+    if (paired_fd < 0) return false;
+#ifdef SO_NOSIGPIPE
+    int one = 1;
+    setsockopt(paired_fd, SOL_SOCKET, SO_NOSIGPIPE, &one, sizeof one);
+#endif
+    if (nonblocking(paired_fd) &&
+        (connect(paired_fd, reinterpret_cast<sockaddr *>(&peer), sizeof peer) == 0 ||
+         errno == EINPROGRESS || errno == EWOULDBLOCK))
+    {
+        serving = true;
+        if (pthread_create(&worker, nullptr, serve_paired, nullptr) == 0) return true;
+        serving = false;
+    }
+    close(paired_fd);
+    paired_fd = -1;
+    return false;
+}
+
 bool enable(bool enabled) noexcept
 {
     if (!enabled)
@@ -266,8 +318,9 @@ bool enable(bool enabled) noexcept
         if (serving.exchange(false))
         {
             pthread_join(worker, nullptr);
-            close(listener);
-            listener = -1;
+            if (paired_fd >= 0) close(paired_fd);
+            if (listener >= 0) close(listener);
+            paired_fd = listener = -1;
         }
         pthread_mutex_lock(&log_lock);
         if (fallback) std::fclose(fallback);
@@ -311,7 +364,7 @@ bool enable(bool enabled) noexcept
     return start_fallback();
 }
 
-bool lan_enabled() noexcept { return serving; }
+bool lan_enabled() noexcept { return serving && listener >= 0; }
 bool capture_file() noexcept { return start_fallback(); }
 }
 

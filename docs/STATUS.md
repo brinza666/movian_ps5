@@ -4,6 +4,137 @@
 
 PS5 blocks Remote Play video output for media-player scenes, so a black Remote Play screen during playback is expected and is not a Movian video-rendering bug. Verify video and audio playback with on-console logs, decoder/renderer stats (hardware frames, PCM frames, drops) or an HDMI capture card with HDCP disabled, rather than treating a black Remote Play frame as a failure.
 
+## 2026-12-12 - Diagnostics host race fixed and post-DNS bind tested
+
+On `test/native-playback` at `46a4eb2` plus the working changes, the
+cycle 9 recheck failed at tests/diagnostics.cpp:119. The worker can log
+its connection after the test marker. Waiting for the body to end with
+that marker could time out on a complete keep-alive response. The test
+now reads Content-Length and checks the marker within each response.
+It passed 60 consecutive WSL runs. Full self-check+build passed at
+20:09:21 local, exit 0. Prebuild hashes are in the paired run below.
+
+The seeded startup hook moved from ui::load to screen.cpp after the DNS
+probe (ui.cpp and ui.hpp). All three uploads finished done. Installed
+eboot matched 8,398,103 bytes and CRC32 1354731927. The same descriptor
+and peer request as below matched CRC32 3427277584 and 622863568.
+
+* Direct run, PPSA99456 PID 140, sandbox _020. At 22399393 ms the log
+  records DNS ntoa=0 followed by TCP bind error 13. GET on 42001 timed
+  out. Access remained disabled. The pre-existing access request reported
+  consumed. File fallback captured 2,654,208 RAM bytes, first hardware
+  frame before completion, 11 verified pieces, seek to 3 s and picture
+  at frame 32. Capture ran from 1797102600 to 1797102612.
+* A PowerShell listener timed out on the first paired attempt (_021).
+  Retesting with tests/diagnostics_outbound.py on PID 144 (_022) gave
+  HTTP 200 at 0.25 and 2.25 s, 1 then 11 verified pieces (2,640,741
+  bytes), successful 3 s seek, picture at frame 32 and EOF at 12.063 s.
+* Removed both diagnostics requests and verified PID 145 (_023), focus
+  49175, normal startup at 1797102769 without another fixture. Klog
+  showed VM stats. Syslog confirmed createApp and EXEC for 144 and 145.
+  Remote Play frames 0.3859, 0.3905 and 0.3912 were black at 85, 79 and
+  102 ms. Logs and staged binary are under E:\ps5-tools\logs\diag10.
+
+Direct listener acceptance remains open. DNS ordering alone did not
+resolve bind denial. Next check the supported title networking API for
+inbound TCP before repeating the listener and closure test.
+
+| Artifact | SHA-256 |
+| --- | --- |
+| eboot.bin | `28be7cf929b38ce570e13855dc64630c7986dd12de40c6c2ccb4e6330dc540dd` |
+| PPSA99456.zip | `e929ce2056aa15ff0c68dc3514e7d14d41982a43936e80964ff11f7d8d9350f6` |
+
+## 2026-12-12 - Paired LAN diagnostics and timed disconnect passed
+
+On `test/native-playback` at `46a4eb2` plus the working changes, the
+[desktop M7 7.0.273 live log](M7_CAPABILITIES.md#10-http-control-and-remote)
+was tested over a PS5-initiated TCP connection. The previous bind failure
+occurred before the title-access probe. This test leaves access disabled.
+**Direct inbound diagnostics on the console remains open.** The PC accepts
+one connection and the title serves HTTP on it. EOF proves session closure,
+not closure of a console listener.
+
+To reproduce, use the [seeded HEVC peer and descriptor](PORT_LOG.md#2026-12-12--seeded-hevc-playback)
+as below. Beside `movian-diagnostics-test.request`, place
+`movian-diagnostics-peer.request` containing exactly three LF-terminated
+lines with `PPSA99456`, a private numeric PC IPv4 address and `42001`.
+Run `python tests/diagnostics_outbound.py <PC-IP> <PS5-IP>` before sending
+the single-use peer and launching. Remove both files after the run.
+No settings change is required with diagnostics off and the fixture defaults.
+
+Full self-check and build exited 0 at 20:04:56 local. Host tests verified
+two successive GETs, rejection of a non-LAN address and EOF on disable.
+All three upload jobs finished done. Installed eboot was 8,397,991 bytes,
+CRC32 3707384465. Peer request and descriptor matched CRC32 622863568
+and 3427277584. Prebuild SHA-256 was
+`d64e106910e2aa6d98a1c1d0de389d725b0b6776cee61b009b37a97372a1b4db`
+for eboot and `ae16efcd50b5423adcfdcb8e7ed128d8c4efe4f69f41d2880d65afcb3865683a` for ZIP.
+
+PPSA99456 PID 137 (focus 8215, sandbox `_018`) served HTTP 200 on
+`GET /api/logfile/0` at 0.266 and 2.266 seconds. The snapshots showed
+2,654,208 RAM bytes, 1 then 11 verified pieces (2,640,741 bytes total),
+a successful 3-second seek and post-seek picture at frame 32. The client
+received EOF at 12.032 seconds. App start and disable were 1797102345
+and 1797102357. After removing both requests, PID 138 (focus 16407,
+`_019`) started at 1797102383 without another seeded run. Both launches
+reported DNS ntoa=0, access disabled and STPP bind error 13. CLI klog
+was empty. Syslog confirmed createApp and EXEC for both. Remote Play
+frames 0.3785 and 0.3792 were black at 78 and 88 ms. Evidence is in
+`E:\ps5-tools\logs\diag9\`, including `live.txt` and both helper log tails.
+Next, test direct diagnostics binding after network initialization separately.
+
+| Artifact | SHA-256 |
+| --- | --- |
+| eboot.bin | `9dd127c9a54de6b20013d1c7abd842e9291dd111ca3a505810a0539a7b9ff968` |
+| PPSA99456.zip | `7b2cb776b52819f3fc99da3fc5d3100a7d02e32ed72b9bab7a5dab3590ea57c9` |
+
+## 2026-12-12 - Seeded diagnostics fallback passed, LAN bind denied
+
+On `test/native-playback` at `46a4eb2` plus this change, `app/src/ui.cpp`
+shows the correct diagnostics port (42001) and accepts the existing
+[seeded HEVC fixture](PORT_LOG.md#2026-12-12--seeded-hevc-playback)
+under the separate name `/app0/movian-diagnostics-test.request`.
+With diagnostics initially off, this starts a 12-second capture, requests
+a seek to 3 seconds once progressive playback reaches 1 second and the
+file is seekable, then turns capture off without saving settings.
+Remove the descriptor after testing. `app/src/torrent_peer.cpp` records
+the first and last verified pieces of contiguous transfers.
+
+Full self-check and build exited 0 at 19:59:35 local. On host,
+`tests/diagnostics.cpp` checked identical responses from GET
+`/api/logfile/0` and its download variant, listener state and refused
+reconnect after disable. Both PS5Upload jobs finished with status done.
+Eboot matched at 8,397,079 bytes, CRC32 2022326673, and the 357-byte
+descriptor matched CRC32 3427277584. The peer and descriptor SHA-256
+matched the seeded fixture above.
+
+**Console LAN acceptance remains open.** PID 134 (app 57367, sandbox
+`_016`) reported `TCP startup failed at bind error=13`. HTTP polling
+timed out. No listener opened, so a LAN read and subsequent closure
+remain unverified. Title access was off and DNS returned ntoa=0.
+
+The fallback `remote-diagnostics.log` showed tracker HTTP 200, one
+candidate, RAM allocation 2,654,208 bytes, first hardware picture before
+completion, then 11 verified pieces totaling 2,640,741 bytes.
+`input seek complete` reported a=3 b=0 at 21841387 ms and
+`torrent picture after seek` followed at 21841412 ms (frame 32).
+Audio drain reported 250239 submitted and 38529 dropped. This run
+does not establish uninterrupted audio. The app log showed capture
+start at 1797102041 and disable at 1797102053.
+
+After descriptor removal PID 135 (app 23, sandbox `_017`) started at
+1797102071 without a new test or capture. The fallback stayed at
+1,977 bytes with mtime 1797102047. Syslog confirmed createApp and EXEC
+for both launches. CLI klog gave no launch evidence. Remote Play frames
+0.3687 and 0.3693 were black at 86 and 75 ms. Evidence is under
+`E:\ps5-tools\logs\diag8\`. Next, verify a permitted LAN diagnostics
+transport with the same fixture and check closure from the client.
+
+| Artifact | SHA-256 |
+| --- | --- |
+| eboot.bin | `d64e106910e2aa6d98a1c1d0de389d725b0b6776cee61b009b37a97372a1b4db` |
+| PPSA99456.zip | `5a94f9c56e52607f9f8e40bc1305c0e4fa64deccb2ef118659356aedd2b9a66e` |
+
 ## 2026-12-12 - Remote framebuffer fixture passed on PPSA99456
 
 On `test/native-playback` at `2edcd52` plus this change, `app/src/screen.cpp`

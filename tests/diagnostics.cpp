@@ -69,7 +69,9 @@ int main()
     assert(std::strcmp(entries[190].text, latest[2].text) == 0);
     assert(enable(true));
     assert(request("GET /api/logfile HTTP/1.1").find("/api/logfile/0") != std::string::npos);
+    assert(lan_enabled());
     const auto log = request("GET /api/logfile/0?mode=download HTTP/1.1");
+    assert(request("GET /api/logfile/0 HTTP/1.1") == log);
     assert(log.starts_with("HTTP/1.1 200 OK"));
     assert(log.find("evicted marker") == std::string::npos);
     assert(log.find("[peer] piece 219\n") != std::string::npos);
@@ -78,6 +80,7 @@ int main()
     assert(request("GET /settings.txt HTTP/1.1").starts_with("HTTP/1.1 404"));
     const int pending = connect_local();
     assert(pending >= 0 && enable(false));
+    assert(!lan_enabled());
     close(pending);
     assert(connect_local() == -1);
     assert(enable(true) && enable(false));
@@ -98,6 +101,45 @@ int main()
     std::ifstream log_file("download0/remote-diagnostics.log");
     const std::string saved((std::istreambuf_iterator<char>(log_file)), {});
     assert(saved.find("[fallback] record written after TCP bind failed") != std::string::npos);
+    assert(!connect_test_client("203.0.113.1"));
+    assert(connect_test_client("127.0.0.1"));
+    const int peer = accept(occupied, nullptr, nullptr);
+    assert(peer >= 0 && !lan_enabled());
+    timeval timeout{2, 0};
+    assert(setsockopt(peer, SOL_SOCKET, SO_RCVTIMEO, &timeout, sizeof timeout) == 0);
+    const std::string get = "GET /api/logfile/0 HTTP/1.1\r\nHost: localhost\r\n\r\n";
+    for (int i = 0; i < 2; ++i) {
+        const auto marker = "paired marker " + std::to_string(i);
+        record("test", "%s", marker.c_str());
+        assert(send(peer, get.data(), get.size(), 0) == static_cast<ssize_t>(get.size()));
+        std::string response;
+        char buf[512];
+        // Worker startup can append a log entry after our marker.
+        std::size_t end = std::string::npos;
+        while (response.size() < end) {
+            const auto n = recv(peer, buf, sizeof buf, 0);
+            assert(n > 0);
+            response.append(buf, n);
+            assert(response.size() <= 40000);
+            const auto body = response.find("\r\n\r\n");
+            if (end == std::string::npos && body != std::string::npos) {
+                constexpr char field[] = "\r\nContent-Length: ";
+                const auto pos = response.find(field);
+                assert(pos < body);
+                const auto length = std::stoul(response.substr(pos + sizeof(field) - 1));
+                assert(length <= 192 * 200);
+                end = body + 4 + length;
+            }
+        }
+        assert(response.size() == end);
+        assert(response.find("[test] " + marker + "\n") != std::string::npos);
+        assert(response.starts_with("HTTP/1.1 200 OK"));
+        assert(response.find("Connection: keep-alive") != std::string::npos);
+    }
+    assert(enable(false));
+    char byte;
+    assert(recv(peer, &byte, 1, 0) == 0);
+    close(peer);
     close(occupied);
 
     assert(capture_file() && !lan_enabled());

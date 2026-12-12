@@ -1153,6 +1153,9 @@ bool download(const char *descriptor, const char *address, char (&path)[384],
         if (!problem)
         {
             written += length;
+            if (i == 0 || written == info.file.size)
+                diagnostics::record("peer", "verified pieces=%u bytes=%llu", i + 1,
+                                    static_cast<unsigned long long>(written));
             progress.store(static_cast<unsigned>(written * 100 / info.file.size),
                            std::memory_order_relaxed);
         }

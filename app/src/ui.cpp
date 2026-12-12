@@ -724,7 +724,7 @@ void setting_value(int row, char *dst, std::size_t cap) noexcept
         break;
     case 16:
         copy_text(dst, cap, d.remote_diagnostics ?
-            (diagnostics::lan_enabled() ? "LAN port 42000" : "FTP log") : "off");
+            (diagnostics::lan_enabled() ? "LAN port 42001" : "FTP log") : "off");
         break;
     case settings_menu::extensions:
         copy_text(dst, cap, d.show_extensions ? "On" : "Off");
@@ -2375,11 +2375,42 @@ void start_torrent_download(const char *peer) noexcept
 
 // The optional private descriptor exercises the normal tracker worker and
 // player. Never change the user's cache or tracker settings for this test.
+std::uint64_t diagnostics_deadline = 0;
+bool diagnostics_seek_sent = false;
+
+void update_seeded_diagnostics() noexcept
+{
+    if (!diagnostics_deadline) return;
+    if (settings::get().remote_diagnostics || screen::now_ms() >= diagnostics_deadline)
+    {
+        diagnostics_deadline = 0;
+        // A user enabling diagnostics during the test takes ownership.
+        if (settings::get().remote_diagnostics) return;
+        diagnostics::enable(false);
+        append_log("Seeded diagnostics disabled");
+        return;
+    }
+    if (!diagnostics_seek_sent && g_torrent_job.playback_started &&
+        avdec::progressive() && avdec::seekable() && player::time() >= 1.0)
+    {
+        diagnostics_seek_sent = true;
+        avdec::seek(3.0);
+    }
+}
+
+bool bridge_request(const char *, std::size_t, char *, std::uint16_t &) noexcept;
+
 void start_seeded_playback_test() noexcept
 {
-    constexpr char request[] = MOVIAN_APP0 "/movian-playback-test.request";
+    const char *request = MOVIAN_APP0 "/movian-diagnostics-test.request";
     std::size_t length = 0;
     auto *data = input::read_bounded(request, 1024, length);
+    const bool diagnostic_test = data != nullptr;
+    if (!data)
+    {
+        request = MOVIAN_APP0 "/movian-playback-test.request";
+        data = input::read_bounded(request, 1024, length);
+    }
     if (!data) return;
     torrent::PeerInfo info;
     const bool fixture = torrent::peer_info(data, length, info) && info.private_torrent &&
@@ -2393,8 +2424,27 @@ void start_seeded_playback_test() noexcept
         append_log("Seeded playback skipped: requires private test descriptor, RAM and HTTP trackers");
         return;
     }
-    if (open_torrent_descriptor(request))
-        start_torrent_download("");
+    if (!open_torrent_descriptor(request)) return;
+    if (diagnostic_test)
+    {
+        if (settings::get().remote_diagnostics) return;
+        auto *pair = input::read_bounded(MOVIAN_APP0 "/movian-diagnostics-peer.request", 64, length);
+        char ip[16]{};
+        std::uint16_t port = 0;
+        const bool paired = pair && bridge_request(reinterpret_cast<const char *>(pair), length, ip, port) &&
+            port == diagnostics::port && diagnostics::connect_test_client(ip);
+        std::free(pair);
+        if (!paired && !diagnostics::enable(true))
+        {
+            append_log("Seeded diagnostics skipped: requires diagnostics off and available");
+            return;
+        }
+        diagnostics_deadline = screen::now_ms() + 12000;
+        append_log(paired ? "Seeded diagnostics pairing requested" :
+                   diagnostics::lan_enabled() ? "Seeded diagnostics LAN 42001" :
+                                               "Seeded diagnostics file fallback");
+    }
+    start_torrent_download("");
 }
 
 bool finish_torrent_download() noexcept
@@ -3875,6 +3925,10 @@ void load() noexcept
         start_property_server();
         publish_properties();
     }
+}
+
+void start_seeded_fixture() noexcept
+{
     start_seeded_playback_test();
 }
 
@@ -4150,6 +4204,7 @@ bool update_local() noexcept
     const bool file_ready = finish_file_inspection();
     const bool page_ready = finish_plugin_page() || file_ready;
     const bool torrent_ready = finish_torrent_download();
+    update_seeded_diagnostics();
     if(g_network_keyboard>=0) {
         const auto state=keyboard::poll();
         if(state==keyboard::State::open) return (player::active() && player::tick()) || page_ready || torrent_ready;

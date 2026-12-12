@@ -6,6 +6,7 @@
  */
 
 #include "screen.hpp"
+#include "ui.hpp"
 
 #include "diagnostics.hpp"
 #include "eta_jailbreak.hpp"
@@ -918,6 +919,7 @@ static void probe_http_tracker() noexcept
         jailbreak.status, jailbreak.path);
 
     movian_net_dns_probe();
+    movian::ui::start_seeded_fixture();
 
     if (FILE *file = fopen("/download0/movian-dns.txt", "a")) {
         fprintf(file,

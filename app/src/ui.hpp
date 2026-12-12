@@ -12,6 +12,7 @@
 namespace movian::ui
 {
 void load() noexcept;
+void start_seeded_fixture() noexcept;
 [[nodiscard]] bool update() noexcept;
 void draw(screen::Canvas &canvas) noexcept;
 } // namespace movian::ui
