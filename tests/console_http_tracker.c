@@ -68,18 +68,32 @@ static int handshake(int fd, const char *request, int odd)
     return 0;
 }
 
-// Serve only the packaged clip, with a pause after the fast-start prefix.
+#ifdef MOVIAN_MKV
+#include "seeded.h"
+#define MOVIAN_CACHE_STALL 4
+#define CLIP_PATH "seeded.mkv"
+#else
+#define CLIP_SIZE 2640741
+#define CLIP_HASH "%EF%26%4B%D0%6C%6A%73%5E%6F%6A%4E%11%2E%81%0A%B9%4B%B2%9C%B3"
+#define CLIP_PATH "assets/hevc-test.mp4"
+#endif
+#define STRINGIFY_INNER(x) #x
+#define STRINGIFY(x) STRINGIFY_INNER(x)
+
+// Serve the packaged clip or its temporary Matroska remux.
 // Reply to the native sequential single-file reader's exact block requests.
 static int seed_clip(int fd)
 {
 #ifdef __FreeBSD__
-    const char *path = "/data/homebrew/PPSA99456/assets/hevc-test.mp4";
+    const char *path = "/data/homebrew/PPSA99456/" CLIP_PATH;
+#elif defined(MOVIAN_MKV)
+    const char *path = "build/" CLIP_PATH;
 #else
-    const char *path = "app/assets/hevc-test.mp4";
+    const char *path = "app/" CLIP_PATH;
 #endif
     FILE *clip = fopen(path, "rb");
     if (!clip) return 11;
-    const unsigned size = 2640741, span = 262144, block = 16384;
+    const unsigned size = CLIP_SIZE, span = 262144, block = 16384;
     // Eleven available pieces, then unchoke.
     if (send(fd, "\0\0\0\3\5\xff\xe0\0\0\0\1\1", 12, 0) != 12) return 12;
     unsigned char reply[13 + 16384];
@@ -298,10 +312,10 @@ int main(int argc, char **argv)
     static const char announce[] = "GET /announce?info_hash="
         "%0C%EA%2F%24%BB%8B%64%0C%62%FB%69%81%CB%59%49%0A%32%0F%09%8F&peer_id=";
     static const char playback[] = "GET /announce?info_hash="
-        "%EF%26%4B%D0%6C%6A%73%5E%6F%6A%4E%11%2E%81%0A%B9%4B%B2%9C%B3&peer_id=";
+        CLIP_HASH "&peer_id=";
     const int video = !strncmp(request, playback, sizeof playback - 1);
     if ((!video && strncmp(request, announce, sizeof announce - 1)) ||
-        !strstr(request, video ? "&left=2640741&compact=1&" : "&left=16384&compact=1&") ||
+        !strstr(request, video ? "&left=" STRINGIFY(CLIP_SIZE) "&compact=1&" : "&left=16384&compact=1&") ||
         !strstr(request, "&event=started "))
         return 4;
 #ifdef MOVIAN_CACHE_PEERS

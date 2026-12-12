@@ -10,11 +10,11 @@ import subprocess
 import time
 
 
-def descriptor(clip, span):
+def descriptor(clip, span, name=b"seeded.mp4"):
     pieces = b"".join(hashlib.sha1(clip[i:i + span]).digest()
                       for i in range(0, len(clip), span))
-    info = (b"d6:lengthi%de4:name10:seeded.mp412:piece lengthi%de6:pieces%d:"
-            % (len(clip), span, len(pieces))) + pieces + b"7:privatei1ee"
+    info = (b"d6:lengthi%de4:name%d:%s12:piece lengthi%de6:pieces%d:"
+            % (len(clip), len(name), name, span, len(pieces))) + pieces + b"7:privatei1ee"
     return (b"d8:announce31:http://127.0.0.1:48641/announce4:info" + info + b"e",
             hashlib.sha1(info).digest())
 
@@ -152,11 +152,24 @@ if __name__ == "__main__":
     mode.add_argument("--stall", action="store_true", help="check tracker-stall-host built with -DMOVIAN_CACHE_STALL")
     mode.add_argument("--rebuffer", action="store_true",
                       help="check tracker-rebuffer-host built with -DMOVIAN_CACHE_STALL=4")
+    mode.add_argument("--mkv", action="store_true", help="stall build/seeded.mkv at piece 4")
+    mode.add_argument("--prepare-mkv", action="store_true", help="generate build/seeded.h before compiling with -DMOVIAN_MKV")
     args = parser.parse_args()
     stall_piece = 4 if args.rebuffer else 1 if args.stall else None
-    media = Path("app/assets/hevc-test.mp4").read_bytes()
-    request, info_hash = descriptor(media, 262144)
+    mkv = args.mkv or args.prepare_mkv
+    media = Path("build/seeded.mkv" if mkv else "app/assets/hevc-test.mp4").read_bytes()
+    request, info_hash = descriptor(media, 262144, b"seeded.mkv" if mkv else b"seeded.mp4")
+    if mkv:
+        # The peer advertises eleven pieces. Remux the packaged clip with ffmpeg -c copy -live 1.
+        assert media.startswith(b"\x1a\x45\xdf\xa3") and 10 * 262144 < len(media) <= 11 * 262144
+        if args.prepare_mkv:
+            Path("build/seeded.h").write_text(
+                f'#define CLIP_SIZE {len(media)}\n#define CLIP_HASH "{encode(info_hash)}"\n')
+            raise SystemExit(0)
+        stall_piece = 4
     binary = "build/tracker-corrupt-host" if args.corrupt else "build/tracker-host"
+    if args.mkv:
+        binary = "build/tracker-mkv-host"
     if args.rebuffer:
         binary = "build/tracker-rebuffer-host"
     if args.stall:

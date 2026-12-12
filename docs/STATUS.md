@@ -4,6 +4,53 @@
 
 PS5 blocks Remote Play video output for media-player scenes, so a black Remote Play screen during playback is expected and is not a Movian video-rendering bug. Verify video and audio playback with on-console logs, decoder/renderer stats (hardware frames, PCM frames, drops) or an HDMI capture card with HDCP disabled, rather than treating a black Remote Play frame as a failure.
 
+## 2026-12-12 - Circle cancelled active Matroska rolling-cache playback on PPSA99456
+
+SPEC section 2, cancellation while buffering. Branch test/native-playback
+from ada0a5b. The private loopback stall request in app/src/ui.cpp now
+also accepts seeded.mkv with eleven 256 KiB pieces (last piece partial).
+No change to ordinary playback. Same [TorrServer MatriX.151 references](PORT_LOG.md#2026-12-12--controlled-http-tracker).
+
+Reproduce with ffmpeg -i app/assets/hevc-test.mp4 -c copy -fflags +bitexact
+-live 1 -cluster_time_limit 400 build/seeded.mkv. Run python3
+tests/console_playback.py --prepare-mkv to generate build/seeded.h.
+Compile tests/console_http_tracker.c with -Ibuild -DMOVIAN_MKV -O2
+-Wall -Wextra -Werror using cc and prospero-clang to build/tracker-mkv-host
+and build/tracker-mkv.elf. The Python check with --mkv verified the bytes,
+stall at piece 4 and EOF on close. Default MP4 passed separately.
+Upload build/seeded.mkv and build/movian-playback-test.request as
+seeded.mkv and movian-cache-stall-test.request in the test title root.
+Run the peer before title launch. Info hash 4d7600b3e0817ee238eae2ab8bb9cb993b7972d4.
+
+Full self-check+build passed 21:07:42 local, exit 0. ZIP integrity passed.
+All three upload jobs done, installed sizes 8401655, 2637327 and 357 bytes
+for eboot, MKV and request respectively. SHA-256 for the staged build
+
+- eboot.bin b948945a371f63366d14dc414e1e0e7d38389c801560d47e79f77c7e2a13e656
+- PPSA99456.zip ae02caf2fee199728ac5c4d0fb0f05928535d9f8f86b2432bdcf4993d69562d7
+
+PID 171, focus 49175, sandbox _039. DNS ntoa=0, access disabled,
+diagnostics used file fallback after bind error 13. Tracker HTTP 200,
+one peer. First hardware HEVC frame 1920x1080 and 48 kHz stereo PCM
+before completion. Four verified pieces, zero new bytes over 2005 ms.
+
+| Monotonic ms | remote-diagnostics.log |
+| --- | --- |
+| 25920596 | Circle cancel decoder=1 |
+| 25920612 | playback closed offset=1048576 wait_ms=3417 |
+| 25920640 | decoder close complete after 32 frames |
+| 25920809 | cancelled piece=4 close_rc=0 |
+| 25920813 | unmap bytes=2097152 rc=0, joined cancelled=1 cache=0 decoder=0 progressive=0 attempted=1 |
+
+Circle to join took 217 ms. CLI klog was empty on the test run. Syslog
+confirmed createApp, EXEC and peer PID 170 exit_value=0. Diagnostics
+disabled at 1797106129. Removed both temporary files and verified ENOENT.
+Ordinary playlist restart at 1797106148, PID 172, focus 57367, _040,
+klog createApp and EXEC. Remote Play frames 0.4981 and 0.4994 were black
+(60 and 68 ms old). Evidence in E:\ps5-tools\logs\mkv-cycle4.
+Next check is uninterrupted rolling-cache MKV playback through decoder
+and PCM drain at EOF.
+
 ## 2026-12-12 - Circle cancelled progressive MP4 during rebuffering on PPSA99456
 
 SPEC section 2, test/native-playback from ccb5f0b. In app/src/ui.cpp
