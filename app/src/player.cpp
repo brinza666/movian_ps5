@@ -11,6 +11,7 @@
 
 #include "audio.hpp"
 #include "avdec.hpp"
+#include "diagnostics.hpp"
 #include "font.hpp"
 #include "image.hpp"
 #include "pad.hpp"
@@ -684,6 +685,8 @@ bool handle(unsigned pressed, bool (*skip)(int, bool)) noexcept
     }
     if (pressed & pad::circle)
     {
+        if (g_use_ffmpeg && avdec::progressive())
+            diagnostics::record("player", "Circle cancel decoder=%d", avdec::active());
         close();
         return true;
     }

@@ -2498,7 +2498,7 @@ bool finish_torrent_download() noexcept
     const bool used_cache = job.stream.uses_cache();
     if ((!job.ok || used_cache) && !avdec::progressive())
         job.stream.reset();
-    if (job.options.probe == torrent::CacheProbe::stall)
+    if (job.options.probe == torrent::CacheProbe::stall || (job.cancel && job.playback_started))
         diagnostics::record("torrent", "joined cancelled=%d cache=%d decoder=%d progressive=%d attempted=%d",
                             job.cancel.load(), job.stream.uses_cache(), avdec::active(),
                             avdec::progressive(), job.playback_attempted);
@@ -4423,7 +4423,12 @@ bool update_local() noexcept
             return true;
         if ((pressed & pad::r1) && play_delta(1, true))
             return true;
+        const bool closing_torrent = (pressed & pad::circle) && g_torrent_job.busy &&
+                                     g_torrent_job.playback_started && avdec::progressive();
         dirty = player::handle(pressed, play_delta) || dirty;
+        // Circle can also dismiss a panel without stopping playback.
+        if (closing_torrent && !player::active())
+            g_torrent_job.cancel = true;
         dirty = player::tick() || dirty;
         return dirty;
     }

@@ -1229,7 +1229,11 @@ bool download(const char *descriptor, const char *address, char (&path)[384],
         const auto left = info.file.size - written;
         const unsigned length = static_cast<unsigned>(left < info.piece_length ? left : info.piece_length);
         if (!receive_piece(peer, i, length, 1, message, piece))
+        {
+            if (cancel)
+                diagnostics::record("peer", "cancelled piece=%u close_rc=%d", i, peer.reset());
             problem = cancel ? "Peer download cancelled" : "Peer stopped sending torrent blocks";
+        }
         unsigned char actual[20];
         if (!problem && (!sha1(piece, length, actual) ||
                          std::memcmp(actual, info.pieces + 20 * i, 20)))

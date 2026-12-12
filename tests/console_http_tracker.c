@@ -97,9 +97,9 @@ static int seed_clip(int fd)
         uint32_t fields[] = {htonl(pos / span), htonl(pos % span), htonl(n)};
         if (!expect(fd, "\0\0\0\x0d\6", 5) || !expect(fd, fields, sizeof fields)) return 13;
 #ifdef MOVIAN_CACHE_STALL
-        if (pos == span)
+        if (pos == MOVIAN_CACHE_STALL * span)
         {
-            // Withhold piece one. Drain pipelined requests until the reader closes.
+            // Withhold the selected piece. Drain pipelined requests until the reader closes.
             fclose(clip);
             struct timeval limit = {35, 0};
             if (setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &limit, sizeof limit)) return 16;

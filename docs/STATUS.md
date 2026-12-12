@@ -4,6 +4,53 @@
 
 PS5 blocks Remote Play video output for media-player scenes, so a black Remote Play screen during playback is expected and is not a Movian video-rendering bug. Verify video and audio playback with on-console logs, decoder/renderer stats (hardware frames, PCM frames, drops) or an HDMI capture card with HDCP disabled, rather than treating a black Remote Play frame as a failure.
 
+## 2026-12-12 - Circle cancelled progressive MP4 during rebuffering on PPSA99456
+
+SPEC section 2, test/native-playback from ccb5f0b. In app/src/ui.cpp
+Circle now cancels the pending sequential transfer when the player actually
+closes. Dismissing a panel leaves playback alone. player.cpp records decoder
+state and torrent_peer.cpp records socket closure. The initial rolling-cache
+attempt (_036) verified four pieces but never opened the decoder because
+can_start_mkv requires EBML. Next test is active cancellation with a real
+Matroska rolling-cache fixture.
+
+Built tests/console_http_tracker.c with cc and prospero-clang using
+-DMOVIAN_CACHE_STALL=4 -Wall -Wextra -Werror -O2. WSL build/tracker-rebuffer-host
+passed python3 tests/console_playback.py --rebuffer (four pieces then stall
+and EOF on close). Ordinary, --stall, --peers, --seek and --corrupt passed.
+Same private seeded.mp4 and [TorrServer MatriX.151 references](PORT_LOG.md#2026-12-12--controlled-http-tracker)
+as the preceding test. Full self-check+build passed at 21:03:59 local,
+exit 0. ZIP integrity passed. Both jobs done, verified installed eboot
+8401543 bytes CRC32 3073380211 and movian-diagnostics-test.request
+357 bytes CRC32 3427277584.
+
+PID 168, focus 32791, sandbox _037, DNS ntoa=0, access disabled.
+TCP bind error 13 selected file diagnostics. HTTP tracker 200, one peer.
+First hardware HEVC frame 1920x1080 before completion, stereo PCM 48000 Hz.
+download0/remote-diagnostics.log recorded 117 ms from Circle to worker join.
+
+| Time (ms) | Event |
+| --- | --- |
+| 25669979 | Circle cancel decoder=1 |
+| 25669989 | playback closed offset=1048576 wait_ms=1829, interrupted drain after 69 frames, b=-1094995529 |
+| 25669993 | decoder close complete |
+| 25670087 | cancelled piece=4 close_rc=0 |
+| 25670096 | unmap bytes=2654208 rc=0, joined cancelled=1 cache=0 decoder=0 progressive=0 attempted=1 |
+
+CLI klog recorded peer PID 167 exit_value=0. Diagnostics stopped at
+1797105878. Removed both temporary requests after their respective runs
+and verified ENOENT. Ordinary playlist startup at 1797105886 on PID 169
+(_038), focus 40983. Syslog captured createApp and EXEC for both launches.
+Remote Play frames 0.4899 (42 ms) and 0.4909 (51 ms) were black.
+Logs and binaries are in E:\ps5-tools\logs\rebuffer-cycle3.
+
+| Artifact | SHA-256 |
+| --- | --- |
+| Prebuild eboot | cf70cbba4c724f73fc3fd89cad9aea878e9d89d22b09b321b1f9de09b2f6f197 |
+| Prebuild ZIP | ced66245b0ea9f1dae31d55619ac66bb075f5a947609d438222d3af21fd9fe5b |
+| Tested eboot | b8cb27b17fa0b89b1e4aa862fb820debd8f92c3be26010313e4190a2a1aa4062 |
+| Tested ZIP | 5f454849120fcd494ec770d1e7f62b78ee9e02b22c02e622823e3961e79c78f3 |
+
 ## 2026-12-12 - Circle cancelled a stalled torrent before playback on PPSA99456
 
 SPEC section 2, test/native-playback at 85988a9 plus this change.
