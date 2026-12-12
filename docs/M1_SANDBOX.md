@@ -74,3 +74,39 @@ stat: /system_ex/app/PPSA99456/etahen-jailbreak-test.request: No such file or di
 ```
 
 No jail line was produced. Expected success text is `status=5`. That line is absent.
+
+## launch
+
+`PPSA99456` was not in focus before launch (`focus` title_id `NPXS40087`, `pid` 73, home screen). Nothing was stopped. `kstuff.elf` stayed pid 82. `payload.elf` pid 93 and pid 94 were not touched.
+
+Pre-launch `xxd /data/homebrew/PPSA99456/etahen-jailbreak-test.request` (`exit_code` 0):
+
+```
+00000000  50 50 53 41 39 39 34 35  36 0a                    |PPSA99456.|
+```
+
+Pre-launch `stat /mnt/sandbox/PPSA99456_000/download0/etahen-jailbreak-test.consumed` (`exit_code` 1):
+
+```
+stat: /mnt/sandbox/PPSA99456_000/download0/etahen-jailbreak-test.consumed: No such file or directory
+```
+
+`games_launch` once, console `192.168.10.238`, title_id `PPSA99456`. Tool result (HTTP 502). No second launch:
+
+```
+Failed to call games_launch: POST /api/ps5/app/launch answered HTTP 502: management call APP_LAUNCH failed: connection lost: connection closed
+{"body":{"error":"management call APP_LAUNCH failed: connection lost: connection closed"},"error":"management call APP_LAUNCH failed: connection lost: connection closed","status":502}
+```
+
+Focus after that call: title_id `PPSA99456`, pid `96`, app_id `23`. `eboot.bin` pid 96.
+
+`cat /mnt/sandbox/PPSA99456_000/download0/movian-dns.txt` (`exit_code` 0). stdout:
+
+```
+[movian-dns] probe begin
+[movian-dns] ready=1 pool=3001 resolver=14 ntoa=0
+[movian-dns] addr=104.20.23.154
+[movian-jail] enabled=1 dropped=1 acknowledged=1 data_open=1 status=5 path=/download0/etahen_jailbreak
+```
+
+Jail line: `[movian-jail] enabled=1 dropped=1 acknowledged=1 data_open=1 status=5 path=/download0/etahen_jailbreak`.
