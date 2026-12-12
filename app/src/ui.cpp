@@ -2333,7 +2333,7 @@ void *download_torrent(void *opaque) noexcept
     return nullptr;
 }
 
-void start_torrent_download(const char *peer, bool probe_cache_piece = false) noexcept
+void start_torrent_download(const char *peer, torrent::CacheProbe probe = torrent::CacheProbe::none) noexcept
 {
     auto &job = g_torrent_job;
     if (g_torrent_metadata.stream_only && !settings::get().torrent_progressive)
@@ -2351,7 +2351,7 @@ void start_torrent_download(const char *peer, bool probe_cache_piece = false) no
     job.options = {{d.torrent_cache_mib, d.torrent_read_ahead, d.torrent_preload},
                    d.torrent_connections, d.torrent_requests, d.torrent_block_timeout,
                    static_cast<torrent::RetrackersMode>(d.torrent_retrackers),
-                   static_cast<torrent::TrackerProtocols>(d.torrent_tracker_protocols), probe_cache_piece};
+                   static_cast<torrent::TrackerProtocols>(d.torrent_tracker_protocols), probe};
     diagnostics::record("torrent", "start cache=%d source=%s protocols=%u connections=%u requests=%u",
                         static_cast<int>(job.storage), peer[0] ? "direct peer" : "tracker",
                         d.torrent_tracker_protocols, d.torrent_connections, d.torrent_requests);
@@ -2405,7 +2405,19 @@ void start_seeded_playback_test() noexcept
     const char *request = MOVIAN_APP0 "/movian-cache-piece-test.request";
     std::size_t length = 0;
     auto *data = input::read_bounded(request, 1024, length);
-    const bool probe_cache_piece = data != nullptr;
+    auto probe = data ? torrent::CacheProbe::piece : torrent::CacheProbe::none;
+    if (!data)
+    {
+        request = MOVIAN_APP0 "/movian-cache-seek-test.request";
+        data = input::read_bounded(request, 1024, length);
+        if (data) probe = torrent::CacheProbe::seek;
+    }
+    if (!data)
+    {
+        request = MOVIAN_APP0 "/movian-cache-peers-test.request";
+        data = input::read_bounded(request, 1024, length);
+        if (data) probe = torrent::CacheProbe::peers;
+    }
     if (!data)
     {
         request = MOVIAN_APP0 "/movian-diagnostics-test.request";
@@ -2450,7 +2462,7 @@ void start_seeded_playback_test() noexcept
                    diagnostics::lan_enabled() ? "Seeded diagnostics LAN 42001" :
                                                "Seeded diagnostics file fallback");
     }
-    start_torrent_download("", probe_cache_piece);
+    start_torrent_download("", probe);
 }
 
 bool finish_torrent_download() noexcept

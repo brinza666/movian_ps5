@@ -792,7 +792,7 @@ struct CacheSession
     VerifiedFile &stream;
     unsigned requests;
     unsigned block_timeout_ms;
-    bool probe_cache_piece;
+    CacheProbe probe;
     char id[21]{};
     std::atomic<bool> stop{false};
     std::atomic<unsigned> received{0};
@@ -807,6 +807,31 @@ struct CachePeer
     std::atomic<bool> done{false};
     char failure[128]{};
 };
+
+// The private seeded.mp4 fixture maps pieces 0 and 8 to the same RAM slot.
+// Reads drive normal demand. Check bytes independently of the receive buffer.
+bool check_seek(VerifiedFile &stream, unsigned step, unsigned index)
+{
+    using Result = VerifiedFile::ReadResult;
+    constexpr unsigned span = 262144;
+    constexpr unsigned order[] = {0, 1, 8, 0};
+    if (step >= 4 || index != order[step]) return false;
+    auto check = [&](unsigned offset, unsigned length, Result expected, unsigned first, unsigned second = 0) {
+        unsigned char bytes[2]{};
+        std::size_t count = 0;
+        const auto result = stream.read(offset, bytes, length, count);
+        const bool ok = result == expected && (expected == Result::waiting ? count == 0 :
+            count == length && bytes[0] == first && (length == 1 || bytes[1] == second));
+        diagnostics::record("cache", "seek step=%u piece=%u offset=%u waiting=%d bytes=%zu match=%d",
+                            step, index, offset, result == Result::waiting, count, ok);
+        return ok;
+    };
+    if (step == 0) return check(span, 1, Result::waiting, 0);
+    if (step == 2) return check(8 * span, 1, Result::data, 0x8b) &&
+                          check(span - 1, 1, Result::waiting, 0);
+    return check(span - 1, 2, Result::data, 0xe2, 0xca) &&
+           (step == 3 || check(8 * span, 1, Result::waiting, 0));
+}
 
 const char *serve_cache(CacheSession &job, const char *address, unsigned request_window,
                         unsigned char *&scratch, unsigned &received, bool &connected,
@@ -857,7 +882,7 @@ const char *serve_cache(CacheSession &job, const char *address, unsigned request
             problem = "cache publish";
         // A cache read changes scheduling. Only the isolated one-piece fixture
         // may probe the wire mutation offset before release or teardown.
-        if (job.probe_cache_piece && index == 0)
+        if (job.probe == CacheProbe::piece && index == 0)
         {
             unsigned char byte = 0;
             std::size_t count = 0;
@@ -869,15 +894,25 @@ const char *serve_cache(CacheSession &job, const char *address, unsigned request
                                 result == VerifiedFile::ReadResult::waiting, count, match);
             if (!problem && !match) problem = "cache readback";
         }
+        if (!problem && job.probe == CacheProbe::peers)
+        {
+            const char *expected = index == 0 ? "127.0.0.1:48642" : "127.0.0.1:48643";
+            if (index > 1 || std::strcmp(address, expected)) return "unexpected fixture peer";
+            diagnostics::record("peer", "verified piece=%u peer=%s bytes=%u", index, address, size);
+        }
         if (problem)
         {
             job.stream.release_piece(index);
             return problem;
         }
+        if (job.probe == CacheProbe::seek && !check_seek(job.stream, received, index))
+            return "cache seek readback";
         ++received;
         job.received_bytes.fetch_add(size, std::memory_order_relaxed);
         job.received.fetch_add(1);
-        if (job.probe_cache_piece) return nullptr;
+        if (job.probe == CacheProbe::peers || job.probe == CacheProbe::piece ||
+            (job.probe == CacheProbe::seek && received == 4))
+            return nullptr;
     }
     return nullptr;
 }
@@ -907,7 +942,8 @@ void *cache_peer(void *opaque)
         }
         // A smaller block window can recover a stalled transfer. It cannot help
         // a tracker endpoint that refused the connection or never handshook.
-        if (!connected && !entry.manual) break;
+        if (job.probe == CacheProbe::seek || job.probe == CacheProbe::peers ||
+            (!connected && !entry.manual)) break;
     }
     std::free(scratch);
     entry.done.store(true, std::memory_order_release);
@@ -918,9 +954,11 @@ bool stream_cache(const PeerInfo &info, const unsigned char (&hash)[20], const c
                   std::atomic<bool> &cancel, VerifiedFile &stream,
                   char *error, std::size_t error_size, CacheStorage storage, TransferOptions options)
 {
+    if (options.probe == CacheProbe::peers)
+        options.connections = 2;
     const auto connections = std::clamp(options.connections, 1u, max_cache_connections);
     CacheSession job{info, hash, stream, std::clamp(options.requests, 1u, 32u),
-                     std::clamp(options.block_timeout_seconds, 3u, 30u) * 1000, options.probe_cache_piece};
+                     std::clamp(options.block_timeout_seconds, 3u, 30u) * 1000, options.probe};
     std::snprintf(job.id, sizeof job.id, "-MV0052-%012llx",
                   static_cast<unsigned long long>(now_ms() & 0xffffffffffffull));
 #if !defined(MOVIAN_TORRENT_TEST) || defined(MOVIAN_TORRENT_TEST_TRACKER)
@@ -931,6 +969,8 @@ bool stream_cache(const PeerInfo &info, const unsigned char (&hash)[20], const c
         if (!body) return fail(error, error_size, "Could not allocate tracker response");
     }
 #endif
+    if (options.probe == CacheProbe::seek || options.probe == CacheProbe::peers)
+        options.cache = {};
     if (options.cache.size_mib && info.piece_length > std::uint64_t(options.cache.size_mib) * 1024 * 1024)
         return fail(error, error_size, "Increase Torrent cache size to fit at least one piece");
     if (!stream.open_cache(info.file.size, static_cast<std::uint32_t>(info.piece_length), storage, options.cache))
@@ -1080,7 +1120,21 @@ bool stream_cache(const PeerInfo &info, const unsigned char (&hash)[20], const c
         std::fclose(log);
     }
     if (cancel) return true;
-    if (options.probe_cache_piece && job.received == 1) return true;
+    if ((options.probe == CacheProbe::piece && job.received == 1) ||
+        (options.probe == CacheProbe::seek && job.received == 4)) return true;
+    if (options.probe == CacheProbe::peers)
+    {
+        // Each worker supplies one piece. Read only after both have exited so
+        // the probe cannot change demand while the scheduler selects pieces.
+        unsigned char bytes[2]{};
+        std::size_t count = 0;
+        const auto result = stream.read(262143, bytes, sizeof bytes, count);
+        const bool match = started == 2 && job.received == 2 &&
+            result == VerifiedFile::ReadResult::data && count == 2 &&
+            bytes[0] == 0xe2 && bytes[1] == 0xca;
+        diagnostics::record("cache", "cache peers offset=262143 bytes=%zu match=%d", count, match);
+        return match || fail(error, error_size, "cache peers readback");
+    }
     if (!ready && address[0] && peers[0].failure[0])
         return fail(error, error_size, peers[0].failure);
     if (!ready && !job.received)
@@ -1134,7 +1188,7 @@ bool download(const char *descriptor, const char *address, char (&path)[384],
     diagnostics::record("torrent", "effective trackers=%d protocols=%u private=%d",
                         info.tracker_count, static_cast<unsigned>(options.tracker_protocols), info.private_torrent);
     std::memcpy(path, info.file.path, sizeof path);
-    if (info.stream_only || options.probe_cache_piece)
+    if (info.stream_only || options.probe != CacheProbe::none)
     {
         const bool result = stream_cache(info, info_hash, address, cancel, stream,
                                           error, error_size, storage, options);

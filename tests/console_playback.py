@@ -19,12 +19,7 @@ def descriptor(clip, span):
             hashlib.sha1(info).digest())
 
 
-def check_peer(clip, span, digest, corrupt=False):
-    peer_id = b"-MV0029-000000000123"
-
-    def encode(data):
-        return "".join("%%%02X" % byte for byte in data)
-
+def announce(digest, peer_id, left):
     conn = http.client.HTTPConnection("127.0.0.1", 48641, timeout=3)
     for attempt in range(50):
         try:
@@ -35,18 +30,32 @@ def check_peer(clip, span, digest, corrupt=False):
                 raise
             time.sleep(0.02)
     conn.request("GET", f"/announce?info_hash={encode(digest)}&peer_id={encode(peer_id)}"
-                 f"&port=6881&uploaded=0&downloaded=0&left={len(clip)}&compact=1&numwant=24&event=started")
+                 f"&port=6881&uploaded=0&downloaded=0&left={left}&compact=1&numwant=24&event=started")
     response = conn.getresponse()
     assert response.status == 200
-    ip, port = struct.unpack("!4sH", response.read()[-7:-1])
+    body = response.read()
     conn.close()
+    return body
+
+
+def encode(data):
+    return "".join("%%%02X" % byte for byte in data)
+
+
+def check_peer(clip, span, digest, corrupt=False, seek=False):
+    peer_id = b"-MV0029-000000000123"
+    body = announce(digest, peer_id, len(clip))
+    ip, port = struct.unpack("!4sH", body[-7:-1])
     assert socket.inet_ntoa(ip) == "127.0.0.1" and port == 48642
     with socket.create_connection(("127.0.0.1", port), timeout=3) as sock, sock.makefile("rb") as reader:
         sock.sendall(b"\x13BitTorrent protocol" + bytes(8) + digest + peer_id)
         assert reader.read(68)[28:48] == digest
         sock.sendall(struct.pack("!IB", 1, 2))
         assert reader.read(12) == struct.pack("!IBHIB", 3, 5, 0xffe0, 1, 1)
-        for pos in range(0, len(clip), 16384):
+        positions = range(0, len(clip), 16384)
+        if seek:
+            positions = [i * span + off for i in (0, 1, 8, 0) for off in range(0, span, 16384)]
+        for pos in positions:
             block = clip[pos:pos + 16384]
             index, offset = divmod(pos, span)
             sock.sendall(struct.pack("!IBIII", 13, 6, index, offset, len(block)))
@@ -57,21 +66,114 @@ def check_peer(clip, span, digest, corrupt=False):
             assert reader.read(len(block)) == block
 
 
+def peer_records(body):
+    marker = b"d5:peers12:"
+    assert body.startswith(marker) and body.endswith(b"e") and len(body) == len(marker) + 12 + 1
+    compact = body[len(marker):-1]
+    return [struct.unpack("!4sH", compact[i:i + 6]) for i in (0, 6)]
+
+
+def finish_peer(sock, digest, peer_id, bitfield):
+    sock.sendall(b"\x13BitTorrent protocol" + bytes(8) + digest + peer_id)
+    reader = sock.makefile("rb")
+    hello = reader.read(68)
+    assert hello[28:48] == digest
+    assert hello[48:] == (b"-TEST00-000000000001" if bitfield[5] == 0xaa else b"-TEST00-000000000002")
+    sock.sendall(struct.pack("!IB", 1, 2))
+    assert reader.read(12) == bitfield
+    return reader
+
+
+def check_peers(clip, span, digest):
+    peer_id = b"-MV0029-000000000123"
+    body = announce(digest, peer_id, len(clip))
+    records = peer_records(body)
+    assert [(socket.inet_ntoa(ip), port) for ip, port in records] == [
+        ("127.0.0.1", 48642), ("127.0.0.1", 48643)]
+    even_bits = bytes([0, 0, 0, 3, 5, 0xaa, 0xa0, 0, 0, 0, 1, 1])
+    odd_bits = bytes([0, 0, 0, 3, 5, 0x55, 0x40, 0, 0, 0, 1, 1])
+    # The server accepts both sockets before it handshakes either one.
+    even = socket.create_connection(("127.0.0.1", 48642), timeout=5)
+    odd = socket.create_connection(("127.0.0.1", 48643), timeout=5)
+    even_reader = finish_peer(even, digest, peer_id, even_bits)
+    odd_reader = finish_peer(odd, digest, peer_id, odd_bits)
+    try:
+        for sock, reader, index in ((even, even_reader, 0), (odd, odd_reader, 1)):
+            for offset in range(0, span, 16384):
+                block = clip[index * span + offset:index * span + offset + 16384]
+                sock.sendall(struct.pack("!IBIII", 13, 6, index, offset, len(block)))
+                assert reader.read(13) == struct.pack("!IBII", 9 + len(block), 7, index, offset)
+                assert reader.read(len(block)) == block
+    finally:
+        even_reader.close()
+        odd_reader.close()
+        even.close()
+        odd.close()
+
+
+def check_peers_reject(digest, left):
+    peer_id = b"-MV0029-000000000123"
+    peer_records(announce(digest, peer_id, left))
+    even_bits = bytes([0, 0, 0, 3, 5, 0xaa, 0xa0, 0, 0, 0, 1, 1])
+    odd_bits = bytes([0, 0, 0, 3, 5, 0x55, 0x40, 0, 0, 0, 1, 1])
+    even = socket.create_connection(("127.0.0.1", 48642), timeout=5)
+    odd = socket.create_connection(("127.0.0.1", 48643), timeout=5)
+    even_reader = finish_peer(even, digest, peer_id, even_bits)
+    odd_reader = finish_peer(odd, digest, peer_id, odd_bits)
+    try:
+        even.sendall(struct.pack("!IBIII", 13, 6, 1, 0, 16384))
+        even.settimeout(3)
+        try:
+            payload = even_reader.read(1)
+        except (ConnectionError, socket.timeout, OSError):
+            payload = b""
+        assert payload == b""
+    finally:
+        even_reader.close()
+        odd_reader.close()
+        even.close()
+        odd.close()
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
-    parser.add_argument("--corrupt", action="store_true",
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--seek", action="store_true", help="check tracker-seek-host built with -DMOVIAN_CACHE_SEEK")
+    mode.add_argument("--corrupt", action="store_true",
                         help="check tracker-corrupt-host built with -DMOVIAN_CORRUPT_FIRST_PIECE")
+    mode.add_argument("--peers", action="store_true", help="check tracker-peers-host built with -DMOVIAN_CACHE_PEERS")
     args = parser.parse_args()
     media = Path("app/assets/hevc-test.mp4").read_bytes()
     request, info_hash = descriptor(media, 262144)
     binary = "build/tracker-corrupt-host" if args.corrupt else "build/tracker-host"
+    if args.seek:
+        binary = "build/tracker-seek-host"
+    if args.peers:
+        binary = "build/tracker-peers-host"
+        with subprocess.Popen([binary]) as server:
+            try:
+                check_peers(media, 262144, info_hash)
+                assert server.wait(timeout=5) == 0
+            finally:
+                if server.poll() is None:
+                    server.terminate()
+        with subprocess.Popen([binary]) as server:
+            try:
+                check_peers_reject(info_hash, len(media))
+                assert server.wait(timeout=5) == 13
+            finally:
+                if server.poll() is None:
+                    server.terminate()
+        Path("build/movian-playback-test.request").write_bytes(request)
+        print("Verified complementary pieces 0 and 1", "info hash", info_hash.hex())
+        raise SystemExit(0)
     with subprocess.Popen([binary]) as server:
         try:
-            check_peer(media, 262144, info_hash, args.corrupt)
+            check_peer(media, 262144, info_hash, args.corrupt, args.seek)
             assert server.wait(timeout=3) == (13 if args.corrupt else 0)
         finally:
             if server.poll() is None:
                 server.terminate()
     Path("build/movian-playback-test.request").write_bytes(request)
     print("Verified single-bit corruption at offset 262143" if args.corrupt else
-          f"Verified {len(media)} bytes", "info hash", info_hash.hex())
+          "Verified pieces 0,1,8,0" if args.seek else f"Verified {len(media)} bytes", "info hash", info_hash.hex())

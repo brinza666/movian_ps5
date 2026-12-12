@@ -4,6 +4,104 @@
 
 PS5 blocks Remote Play video output for media-player scenes, so a black Remote Play screen during playback is expected and is not a Movian video-rendering bug. Verify video and audio playback with on-console logs, decoder/renderer stats (hardware frames, PCM frames, drops) or an HDMI capture card with HDCP disabled, rather than treating a black Remote Play frame as a failure.
 
+## 2026-12-12 - Complementary torrent peers passed on PPSA99456
+
+SPEC section 2, test/native-playback at a0eabec plus the pending seek
+and peer changes. The opt-in movian-cache-peers-test.request in
+app/src/ui.cpp selects the private seeded.mp4 descriptor. The probe in
+app/src/torrent.hpp and torrent_peer.cpp uses two workers and the default
+eight RAM slots. Each worker returns after its first verified piece.
+Only after both exit does the probe read across the boundary, so the
+read cannot steer piece selection. No saved options change.
+
+Built tests/console_http_tracker.c with -DMOVIAN_CACHE_PEERS using cc
+and prospero-clang with -Wall -Wextra -Werror -O2. The two loopback
+endpoints use distinct peer IDs and disjoint even and odd bitfields.
+See [tracker references](PORT_LOG.md#2026-12-12--controlled-http-tracker)
+for TorrServer MatriX.151 server/go.mod and tsynik/torrent v1.2.34
+tracker/http.go and peer_protocol/handshake.go. WSL python3
+tests/console_playback.py --peers checked both pieces and confirmed
+the even peer rejected a request for piece 1 (exit 13). Ordinary,
+--corrupt and --seek controls passed. Info hash
+ef264bd06c6a735e6f6a4e112e810ab94bb29cb3. Full self-check+build passed
+20:52:41 local, exit 0. ZIP integrity passed. Both uploads finished
+done. Installed CRC32 matched 3283500090 (8400663-byte eboot) and
+3427277584 (357-byte request).
+
+PID 160, focus 57367, sandbox _032, DNS ntoa=0, access disabled.
+TCP bind errno 13 selected file diagnostics until shutdown at 1797105219.
+In download0/remote-diagnostics.log the HTTP announce returned 200 with
+two candidates at 25006550 ms. At 25006552 ms, 127.0.0.1:48642 supplied
+piece 0 and 127.0.0.1:48643 supplied piece 1, each 262144 bytes.
+At 25006600 ms workers_started=2 verified=2 and the read at offset
+262143 returned E2 CA (bytes=2 match=1). This proves scheduling and
+RAM readback for two pieces. Multi-peer playback remains untested.
+
+Removed the request, confirmed ENOENT and observed ordinary startup at
+1797105238 on PID 161 (_033), focus 23. Both CLI klogs were empty.
+Syslog confirmed createApp and EXEC for both launches. Remote Play frames
+0.4686 and 0.4698 were black at 63 ms each. Filtered logs and binaries
+are in E:\ps5-tools\logs\peers-cycle1. Next test is cancellation while
+buffering against a stalled peer.
+
+| Artifact | SHA-256 |
+| --- | --- |
+| Prebuild eboot | 961d1e3e62aaad6f36544ce4dce7a7266402bbe230000de3e9ae0852e11b9c28 |
+| Prebuild ZIP | d8a7ec114e7224f18c55d34377062dbae9ba03c679863e73588975a67a502d2b |
+| Tested eboot | adced1b39658567ba8b0aa6631604a41d746ed4a6b72122b7382f18e11d89260 |
+| Tested ZIP | 29b5e8b761b73a2caa32e0ba29fb590125f5b4bc089e36bfc90afcf09bcbaf54 |
+| tracker-peers.elf | 54aa192d7ce26a76be1b00721d6bd9672f2c0484cef719f1105871bc07427168 |
+
+## 2026-12-12 - Seek and RAM cache eviction passed on PPSA99456
+
+SPEC section 2, test/native-playback at a0eabec plus this change.
+The opt-in movian-cache-seek-test.request selects the private seeded.mp4
+fixture in app/src/ui.cpp. The probe in app/src/torrent.hpp and
+app/src/torrent_peer.cpp uses the default eight RAM slots and drives
+demand with VerifiedFile reads. No saved cache settings change.
+Next test is complementary pieces from two peers.
+
+Built tests/console_http_tracker.c with -DMOVIAN_CACHE_SEEK using cc
+(build/tracker-seek-host) and prospero-clang (build/tracker-seek.elf).
+The peer checks every request in order 0, 1, 8, 0. See the existing
+[tracker references](PORT_LOG.md#2026-12-12--controlled-http-tracker)
+for TorrServer MatriX.151 server/go.mod and tsynik/torrent v1.2.34
+tracker/http.go and peer_protocol/handshake.go. WSL python3
+tests/console_playback.py --seek checked every returned block. The
+ordinary and --corrupt controls also passed. Info hash
+ef264bd06c6a735e6f6a4e112e810ab94bb29cb3. Full self-check+build passed
+20:25:41 local, exit 0. ZIP integrity passed. Both upload jobs finished
+done. Installed CRC32 values matched 3628383781 (8400055-byte eboot)
+and 3427277584 (357-byte request).
+
+PID 157, focus 40983, sandbox _030, DNS ntoa=0, access disabled.
+TCP bind errno 13 left diagnostics on file until automatic shutdown
+at 1797103595. In download0/remote-diagnostics.log the HTTP tracker
+returned 200 with one candidate. RAM capacity was 2097152 bytes.
+
+| Time (ms) | Verified piece | Read result |
+| --- | --- | --- |
+| 23382080 | 0 | Offset 262144 waiting, zero bytes |
+| 23382082 | 1 | Offset 262143 returned E2 CA across the boundary, offset 2097152 waiting |
+| 23382082 | 8 | Offset 2097152 returned 8B, evicted offset 262143 waiting with zero bytes |
+| 23382083 | 0 again | Offset 262143 returned E2 CA again |
+
+All six checks logged match=1. One worker verified four pieces.
+Removed the request, confirmed ENOENT and verified ordinary startup
+at 1797103608 on PID 158 (_031), focus 49175. CLI klog was empty
+then showed only a ShellUI line. Syslog confirmed createApp and EXEC
+for both PIDs. Remote Play frames 0.4165 and 0.4175 were black at
+56 and 47 ms. This checks cache reads only. Logs and artifacts are in
+E:\ps5-tools\logs\seek13.
+
+| Artifact | SHA-256 |
+| --- | --- |
+| Prebuild eboot | 6e80760dcba4a08b1d4ec92069fd9c875c8e17196160c970b2dfcd1e8aafa26b |
+| Prebuild ZIP | eca243f380afde6893b83094ea396840890161486ef0223785d74bcf27e78f57 |
+| Tested eboot | 961d1e3e62aaad6f36544ce4dce7a7266402bbe230000de3e9ae0852e11b9c28 |
+| Tested ZIP | d8a7ec114e7224f18c55d34377062dbae9ba03c679863e73588975a67a502d2b |
+| tracker-seek.elf | 2d45769c37e6de693b22b8111cddacfcd6bedf3108b45553f50b07b55ffe040d |
+
 ## 2026-12-12 - Rolling RAM cache rejected corrupt piece zero on PPSA99456
 
 SPEC section 2 hash verification passed on test/native-playback at 5c31d37

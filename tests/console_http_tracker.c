@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// One loopback announce and one peer. No storage or external swarm.
+// One loopback announce and one or two peers. No storage or external swarm.
 // Build with cc for --descriptor, and with prospero-clang for the PS5.
 #include <arpa/inet.h>
 #include <netinet/in.h>
@@ -47,6 +47,27 @@ static int expect(int fd, const void *data, size_t size)
            !memcmp(buf, data, size);
 }
 
+static int handshake(int fd, const char *request, int odd)
+{
+    unsigned char hello[68];
+    if (recv(fd, hello, sizeof hello, MSG_WAITALL) != (ssize_t)sizeof hello ||
+        memcmp(hello, "\x13" "BitTorrent protocol", 20))
+        return 6;
+    for (int i = 0; i < 40; ++i)
+    {
+        const char *encoded = request + (i < 20 ? strlen("GET /announce?info_hash=") :
+                                                    strlen("GET /announce?info_hash=") + 60 + strlen("&peer_id="));
+        char octet[4];
+        snprintf(octet, sizeof octet, "%%%02X", (unsigned)hello[28 + i]);
+        if (memcmp(octet, encoded + 3 * (i % 20), 3)) return 7;
+    }
+    memcpy(hello + 48, odd ? "-TEST00-000000000002" : "-TEST00-000000000001", 20);
+    if (send(fd, hello, sizeof hello, 0) != (ssize_t)sizeof hello ||
+        !expect(fd, "\0\0\0\1\2", 5))
+        return 9;
+    return 0;
+}
+
 // Serve only the packaged clip, with a pause after the fast-start prefix.
 // Reply to the native sequential single-file reader's exact block requests.
 static int seed_clip(int fd)
@@ -62,8 +83,16 @@ static int seed_clip(int fd)
     // Eleven available pieces, then unchoke.
     if (send(fd, "\0\0\0\3\5\xff\xe0\0\0\0\1\1", 12, 0) != 12) return 12;
     unsigned char reply[13 + 16384];
+#ifdef MOVIAN_CACHE_SEEK
+    static const unsigned order[] = {0, 1, 8, 0};
+    for (unsigned sent_bytes = 0; sent_bytes < 4 * span; sent_bytes += block)
+    {
+        const unsigned pos = order[sent_bytes / span] * span + sent_bytes % span;
+        if (pos % span == 0 && fseek(clip, pos, SEEK_SET)) return 14;
+#else
     for (unsigned pos = 0; pos < size; pos += block)
     {
+#endif
         const unsigned n = size - pos < block ? size - pos : block;
         uint32_t fields[] = {htonl(pos / span), htonl(pos % span), htonl(n)};
         if (!expect(fd, "\0\0\0\x0d\6", 5) || !expect(fd, fields, sizeof fields)) return 13;
@@ -88,6 +117,142 @@ static int seed_clip(int fd)
     return 0;
 }
 
+#ifdef MOVIAN_CACHE_PEERS
+static int send_all(int fd, const void *data, size_t size)
+{
+    const unsigned char *next = data;
+    size_t sent = 0;
+    while (sent < size)
+    {
+        ssize_t count = send(fd, next + sent, size - sent, 0);
+        if (count <= 0) return -1;
+        sent += (size_t)count;
+    }
+    return 0;
+}
+
+static int timed(int fd)
+{
+    struct timeval limit = {20, 0};
+    if (fd < 0 || setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &limit, sizeof limit) ||
+        setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &limit, sizeof limit))
+        return -1;
+    return fd;
+}
+
+// Accept both loopback peers before any piece is served.
+static int accept_both(int even_l, int odd_l, int out[2])
+{
+    struct pollfd wait[2] = {{even_l, POLLIN, 0}, {odd_l, POLLIN, 0}};
+    out[0] = out[1] = -1;
+    for (int got = 0; got < 2; )
+    {
+        if (poll(wait, 2, 15000) <= 0) return -1;
+        for (int i = 0; i < 2; ++i)
+        {
+            if (out[i] >= 0) continue;
+            if (wait[i].revents & (POLLERR | POLLHUP | POLLNVAL)) return -1;
+            if (!(wait[i].revents & POLLIN)) continue;
+            int conn = timed(accept(wait[i].fd, NULL, NULL));
+            if (conn < 0) return -1;
+            out[i] = conn;
+            wait[i].fd = -1;
+            ++got;
+        }
+    }
+    close(even_l);
+    close(odd_l);
+    return 0;
+}
+
+static int read_request(int fd, unsigned char req[17])
+{
+    size_t got = 0;
+    while (got < 17)
+    {
+        ssize_t count = recv(fd, req + got, 17 - got, 0);
+        if (count == 0) return got ? -1 : 0;
+        if (count < 0) return -1;
+        got += (size_t)count;
+    }
+    return 1;
+}
+
+static int serve_block(int fd, FILE *clip, unsigned index, unsigned begin, unsigned length)
+{
+    const unsigned span = 262144;
+    const unsigned piece = index == 10 ? 19301u : span;
+    if (index > 10 || length == 0 || length > 16384 || begin >= piece || length > piece - begin)
+        return 13;
+    if (fseek(clip, (long)index * span + begin, SEEK_SET)) return 14;
+    unsigned char reply[13 + 16384];
+    uint32_t net_index = htonl(index), net_begin = htonl(begin), net_len = htonl(9u + length);
+    memcpy(reply, &net_len, 4);
+    reply[4] = 7;
+    memcpy(reply + 5, &net_index, 4);
+    memcpy(reply + 9, &net_begin, 4);
+    if (fread(reply + 13, 1, length, clip) != length) return 14;
+    return send_all(fd, reply, 13u + length) ? 15 : 0;
+}
+
+// Even peer publishes pieces 0,2,4,6,8,10. Odd peer publishes 1,3,5,7,9.
+// A request for the other parity sends nothing and fails the process.
+static int serve_complement(int even_l, int odd_l, const char *request)
+{
+    int fd[2];
+    if (accept_both(even_l, odd_l, fd)) return 8;
+    static const unsigned char even_bits[12] = {0, 0, 0, 3, 5, 0xaa, 0xa0, 0, 0, 0, 1, 1};
+    static const unsigned char odd_bits[12] = {0, 0, 0, 3, 5, 0x55, 0x40, 0, 0, 0, 1, 1};
+    const unsigned char *bits[2] = {even_bits, odd_bits};
+    for (int i = 0; i < 2; ++i)
+    {
+        int rc = handshake(fd[i], request, i);
+        if (rc) return rc;
+        if (send_all(fd[i], bits[i], 12)) return 12;
+    }
+#ifdef __FreeBSD__
+    FILE *clip = fopen("/data/homebrew/PPSA99456/assets/hevc-test.mp4", "rb");
+#else
+    FILE *clip = fopen("app/assets/hevc-test.mp4", "rb");
+#endif
+    if (!clip) return 11;
+    struct pollfd wait[2] = {{fd[0], POLLIN, 0}, {fd[1], POLLIN, 0}};
+    int served[2] = {0, 0};
+    int alive = 2;
+    while (alive)
+    {
+        if (poll(wait, 2, 30000) <= 0) return 16;
+        for (int i = 0; i < 2; ++i)
+        {
+            if (wait[i].fd < 0 || !wait[i].revents) continue;
+            unsigned char req[17];
+            int n = read_request(wait[i].fd, req);
+            if (n == 0)
+            {
+                close(wait[i].fd);
+                wait[i].fd = -1;
+                --alive;
+                continue;
+            }
+            if (n < 0 || memcmp(req, "\0\0\0\x0d\6", 5)) return 13;
+            uint32_t index, begin, length;
+            memcpy(&index, req + 5, 4);
+            memcpy(&begin, req + 9, 4);
+            memcpy(&length, req + 13, 4);
+            index = ntohl(index);
+            begin = ntohl(begin);
+            length = ntohl(length);
+            if ((index & 1u) != (unsigned)i) return 13;
+            int rc = serve_block(wait[i].fd, clip, index, begin, length);
+            if (rc) return rc;
+            served[i] = 1;
+        }
+    }
+    fclose(clip);
+    return served[0] && served[1] ? 0 : 17;
+}
+#endif
+
 int main(int argc, char **argv)
 {
     if (argc == 2 && !strcmp(argv[1], "--descriptor"))
@@ -101,7 +266,12 @@ int main(int argc, char **argv)
         return fwrite(descriptor, 1, sizeof descriptor - 1, stdout) != sizeof descriptor - 1;
     }
     int tracker = listener(48641), peer = listener(48642);
+#ifdef MOVIAN_CACHE_PEERS
+    int odd = listener(48643);
+    if (tracker < 0 || peer < 0 || odd < 0) return 1;
+#else
     if (tracker < 0 || peer < 0) return 1;
+#endif
     int fd = client(tracker, 120000);
     if (fd < 0) return 2;
     char request[4096] = {0};
@@ -121,6 +291,25 @@ int main(int argc, char **argv)
         !strstr(request, video ? "&left=2640741&compact=1&" : "&left=16384&compact=1&") ||
         !strstr(request, "&event=started "))
         return 4;
+#ifdef MOVIAN_CACHE_PEERS
+    if (video)
+    {
+        // "d5:peers12:" is 11 bytes, followed by two compact peers and e.
+        static const unsigned char body[24] = {
+            'd', '5', ':', 'p', 'e', 'e', 'r', 's', '1', '2', ':',
+            0x7f, 0x00, 0x00, 0x01, 0xbe, 0x02,
+            0x7f, 0x00, 0x00, 0x01, 0xbe, 0x03,
+            'e'};
+        static const char header[] =
+            "HTTP/1.1 200 OK\r\nConnection: close\r\nContent-Length: 24\r\n\r\n";
+        if (send(fd, header, sizeof header - 1, 0) != (ssize_t)(sizeof header - 1) ||
+            send(fd, body, sizeof body, 0) != (ssize_t)sizeof body)
+            return 5;
+        close(fd);
+        return serve_complement(peer, odd, request);
+    }
+    close(odd);
+#endif
     // The peer port (48642) is present only in this compact reply.
     static const char reply[] = "HTTP/1.1 200 OK\r\nConnection: close\r\nContent-Length: 17\r\n\r\n"
                                  "d5:peers6:\x7f\0\0\1\xbe\x02" "e";
@@ -128,20 +317,8 @@ int main(int argc, char **argv)
     close(fd);
 
     fd = client(peer, 10000);
-    unsigned char hello[68];
-    if (fd < 0 || recv(fd, hello, sizeof hello, MSG_WAITALL) != sizeof hello ||
-        memcmp(hello, "\x13" "BitTorrent protocol", 20)) return 6;
-    // Both the info hash and the peer ID must match the HTTP announce.
-    for (int i = 0; i < 40; ++i)
-    {
-        const char *encoded = request + (i < 20 ? strlen("GET /announce?info_hash=") : sizeof announce - 1);
-        char octet[4];
-        snprintf(octet, sizeof octet, "%%%02X", (unsigned)hello[28 + i]);
-        if (memcmp(octet, encoded + 3 * (i % 20), 3)) return 7;
-    }
-    memcpy(hello + 48, "-TEST00-000000000001", 20);
-    if (send(fd, hello, sizeof hello, 0) != sizeof hello ||
-        !expect(fd, "\0\0\0\1\2", 5)) return 9;
+    int rc = handshake(fd, request, 0);
+    if (rc) return rc;
     if (video) return seed_clip(fd);
     if (send(fd, "\0\0\0\2\5\x80\0\0\0\1\1", 11, 0) != 11 ||
         !expect(fd, "\0\0\0\x0d\6\0\0\0\0\0\0\0\0\0\0\x40\0", 17)) return 9;
