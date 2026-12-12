@@ -41,6 +41,8 @@ int sceHttpSetResolveTimeOut(int,unsigned) {return call("resolve timeout");}
 int sceHttpSetConnectTimeOut(int,unsigned) {return call("connect timeout");}
 int sceHttpSetSendTimeOut(int,unsigned) {return call("send timeout");}
 int sceHttpSetRecvTimeOut(int,unsigned) {return call("receive timeout");}
+struct CaData;
+int sceHttpsLoadCert(int,int,const CaData **,const CaData *,const CaData *) {return call("fixture CA");}
 int sceHttpsEnableOption(int,unsigned) {return call("tls options");}
 int sceHttpCreateConnectionWithURL(int,const char *,int) {return call("connection create",true);}
 int sceHttpDeleteConnection(int id) {return drop(id);}
@@ -78,5 +80,8 @@ int main() {
     bad="";assert(request()==0 && response.length==3 && live==0);
     assert(http_request(nullptr,false,nullptr,0,nullptr,0,body,sizeof body,response)==-1);
     assert(response.status==0 && response.length==0);
+    const std::string fixture = std::string(test_retracker) + test_announce + "test";
+    assert(http_request(fixture.c_str(),false,nullptr,0,nullptr,0,body,sizeof body,response)==-1);
+    assert(diagnostic.find("stage=fixture CA")!=std::string::npos && live==0);
     std::puts("Native HTTP initialization/retry, stage errors, response reset and resource cleanup passed");
 }

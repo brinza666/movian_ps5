@@ -4,6 +4,9 @@
 
 namespace movian::plugins
 {
+inline constexpr char test_retracker[] = "https://192.168.10.115:48644/announce";
+inline constexpr char test_announce[] =
+    "?info_hash=%E6%77%2F%51%CF%52%EC%7F%7F%B9%60%F6%EE%58%E6%A1%68%42%51%9A&peer_id=";
 struct Header { const char *name; const char *value; };
 struct HttpResponse
 {

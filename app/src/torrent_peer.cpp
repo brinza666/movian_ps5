@@ -675,6 +675,10 @@ bool announce_tracker(const PeerInfo &info, int tracker_index,
                   "%s%cinfo_hash=%s&peer_id=%s&port=6881&uploaded=0&downloaded=0&left=%llu&compact=1&numwant=%d&event=started",
                   tracker, std::strchr(tracker, '?') ? '&' : '?', hash, peer_id,
                   static_cast<unsigned long long>(info.file.size), Endpoints::capacity);
+    if (!std::strcmp(tracker, plugins::test_retracker) &&
+        (info.private_torrent || std::strncmp(url + sizeof plugins::test_retracker - 1,
+                                             plugins::test_announce, sizeof plugins::test_announce - 1)))
+        return false;
     plugins::HttpResponse response;
     const int rc = plugins::http_request(url, false, nullptr, 0, nullptr, 0, body, 64 * 1024, response);
     const bool found = rc >= 0 && response.status == 200 && tracker_peers(body, response.length, endpoints);
@@ -1206,10 +1210,12 @@ bool download(const char *descriptor, const char *address, char (&path)[384],
         const int expected = (original ? 1 : 0) + (added ? 1 : 0);
         if (info.stream_only || info.tracker_count != expected ||
             (original && std::strcmp(info.trackers[0], "http://127.0.0.1:48641/announce")) ||
-            (added && std::strcmp(info.trackers[expected - 1], "http://127.0.0.1:48643/announce")))
+            (added && std::strcmp(info.trackers[expected - 1], "http://127.0.0.1:48643/announce") &&
+             (options.retrackers != RetrackersMode::add ||
+              std::strcmp(info.trackers[expected - 1], plugins::test_retracker))))
         {
             std::free(data);
-            return fail(error, error_size, "Unexpected loopback retracker configuration");
+            return fail(error, error_size, "Unexpected test retracker configuration");
         }
     }
     else if (!address[0])

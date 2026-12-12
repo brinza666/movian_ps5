@@ -4,6 +4,51 @@
 
 PS5 blocks Remote Play video output for media-player scenes, so a black Remote Play screen during playback is expected and is not a Movian video-rendering bug. Verify video and audio playback with on-console logs, decoder/renderer stats (hardware frames, PCM frames, drops) or an HDMI capture card with HDCP disabled, rather than treating a black Remote Play frame as a failure.
 
+## 2026-12-12 - Controlled HTTPS retracker addition passed on PPSA99456
+
+SPEC section 2, phase 3, test/native-playback from 073e194.
+[WSL M7 7.0.273 injection option](M7_CAPABILITIES.md) and
+[TorrServer MatriX.151 / tsynik/torrent v1.2.34 source paths](PORT_LOG.md#2026-12-12--controlled-http-tracker).
+The Add fixture now accepts one LAN HTTPS endpoint for the exact public
+clip. The native HTTP context loads a separate test CA for that announce
+only. TLS options and normal settings are unchanged. The earlier DER trial
+failed at fixture CA (0x8095f005, _067). PEM succeeded (_068). The final
+build uses movian-retracker-ca.pem and tests missing-CA cleanup on host.
+
+Reuse the HTTP Add procedure below. Both host controls verified 2640741
+bytes. Keep both generated descriptors. From WSL generate a disposable CA
+(build/ca.pem) and signed server certificate with IP SAN 192.168.10.115
+(build/tracker.pem and tracker.key). Keep keys off console. Run
+python3 tests/console_https_tracker.py <WSL-IP> with tracker-public-host
+built as below. Forward TCP 48644 from 192.168.10.115 to WSL for the PS5
+only, first for TLS then for the peer. Install the generated list, CA PEM
+and public Add request. For private, replace only the request and start
+tracker.elf. Host scripts cert12.sh and relay.ps1 (adjust WSL IP), captures,
+staged binary and checksums are under E:\ps5-tools\logs\https-cycle12.
+
+Full self-check+build passed 21:51:35 local, exit 0. ZIP integrity passed.
+Uploads done, sizes and decimal CRC32 matched for eboot 8404503/3484222473,
+CA 1123/2582635642, list 38/2790687046, public 345/474165382 and private
+357/3427277584. SHA-256 for build/app
+
+- PPSA99456/eboot.bin 59a4547e841ffaef0ae53eb2977bc40e938e48e4db17851e577763ac5287942f
+- PPSA99456.zip ea0c1daa026edf20edd79bf71a1baf7edaa3fe9b3fef5b7c9593a38f920feaca
+
+| Descriptor | PID / focus / sandbox | Tracker evidence | First HW frame / all 11 pieces (ms) | HW drain / audio dropped |
+| --- | --- | --- | --- | --- |
+| Public | 215 / 32791 / _069 | 2 effective. Original refused 0x8041013d, second TLS 1.2 HTTP 200, one peer | 28507223 / 28507967 | 211 / 39297 |
+| Private | 217 / 40983 / _070 | 1 effective. Original loopback HTTP 200, one peer. No LAN connection in 18 s | 28538653 / 28539233 | 212 / 38017 |
+
+Both verified 2640741 bytes. Public host validated the announce and peer
+handshake. Private peer PID 216 exited 0. DNS ntoa=0. CLI klog captured,
+syslog confirmed createApp and EXEC. Remote Play frames 0.5813 and 0.5825
+were black (75 and 69 ms old). File diagnostics supplied decoder evidence.
+STPP and diagnostics bind still returned 13. Removed test CA, list and
+request, checked installed directory and normal restart 1797108763, PID
+218, focus 49175, _071. This covers the controlled CA only. Public Internet
+trust and clean audio remain unverified. Next check is per-peer request
+saturation with a stalled peer.
+
 ## 2026-12-12 - Saved torrent peer policy passed after restart on PPSA99456
 
 SPEC section 2, phase 3, test/native-playback from 4a4268e.

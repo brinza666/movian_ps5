@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "plugin_http.hpp"
 #include "network_runtime.hpp"
+#include "input_file.hpp"
+#include "paths.hpp"
+#include <memory>
 
 #include <cstdint>
 #include <cstring>
@@ -26,6 +29,8 @@ int sceHttpSetResolveTimeOut(int, std::uint32_t);
 int sceHttpSetConnectTimeOut(int, std::uint32_t);
 int sceHttpSetSendTimeOut(int, std::uint32_t);
 int sceHttpSetRecvTimeOut(int, std::uint32_t);
+struct CaData { const char *data; std::size_t size; };
+int sceHttpsLoadCert(int, int, const CaData **, const CaData *, const CaData *);
 int sceHttpsEnableOption(int, std::uint32_t);
 int sceHttpAddRequestHeader(int, const char *, const char *, int);
 int sceHttpSendRequest(int, const void *, std::size_t);
@@ -88,6 +93,10 @@ int http_request(const char *url, bool post, const Header *headers, int count,
     if (!authority_length || std::memchr(authority, '@', authority_length))
         return -1;
     const auto deadline = now_ms() + 8000;
+    // Only the fixed public clip announce can use the separately provisioned test CA.
+    // Keep its bytes alive until this request's HTTP context has been destroyed.
+    std::unique_ptr<char, decltype(&std::free)> ca(nullptr, std::free);
+    CaData cert{};
     Request req;
     const char *stage = "net init";
     auto step = [&](const char *name, int value) { stage = name; return value; };
@@ -100,6 +109,15 @@ int http_request(const char *url, bool post, const Header *headers, int count,
     if (result >= 0) result = req.pool = step("pool create", sceNetPoolCreate("movian_plugin", 1024 * 1024, 0));
     if (result >= 0) result = req.ssl = step("ssl init", sceSslInit(304 * 1024));
     if (result >= 0) result = req.http = step("http init", sceHttpInit(req.pool, req.ssl, 4 * 1024 * 1024));
+    if (result >= 0 && !post && !count && !length &&
+        !std::strncmp(url, test_retracker, sizeof test_retracker - 1) &&
+        !std::strncmp(url + sizeof test_retracker - 1, test_announce, sizeof test_announce - 1))
+    {
+        ca.reset(input::read_bounded(MOVIAN_APP0 "/movian-retracker-ca.pem", 4096, cert.size));
+        cert.data = ca.get();
+        const CaData *list[] = {&cert};
+        result = step("fixture CA", ca ? sceHttpsLoadCert(req.http, 1, list, nullptr, nullptr) : -1);
+    }
     if (result >= 0) result = req.tmpl = step("template create", sceHttpCreateTemplate(req.http, "Movian/PS5", 2, 0));
     constexpr unsigned timeout = 3000000;
     if (result >= 0) result = step("redirect option", sceHttpSetAutoRedirect(req.tmpl, 0));
