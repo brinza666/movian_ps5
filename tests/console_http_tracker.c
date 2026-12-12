@@ -80,7 +80,11 @@ static int handshake(int fd, const char *request, int odd)
 #define CLIP_PATH "seeded.mkv"
 #else
 #define CLIP_SIZE 2640741
+#ifdef MOVIAN_PUBLIC
+#define CLIP_HASH "%E6%77%2F%51%CF%52%EC%7F%7F%B9%60%F6%EE%58%E6%A1%68%42%51%9A"
+#else
 #define CLIP_HASH "%EF%26%4B%D0%6C%6A%73%5E%6F%6A%4E%11%2E%81%0A%B9%4B%B2%9C%B3"
+#endif
 #define CLIP_PATH "assets/hevc-test.mp4"
 #endif
 #define STRINGIFY_INNER(x) #x
@@ -334,7 +338,11 @@ int main(int argc, char **argv)
     int fd = client(peer, 10000);
     const int video = 1;
 #else
+#ifdef MOVIAN_PUBLIC
+    int tracker = listener(48643, SOCK_STREAM);
+#else
     int tracker = listener(48641, SOCK_STREAM);
+#endif
 #ifdef MOVIAN_CACHE_PEERS
     int odd = listener(48643, SOCK_STREAM);
     if (tracker < 0 || peer < 0 || odd < 0) return 1;

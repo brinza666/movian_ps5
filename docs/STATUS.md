@@ -4,6 +4,47 @@
 
 PS5 blocks Remote Play video output for media-player scenes, so a black Remote Play screen during playback is expected and is not a Movian video-rendering bug. Verify video and audio playback with on-console logs, decoder/renderer stats (hardware frames, PCM frames, drops) or an HDMI capture card with HDCP disabled, rather than treating a black Remote Play frame as a failure.
 
+## 2026-12-12 - HTTP retracker addition passed on PPSA99456
+
+SPEC section 2, phase 3, test/native-playback from d144066.
+[WSL M7 7.0.273 injection option](M7_CAPABILITIES.md) and
+[TorrServer MatriX.151 and tsynik/torrent v1.2.34 references](PORT_LOG.md#2026-12-12--controlled-http-tracker).
+The optional request in app/src/ui.cpp selects TCP and Add for one RAM job.
+app/src/torrent.hpp and torrent_peer.cpp route this job through configure_trackers
+with a separate list and reject unexpected endpoints before announcing.
+Saved settings and normal tracker files are unchanged.
+
+Compile tests/console_http_tracker.c with cc and prospero-clang using
+-O2 -Wall -Wextra -Werror for build/tracker-host and build/tracker.elf.
+Add -DMOVIAN_PUBLIC for build/tracker-public-host and build/tracker-public.elf.
+Run python3 tests/console_playback.py --retracker public or private.
+Both host peers served 2640741 matching bytes. Install build/movian-retrackers.txt
+and build/movian-playback-test.request (as movian-retracker-add.request)
+in /data/homebrew/PPSA99456. Start the corresponding peer before each launch.
+
+Full self-check+build passed 21:28:32 local, exit 0. ZIP integrity passed.
+All four uploads completed with matching sizes and CRC32. Eboot 8403207 bytes
+950624f8, list 32 bytes 18d55532, public 345 bytes 1c433086, private 357 bytes cc481b10.
+SHA-256 values
+
+- eboot.bin 8ad67c5acd254945847c263f966d3dec49231795f822bb4136d131998935db32
+- PPSA99456.zip 11fd8d636ff70fe34935c2f02eb5c78b7090f37f1fdfbec9df4c46947d7fdb58
+
+| Descriptor | PID / focus / sandbox | Effective trackers and announces on loopback | 11 pieces verified (ms) |
+| --- | --- | --- | --- |
+| Public | 191 / 16407 / _051 | 2. Original 48641 failed 0x8041013d, added 48643 returned HTTP 200 and one peer | 27149076 |
+| Private | 193 / 24599 / _052 | 1. Only original 48641 returned HTTP 200 and one peer | 27177923 |
+
+Both verified 2640741 bytes. HEVC drained at 212 and 211 hardware frames.
+Audio drain logged dropped=38017 and dropped=38529. Remote Play frames
+0.5378 and 0.5385 were black (64 and 71 ms old). Sandbox logs, CLI klog,
+focus and syslog under E:\ps5-tools\logs\retracker-cycle8. Public klog was
+empty. Syslog confirmed createApp, EXEC and peer exits 0 (190 and 192).
+Removed both fixture files, verified absence and normal playlist restart
+1797107397, PID 194, focus 32791, _053. STPP bind still returned 13.
+Next check is replacement and removal with private announce preservation.
+HTTPS, persisted selection and desktop mode parity remain open.
+
 ## 2026-12-12 - Tracker protocol selection passed on PPSA99456
 
 SPEC section 2, phase 3. Branch test/native-playback from 3c7cbf5.

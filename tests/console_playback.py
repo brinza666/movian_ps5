@@ -10,17 +10,17 @@ import subprocess
 import time
 
 
-def descriptor(clip, span, name=b"seeded.mp4"):
+def descriptor(clip, span, name=b"seeded.mp4", public=False):
     pieces = b"".join(hashlib.sha1(clip[i:i + span]).digest()
                       for i in range(0, len(clip), span))
     info = (b"d6:lengthi%de4:name%d:%s12:piece lengthi%de6:pieces%d:"
-            % (len(clip), len(name), name, span, len(pieces))) + pieces + b"7:privatei1ee"
+            % (len(clip), len(name), name, span, len(pieces))) + pieces + (b"e" if public else b"7:privatei1ee")
     return (b"d8:announce31:http://127.0.0.1:48641/announce4:info" + info + b"e",
             hashlib.sha1(info).digest())
 
 
-def announce(digest, peer_id, left):
-    conn = http.client.HTTPConnection("127.0.0.1", 48641, timeout=3)
+def announce(digest, peer_id, left, port=48641):
+    conn = http.client.HTTPConnection("127.0.0.1", port, timeout=3)
     for attempt in range(50):
         try:
             conn.connect()
@@ -64,9 +64,9 @@ def udp_peer(digest, peer_id, left):
         return reply[20:]
 
 
-def check_peer(clip, span, digest, corrupt=False, seek=False, stall_piece=None, udp=False):
+def check_peer(clip, span, digest, corrupt=False, seek=False, stall_piece=None, udp=False, port=48641):
     peer_id = b"-MV0029-000000000123"
-    endpoint = udp_peer(digest, peer_id, len(clip)) if udp else announce(digest, peer_id, len(clip))[-7:-1]
+    endpoint = udp_peer(digest, peer_id, len(clip)) if udp else announce(digest, peer_id, len(clip), port)[-7:-1]
     ip, port = struct.unpack("!4sH", endpoint)
     assert socket.inet_ntoa(ip) == "127.0.0.1" and port == 48642
     with socket.create_connection(("127.0.0.1", port), timeout=3) as sock, sock.makefile("rb") as reader:
@@ -180,11 +180,14 @@ if __name__ == "__main__":
     mode.add_argument("--udp", action="store_true", help="check tracker-udp-host built with -DMOVIAN_UDP")
     mode.add_argument("--dual", choices=("tcp", "udp", "both"),
                       help="generate the same HTTP-first two-tracker fixture for each protocol mode")
+    mode.add_argument("--retracker", choices=("public", "private"),
+                      help="test HTTP addition with the original on 48641 and the retracker on 48643")
     args = parser.parse_args()
+    public = args.retracker == "public"
     stall_piece = 4 if args.rebuffer else 1 if args.stall else None
     mkv = args.mkv or args.mkv_eof or args.prepare_mkv
     media = Path("build/seeded.mkv" if mkv else "app/assets/hevc-test.mp4").read_bytes()
-    request, info_hash = descriptor(media, 262144, b"seeded.mkv" if mkv else b"seeded.mp4")
+    request, info_hash = descriptor(media, 262144, b"seeded.mkv" if mkv else b"seeded.mp4", public)
     if mkv:
         # The peer advertises eleven pieces. Remux the packaged clip with ffmpeg -c copy -live 1.
         assert media.startswith(b"\x1a\x45\xdf\xa3") and 10 * 262144 < len(media) <= 11 * 262144
@@ -194,6 +197,10 @@ if __name__ == "__main__":
             raise SystemExit(0)
         stall_piece = 4 if args.mkv else None
     binary = "build/tracker-corrupt-host" if args.corrupt else "build/tracker-host"
+    if args.retracker:
+        Path("build/movian-retrackers.txt").write_text("http://127.0.0.1:48643/announce\n")
+        if public:
+            binary = "build/tracker-public-host"
     if args.dual:
         request = request.replace(b"4:info", b"13:announce-listll31:http://127.0.0.1:48641/announcee"
                                   b"l30:udp://127.0.0.1:48641/announceee4:info", 1)
@@ -233,7 +240,8 @@ if __name__ == "__main__":
         raise SystemExit(0)
     with subprocess.Popen([binary]) as server:
         try:
-            check_peer(media, 262144, info_hash, args.corrupt, args.seek, stall_piece, args.udp or args.dual == "udp")
+            check_peer(media, 262144, info_hash, args.corrupt, args.seek, stall_piece,
+                       args.udp or args.dual == "udp", 48643 if public else 48641)
             assert server.wait(timeout=3) == (13 if args.corrupt else 0)
         finally:
             if server.poll() is None:

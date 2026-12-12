@@ -2335,7 +2335,8 @@ void *download_torrent(void *opaque) noexcept
 
 void start_torrent_download(const char *peer, torrent::CacheProbe probe = torrent::CacheProbe::none,
                             torrent::TrackerProtocols protocols = static_cast<torrent::TrackerProtocols>(
-                                settings::get().torrent_tracker_protocols)) noexcept
+                                settings::get().torrent_tracker_protocols),
+                            bool retracker_test = false) noexcept
 {
     auto &job = g_torrent_job;
     if (g_torrent_metadata.stream_only && !settings::get().torrent_progressive)
@@ -2353,7 +2354,8 @@ void start_torrent_download(const char *peer, torrent::CacheProbe probe = torren
     job.options = {{d.torrent_cache_mib, d.torrent_read_ahead, d.torrent_preload},
                    d.torrent_connections, d.torrent_requests, d.torrent_block_timeout,
                    static_cast<torrent::RetrackersMode>(d.torrent_retrackers),
-                   protocols, probe};
+                   protocols, probe, retracker_test};
+    if (retracker_test) job.options.retrackers = torrent::RetrackersMode::add;
     diagnostics::record("torrent", "start cache=%d source=%s protocols=%u connections=%u requests=%u",
                         static_cast<int>(job.storage), peer[0] ? "direct peer" : "tracker",
                         static_cast<unsigned>(protocols), d.torrent_connections, d.torrent_requests);
@@ -2375,7 +2377,7 @@ void start_torrent_download(const char *peer, torrent::CacheProbe probe = torren
         screen::notify("Could not start peer download");
 }
 
-// The optional private descriptor exercises the normal tracker worker and
+// The optional loopback descriptor exercises the normal tracker worker and
 // player. Never change the user's cache or tracker settings for this test.
 std::uint64_t diagnostics_deadline = 0;
 bool diagnostics_seek_sent = false;
@@ -2451,6 +2453,14 @@ void start_seeded_playback_test() noexcept
             break;
         }
     }
+    bool retracker_test = false;
+    if (!data)
+    {
+        request = MOVIAN_APP0 "/movian-retracker-add.request";
+        data = input::read_bounded(request, 1024, length);
+        retracker_test = data != nullptr;
+        if (retracker_test) protocols = torrent::TrackerProtocols::tcp;
+    }
     const bool diagnostic_test = data != nullptr;
     if (!data)
     {
@@ -2460,7 +2470,7 @@ void start_seeded_playback_test() noexcept
     if (!data) return;
     torrent::PeerInfo info;
     constexpr auto udp_url = "udp://127.0.0.1:48641/announce";
-    const bool valid = torrent::peer_info(data, length, info) && info.private_torrent &&
+    const bool valid = torrent::peer_info(data, length, info) && (info.private_torrent || retracker_test) &&
         info.tracker_count == (dual ? 2 : 1);
     const bool udp = valid && !std::strcmp(info.trackers[0], udp_url);
     const bool http = valid && !std::strcmp(info.trackers[0], "http://127.0.0.1:48641/announce");
@@ -2473,7 +2483,7 @@ void start_seeded_playback_test() noexcept
     if (!fixture || settings::get().torrent_cache_path != static_cast<int>(torrent::CacheStorage::ram) ||
         (!dual && protocols == (udp ? torrent::TrackerProtocols::tcp : torrent::TrackerProtocols::udp)))
     {
-        append_log("Seeded playback skipped: requires private test descriptor, RAM and matching tracker protocol");
+        append_log("Seeded playback skipped: requires loopback test descriptor, RAM and matching tracker protocol");
         return;
     }
     if (!open_torrent_descriptor(request)) return;
@@ -2496,7 +2506,7 @@ void start_seeded_playback_test() noexcept
                    diagnostics::lan_enabled() ? "Seeded diagnostics LAN 42001" :
                                                "Seeded diagnostics file fallback");
     }
-    start_torrent_download("", probe, protocols);
+    start_torrent_download("", probe, protocols, retracker_test);
 }
 
 bool finish_torrent_download() noexcept

@@ -30,6 +30,7 @@ struct TransferOptions
     RetrackersMode retrackers = RetrackersMode::add;
     TrackerProtocols tracker_protocols = TrackerProtocols::tcp_udp;
     CacheProbe probe = CacheProbe::none;
+    bool retracker_test = false;
 };
 
 constexpr unsigned cache_limit_mib(CacheStorage storage) noexcept

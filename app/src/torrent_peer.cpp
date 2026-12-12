@@ -1197,7 +1197,19 @@ bool download(const char *descriptor, const char *address, char (&path)[384],
     auto *data = read_peer_info(descriptor, info, info_hash);
     if (!data)
         return fail(error, error_size, "Unsupported single-file v1 torrent");
-    if (!address[0])
+    if (options.retracker_test)
+    {
+        // Fail closed even if the fixture files changed or the bundled list was loaded.
+        configure_trackers(info, MOVIAN_APP0 "/movian-retrackers.txt", options.retrackers);
+        if (info.stream_only || info.tracker_count != (info.private_torrent ? 1 : 2) ||
+            std::strcmp(info.trackers[0], "http://127.0.0.1:48641/announce") ||
+            (!info.private_torrent && std::strcmp(info.trackers[1], "http://127.0.0.1:48643/announce")))
+        {
+            std::free(data);
+            return fail(error, error_size, "Unexpected loopback retracker configuration");
+        }
+    }
+    else if (!address[0])
         configure_trackers(info, MOVIAN_DATA_DIR "/trackers.txt", options.retrackers);
     filter_trackers(info, options.tracker_protocols);
     diagnostics::record("torrent", "effective trackers=%d protocols=%u private=%d",
