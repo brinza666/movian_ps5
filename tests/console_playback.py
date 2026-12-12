@@ -178,6 +178,8 @@ if __name__ == "__main__":
     mode.add_argument("--mkv-eof", action="store_true", help="serve all MKV pieces with -DMOVIAN_MKV -DMOVIAN_MKV_EOF")
     mode.add_argument("--prepare-mkv", action="store_true", help="generate build/seeded.h before compiling with -DMOVIAN_MKV")
     mode.add_argument("--udp", action="store_true", help="check tracker-udp-host built with -DMOVIAN_UDP")
+    mode.add_argument("--dual", choices=("tcp", "udp", "both"),
+                      help="generate the same HTTP-first two-tracker fixture for each protocol mode")
     args = parser.parse_args()
     stall_piece = 4 if args.rebuffer else 1 if args.stall else None
     mkv = args.mkv or args.mkv_eof or args.prepare_mkv
@@ -192,6 +194,11 @@ if __name__ == "__main__":
             raise SystemExit(0)
         stall_piece = 4 if args.mkv else None
     binary = "build/tracker-corrupt-host" if args.corrupt else "build/tracker-host"
+    if args.dual:
+        request = request.replace(b"4:info", b"13:announce-listll31:http://127.0.0.1:48641/announcee"
+                                  b"l30:udp://127.0.0.1:48641/announceee4:info", 1)
+        if args.dual == "udp":
+            binary = "build/tracker-udp-host"
     if args.udp:
         binary = "build/tracker-udp-host"
         request = request.replace(b"announce31:http:", b"announce30:udp:", 1)
@@ -226,7 +233,7 @@ if __name__ == "__main__":
         raise SystemExit(0)
     with subprocess.Popen([binary]) as server:
         try:
-            check_peer(media, 262144, info_hash, args.corrupt, args.seek, stall_piece, args.udp)
+            check_peer(media, 262144, info_hash, args.corrupt, args.seek, stall_piece, args.udp or args.dual == "udp")
             assert server.wait(timeout=3) == (13 if args.corrupt else 0)
         finally:
             if server.poll() is None:

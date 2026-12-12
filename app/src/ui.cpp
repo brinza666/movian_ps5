@@ -2333,7 +2333,9 @@ void *download_torrent(void *opaque) noexcept
     return nullptr;
 }
 
-void start_torrent_download(const char *peer, torrent::CacheProbe probe = torrent::CacheProbe::none) noexcept
+void start_torrent_download(const char *peer, torrent::CacheProbe probe = torrent::CacheProbe::none,
+                            torrent::TrackerProtocols protocols = static_cast<torrent::TrackerProtocols>(
+                                settings::get().torrent_tracker_protocols)) noexcept
 {
     auto &job = g_torrent_job;
     if (g_torrent_metadata.stream_only && !settings::get().torrent_progressive)
@@ -2351,10 +2353,10 @@ void start_torrent_download(const char *peer, torrent::CacheProbe probe = torren
     job.options = {{d.torrent_cache_mib, d.torrent_read_ahead, d.torrent_preload},
                    d.torrent_connections, d.torrent_requests, d.torrent_block_timeout,
                    static_cast<torrent::RetrackersMode>(d.torrent_retrackers),
-                   static_cast<torrent::TrackerProtocols>(d.torrent_tracker_protocols), probe};
+                   protocols, probe};
     diagnostics::record("torrent", "start cache=%d source=%s protocols=%u connections=%u requests=%u",
                         static_cast<int>(job.storage), peer[0] ? "direct peer" : "tracker",
-                        d.torrent_tracker_protocols, d.torrent_connections, d.torrent_requests);
+                        static_cast<unsigned>(protocols), d.torrent_connections, d.torrent_requests);
     diagnostics::record("torrent", "cache budget_mib=%u ahead_percent=%u preload_percent=%d timeout_seconds=%u",
                         d.torrent_cache_mib, d.torrent_read_ahead, d.torrent_preload, d.torrent_block_timeout);
     job.playback_attempted = false;
@@ -2431,6 +2433,24 @@ void start_seeded_playback_test() noexcept
         request = MOVIAN_APP0 "/movian-diagnostics-test.request";
         data = input::read_bounded(request, 1024, length);
     }
+    // Apply the protocol test to this job only, never to the saved profile.
+    auto protocols = static_cast<torrent::TrackerProtocols>(settings::get().torrent_tracker_protocols);
+    bool dual = false;
+    if (!data)
+    {
+        for (auto mode : {torrent::TrackerProtocols::tcp, torrent::TrackerProtocols::udp,
+                          torrent::TrackerProtocols::tcp_udp})
+        {
+            request = mode == torrent::TrackerProtocols::tcp ? MOVIAN_APP0 "/movian-tracker-tcp.request" :
+                      mode == torrent::TrackerProtocols::udp ? MOVIAN_APP0 "/movian-tracker-udp.request" :
+                                                              MOVIAN_APP0 "/movian-tracker-both.request";
+            data = input::read_bounded(request, 1024, length);
+            if (!data) continue;
+            dual = true;
+            protocols = mode;
+            break;
+        }
+    }
     const bool diagnostic_test = data != nullptr;
     if (!data)
     {
@@ -2439,19 +2459,19 @@ void start_seeded_playback_test() noexcept
     }
     if (!data) return;
     torrent::PeerInfo info;
-    const bool single = torrent::peer_info(data, length, info) && info.private_torrent &&
-        info.tracker_count == 1;
-    const bool udp = single && !std::strcmp(info.trackers[0], "udp://127.0.0.1:48641/announce");
-    const bool fixture = single &&
-        (udp || !std::strcmp(info.trackers[0], "http://127.0.0.1:48641/announce")) &&
+    constexpr auto udp_url = "udp://127.0.0.1:48641/announce";
+    const bool valid = torrent::peer_info(data, length, info) && info.private_torrent &&
+        info.tracker_count == (dual ? 2 : 1);
+    const bool udp = valid && !std::strcmp(info.trackers[0], udp_url);
+    const bool http = valid && !std::strcmp(info.trackers[0], "http://127.0.0.1:48641/announce");
+    const bool fixture = (dual ? http && !std::strcmp(info.trackers[1], udp_url) : http || udp) &&
         ((!std::strcmp(info.file.path, "seeded.mp4") && info.file.size == 2640741) ||
          (probe == torrent::CacheProbe::stall && !std::strcmp(info.file.path, "seeded.mkv") &&
           info.file.size > 10 * 262144 && info.file.size <= 11 * 262144)) &&
         info.piece_length == 262144;
     std::free(data);
     if (!fixture || settings::get().torrent_cache_path != static_cast<int>(torrent::CacheStorage::ram) ||
-        settings::get().torrent_tracker_protocols == static_cast<unsigned>(
-            udp ? torrent::TrackerProtocols::tcp : torrent::TrackerProtocols::udp))
+        (!dual && protocols == (udp ? torrent::TrackerProtocols::tcp : torrent::TrackerProtocols::udp)))
     {
         append_log("Seeded playback skipped: requires private test descriptor, RAM and matching tracker protocol");
         return;
@@ -2476,7 +2496,7 @@ void start_seeded_playback_test() noexcept
                    diagnostics::lan_enabled() ? "Seeded diagnostics LAN 42001" :
                                                "Seeded diagnostics file fallback");
     }
-    start_torrent_download("", probe);
+    start_torrent_download("", probe, protocols);
 }
 
 bool finish_torrent_download() noexcept

@@ -4,6 +4,47 @@
 
 PS5 blocks Remote Play video output for media-player scenes, so a black Remote Play screen during playback is expected and is not a Movian video-rendering bug. Verify video and audio playback with on-console logs, decoder/renderer stats (hardware frames, PCM frames, drops) or an HDMI capture card with HDCP disabled, rather than treating a black Remote Play frame as a failure.
 
+## 2026-12-12 - Tracker protocol selection passed on PPSA99456
+
+SPEC section 2, phase 3. Branch test/native-playback from 3c7cbf5.
+[Desktop TCP/UDP options](M7_CAPABILITIES.md) and [TorrServer MatriX.151 references](PORT_LOG.md#2026-12-12--controlled-http-tracker).
+app/src/ui.cpp applies the requested protocol to one private RAM job
+without writing saved settings. This checks worker selection only.
+The settings UI and failover after an unsuccessful announce remain untested here.
+
+Run python3 tests/console_playback.py --dual MODE for tcp, udp and both.
+Use the existing tracker-host and tracker.elf for tcp and both, and the
+UDP builds below for udp. Host clients verified 2640741 bytes per run.
+Each generated the identical build/movian-playback-test.request with
+HTTP first and UDP second on loopback port 48641. Install as
+/data/homebrew/PPSA99456/movian-tracker-MODE.request one at a time,
+start the matching peer before launch and remove the request after stop.
+
+Full self-check+build passed 21:23:25 local, exit 0. ZIP CRC passed.
+All four uploads done. Local and deployed CRC32 matched for eboot.bin
+(8402663 bytes, 07c4c2c5) and each request (446 bytes, f2e0ef20).
+SHA-256 values
+
+- eboot.bin cecb41a65866e9639ef2670ded2af22d0d4a7b200b9a1ef6fb276c575ffad555
+- PPSA99456.zip cf48a32c1ae626671da03ca9f8c4995ffbcdbd625ec6421614e15654715952de
+- request 9afa3113634468b6326a4cdd0c793f367359e9aca4b0bd93fc00ccd86cf0766f
+
+| Mode | PID / focus / sandbox | Effective trackers | Announce in remote-diagnostics.log | All 11 pieces verified (ms) |
+| --- | --- | --- | --- | --- |
+| TCP (1) | 184 / 49175 / _047 | 1 | 26846770 HTTP 200 | 26847492 |
+| UDP (2) | 186 / 57367 / _048 | 1 | 26879463 UDP ok | 26880182 |
+| Both (0) | 188 / 23 / _049 | 2 | 26899344 HTTP 200 | 26900062 |
+
+Each run logged one announce, one candidate, 2640741 verified bytes,
+211 HEVC hardware frames at drain and audio drops. Audio continuity
+remains unverified. Remote Play frames 0.5286, 0.5291 and 0.5296 were
+black (64, 63 and 58 ms old). CLI klog and syslog captured under
+E:\ps5-tools\logs\protocol-cycle7 alongside the per-mode sandbox logs.
+Syslog showed createApp, EXEC and peer PIDs 183, 185 and 187 exiting 0.
+Confirmed all three request paths absent. Normal playlist restart
+1797107115, PID 189, focus 8215, _050. STPP bind still returned 13.
+Next check is additional-tracker injection for public and private fixtures.
+
 ## 2026-12-12 - Controlled UDP tracker discovery passed on PPSA99456
 
 SPEC section 2, phase 3. Branch test/native-playback from 3b9d62b.
