@@ -185,3 +185,9 @@ Both talk to the same engine at `http://127.0.0.1:19113`. Use `ps5upctl` for qui
 focus, launch, ls, klog and `elfldr health`. Use the MCP (`http://127.0.0.1:19113/mcp`) for uploads,
 file reads, Remote Play (`rp_frame`, `rp_input`), `games_stop`, and `shell_run`. The remote shell is
 not reachable through `ps5upctl`; use the HTTP endpoint or MCP above.
+
+### Launching Payloads via PS5Upload MCP (Authorized)
+- You are explicitly authorized to launch payloads already stored in Payload Manager using the PS5Upload MCP tool payloads_launch ({"console":"192.168.10.238","path":"<path from payloads_list>"}).
+- Note: ps5upctl pm load returns HTTP 405 on PS5Upload v13.1.31; always use the MCP payloads_launch tool instead.
+- Lapy-JB-Daemon_v1.2.elf (/data/pldmgr/payloads/repo/lapy-jb-daemon@e8cce5d1/Lapy-JB-Daemon_v1.2.elf) appears as payload.elf in pm processes once launched.
+- Keep the safety rules: **never** open a bare TCP probe or port-check to port 9021, and **never** launch etaHEN_2.5B.bin while kstuff.elf is running.
