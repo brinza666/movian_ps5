@@ -16,6 +16,7 @@ then restores it so settings.txt matches the pre-flip file.
 MOVIAN_STPP_MODE=num flips torrent_connections (bounded 1..8) to a different
 choice, proves out-of-range writes are rejected, holds until MOVIAN_STPP_RESTORE
 appears (or 90 s elapse), then restores it so settings.txt matches the pre-flip file.
+MOVIAN_STPP_MODE=playback opens /download0/cycle3-dual.mp4, switches AAC streams, seeks and stops.
 MOVIAN_STPP_MODE=dropdown commits, cancels and restores Time format.
 MOVIAN_STPP_MODE=text writes the System name string, rejects a newline, a 96-byte
 value and an integer, holds until MOVIAN_STPP_RESTORE appears (or 90 s elapse),
@@ -610,6 +611,50 @@ def settings_row(reader, url, title):
     return target, sid
 
 
+def prove_playback(reader):
+    """Use a fresh 18 s cycle3-dual.mp4 with video 0 and AAC streams 1 and 2."""
+    ws_send(reader.sock, b"\x00\x03\x00")
+    hello = reader.frame(10)
+    if len(hello) != 19 or hello[:2] != b"\x00\x03" or hello[18] or not any(hello[2:18]):
+        raise Fail("bad STPP hello")
+    ws_send(reader.sock, subscribe_message(1, 0, ["navigators", "current", "currentpage", "url"]))
+    wait_page(reader, "page:home")
+    ws_send(reader.sock, open_url_message("movian:title"))
+    wait_page(reader, "movian:files")
+    media = ["media", "current"]
+    state = {}
+
+    def wait(label, condition):
+        deadline = time.monotonic() + 6
+        while not condition():
+            event = decode_notification(reader.frame(deadline - time.monotonic()))
+            sid = event["subscription"]
+            if sid in (2, 3, 4, 5):
+                state[sid] = event.get("value")
+        print(label, state, flush=True)
+
+    def action(name):
+        ws_send(reader.sock, action_message(0, media + ["eventSink"], [name]))
+
+    for sid, prop in enumerate(("type", "playstatus", "audioStream", "currenttime"), 2):
+        ws_send(reader.sock, subscribe_message(sid, 0, media + [prop]))
+    wait("idle", lambda: len(state) == 4 and state[2] == "" and state[4] == -1)
+    ws_send(reader.sock, open_url_message("/download0/cycle3-dual.mp4"))
+    try:
+        wait("playing", lambda: state[2] == "video" and state[3] == "play"
+             and state[4] == 1 and state[5] >= 0.4)
+        ws_send(reader.sock, set_int_message(0, media + ["audioStream"], 2))
+        wait("switched", lambda: state[4] == 2 and state[5] >= 2.5)
+        action("SeekBackward")
+        wait("seek", lambda: 0 <= state[5] < 1)
+        after = state[5]
+        wait("resumed", lambda: state[5] >= after + 1 and state[4] == 2 and state[3] == "play")
+    finally:
+        action("Stop")
+    wait("stopped", lambda: state[2] == "" and state[4] == -1)
+    print("PASS playback audio switch, seek and stop", flush=True)
+
+
 def prove_dropdown(reader):
     """Drive the local Time format menu and compare its draft and committed properties."""
     target, sid = settings_row(reader, "settings:languages", "Time format")
@@ -828,6 +873,8 @@ def main():
             prove_bool(Frames(client, leftover))
         elif mode == "num":
             prove_num(Frames(client, leftover))
+        elif mode == "playback":
+            prove_playback(Frames(client, leftover))
         elif mode == "dropdown":
             prove_dropdown(Frames(client, leftover))
         elif mode == "text":

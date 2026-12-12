@@ -4,6 +4,45 @@
 
 PS5 blocks Remote Play video output for media-player scenes, so a black Remote Play screen during playback is expected and is not a Movian video-rendering bug. Verify video and audio playback with on-console logs, decoder/renderer stats (hardware frames, PCM frames, drops) or an HDMI capture card with HDCP disabled, rather than treating a black Remote Play frame as a failure.
 
+## 2026-12-12 - STPP remote playback and seek passed on PPSA99456
+
+On `test/native-playback` at `95c816f` plus this change, `app/src/ui_stpp.inc`
+exposes `media/current/audioStream` as the decoder stream index (-1 when idle).
+This PS5 extension uses the existing decoder selection path for active,
+non-progressive playback. Desktop client compatibility and torrent track
+switching remain unverified.
+
+With `MOVIAN_STPP_MODE=playback`, `tests/stpp_outbound.py` opened
+`movian:title` then `/download0/cycle3-dual.mp4` through the browser on
+PID 122 (app 32791, sandbox `_005`). The 18-second fixture contains 720p30
+H.264 testsrc2 and stereo AAC at 440 and 880 Hz. The remote client observed
+stream 1 at 0.433 s, selected stream 2, then sent SeekBackward at 2.567 s.
+The pushed position returned to 0.167 s and advanced to 1.267 s with stream 2.
+Stop cleared the media type and returned the stream index to -1.
+
+`hevc-test-decode.log` recorded 117 hardware frames, 1280x720 H.264,
+stream 2 selection, 1,024 frames of stereo 48 kHz PCM both before and after
+selection, and close complete. Remote Play frame `0.3129` was black at 81 ms.
+TV picture and audible output remain unverified. CLI klog was empty.
+Syslog recorded createApp and EXEC on both launches.
+
+The full self-check and build exited 0 at 19:29:36 local time. Seven Python
+protocol tests passed. PS5Upload completed the binary upload and FTP readback
+matched all 8,386,871 bytes. The sandbox refused the fixture upload via
+PS5Upload, so FTP supplied the clip and one-shot bridge request. After the test
+the clip was removed. Control PID 123 (app 40983, `_006`) ran without a second
+connection. Both launches had title access disabled. SHA-256 of resume.txt
+and settings.txt matched before playback, after Stop and after relaunch.
+
+| Artifact | SHA-256 |
+| --- | --- |
+| eboot.bin | `2387f939b135de8ca562eb08f8287991d2f7d9926bc86186d8a86a4c4a2fe93c` |
+| PPSA99456.zip | `30cee70f2378bb6a6a12e06a9ed6e864c1272a314a27036705d97b2d7bcafcd2` |
+| cycle3-dual.mp4 | `6cb998f6845b179c7dc67f1ceba818cbb27d6e6a8a71c590873ddc7494e7e9be` |
+
+Evidence and fixture are in `E:\ps5-tools\logs\media-cycle3\`. Direct bind
+still reports errno 13. The next STPP acceptance test is the live log buffer.
+
 ## 2026-12-12 - STPP outbound dropdown passed on PPSA99456
 
 On `test/native-playback` at `17066ea` plus this change, the settings model

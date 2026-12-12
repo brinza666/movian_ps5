@@ -91,6 +91,12 @@ void property_command(const stpp::Command &command) noexcept {
     if (command.kind==stpp::Command::Kind::OpenURL && command.binding=="nav") {
         property_open(command.text); return;
     }
+    if (command.binding=="media/audio" && command.kind==stpp::Command::Kind::SetInteger) {
+        // The decoder validates the stream index and rejects torrent input.
+        if (player::active() && !avdec::progressive())
+            (void)avdec::select_audio_track(command.integer);
+        return;
+    }
     if (command.binding.starts_with("setting:") && command.kind==stpp::Command::Kind::SetString) {
         const int action=std::atoi(command.binding.c_str()+8);
         if(action==settings_menu::system_name && command.string_kind==0) apply_system_name(command.text);
@@ -296,6 +302,8 @@ bool publish_properties() {
     b.str(current,"media/status","playstatus",player::playing()?"play":"pause");
     b.integer(current,"media/seek","canSeek",player::active()); b.integer(current,"media/pause","canPause",player::active());
     b.at(b.add("media/events","eventSink",stpp::Type::Void,current)).binding="nav";
+    auto audio=b.integer(current,"media/audio","audioStream",player::active()?avdec::selected_audio_track():-1);
+    if (player::active() && !avdec::progressive()) b.at(audio).binding="media/audio";
     auto position=b.add("media/position","currenttime",stpp::Type::Float,current); b.at(position).real=player::time();
     auto mediamd=b.dir("media/metadata","metadata",current); b.str(mediamd,"media/title","title",player::title());
     auto queue=b.dir("playqueue","playqueue",0); b.integer(queue,"playqueue/active","active",0);
