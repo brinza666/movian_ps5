@@ -843,6 +843,64 @@ bool check_seek(VerifiedFile &stream, unsigned step, unsigned index)
            (step == 3 || check(8 * span, 1, Result::waiting, 0));
 }
 
+// Piece zero is already verified. Send it back on the same connection while the
+// peer reads slowly, and account only those four payload transfers.
+bool upload_verified(Peer &peer, const unsigned char *data, unsigned size)
+{
+    if (!data || size != 262144)
+        return false;
+    unsigned char have[] = {0, 0, 0, 3, 5, 0x80, 0};
+    unsigned char unchoke_msg[] = {0, 0, 0, 1, 1};
+    if (!peer.transfer(have, sizeof have, true, now_ms() + 8000) ||
+        !peer.transfer(unchoke_msg, sizeof unchoke_msg, true, now_ms() + 8000))
+        return false;
+    unsigned char message[block_size + 9];
+    for (;;)
+    {
+        std::uint32_t length = 0;
+        if (!read_message(peer, message, length, now_ms() + 8000))
+            return false;
+        if (!length)
+            continue;
+        if (length == 1 && message[0] == 2)
+            break;
+        return false;
+    }
+    unsigned char piece[13 + block_size];
+    unsigned bytes = 0, blocks = 0;
+    std::uint64_t started = 0;
+    for (unsigned begin = 0; begin < 65536; begin += block_size)
+    {
+        std::uint32_t length = 0;
+        if (!read_message(peer, message, length, now_ms() + 8000) || length != 13 ||
+            message[0] != 6 || get32(message + 1) != 0 || get32(message + 5) != begin ||
+            get32(message + 9) != block_size)
+            return false;
+        put32(piece, 9 + block_size);
+        piece[4] = 7;
+        put32(piece + 5, 0);
+        put32(piece + 9, begin);
+        std::memcpy(piece + 13, data + begin, block_size);
+        if (!blocks)
+            started = now_ms();
+        if (!peer.transfer(piece, sizeof piece, true, now_ms() + 8000))
+            return false;
+        bytes += block_size;
+        ++blocks;
+    }
+    const auto elapsed = now_ms() - started;
+    const auto per_second = static_cast<unsigned long long>(elapsed ? 65536ull * 1000ull / elapsed : 0ull);
+    diagnostics::record("peer", "upload bytes=%u elapsed_ms=%llu per_second=%llu blocks=%u",
+                        bytes, static_cast<unsigned long long>(elapsed), per_second, blocks);
+    if (auto *log = std::fopen(MOVIAN_LOG_PATH, "a"))
+    {
+        std::fprintf(log, "v52 upload bytes=%u elapsed_ms=%llu per_second=%llu blocks=%u\n",
+                     bytes, static_cast<unsigned long long>(elapsed), per_second, blocks);
+        std::fclose(log);
+    }
+    return bytes == 65536 && blocks == 4 && elapsed >= 1500 && elapsed <= 7000;
+}
+
 const char *serve_cache(CacheSession &job, const char *address, unsigned request_window,
                         unsigned char *&scratch, unsigned &received, bool &connected,
                         char (&connection_error)[128])
@@ -914,6 +972,9 @@ const char *serve_cache(CacheSession &job, const char *address, unsigned request
             if (index > 1 || std::strcmp(address, expected)) return "unexpected fixture peer";
             diagnostics::record("peer", "verified piece=%u peer=%s bytes=%u", index, address, size);
         }
+        if (!problem && job.probe == CacheProbe::upload && index == 0 &&
+            !upload_verified(peer, piece, size))
+            problem = "upload";
         if (problem)
         {
             job.stream.release_piece(index);
@@ -925,6 +986,7 @@ const char *serve_cache(CacheSession &job, const char *address, unsigned request
         job.received_bytes.fetch_add(size, std::memory_order_relaxed);
         job.received.fetch_add(1);
         if (job.probe == CacheProbe::peers || job.probe == CacheProbe::piece ||
+            job.probe == CacheProbe::upload ||
             (job.probe == CacheProbe::seek && received == 4))
             return nullptr;
     }
@@ -957,6 +1019,7 @@ void *cache_peer(void *opaque)
         // A smaller block window can recover a stalled transfer. It cannot help
         // a tracker endpoint that refused the connection or never handshook.
         if (job.probe == CacheProbe::seek || job.probe == CacheProbe::peers ||
+            job.probe == CacheProbe::upload ||
             (!connected && !entry.manual)) break;
     }
     std::free(scratch);
@@ -1140,6 +1203,7 @@ bool stream_cache(const PeerInfo &info, const unsigned char (&hash)[20], const c
     }
     if (cancel) return true;
     if ((options.probe == CacheProbe::piece && job.received == 1) ||
+        (options.probe == CacheProbe::upload && job.received == 1) ||
         (options.probe == CacheProbe::seek && job.received == 4)) return true;
     if (options.probe == CacheProbe::peers)
     {

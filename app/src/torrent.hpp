@@ -19,7 +19,7 @@ struct CacheOptions
     int preload_percent = -1; // Auto
 };
 
-enum class CacheProbe { none, piece, seek, peers, stall };
+enum class CacheProbe { none, piece, seek, peers, stall, upload };
 
 struct TransferOptions
 {

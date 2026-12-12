@@ -4,6 +4,51 @@
 
 PS5 blocks Remote Play video output for media-player scenes, so a black Remote Play screen during playback is expected and is not a Movian video-rendering bug. Verify video and audio playback with on-console logs, decoder/renderer stats (hardware frames, PCM frames, drops) or an HDMI capture card with HDCP disabled, rather than treating a black Remote Play frame as a failure.
 
+## 2026-12-12 - Upload speed to a throttled peer passed on PPSA99456
+
+SPEC section 2 upload speed, test/native-playback from 7a13bdb.
+The measured rate is against the test peer that sleeps 100 ms between
+2048-byte reads. Cycle 17 had already run this test and the title was
+still up from that run, so closing it out needed no source edit.
+app/src/torrent.hpp, app/src/torrent_peer.cpp, app/src/ui.cpp,
+tests/console_http_tracker.c and tests/console_playback.py carried the
+uncommitted upload probe. The host tracker accepted 65536 matching
+upload bytes and rejected a flipped byte for descriptor
+ef264bd06c6a735e6f6a4e112e810ab94bb29cb3. Full self-check+build passed
+23:06:27 local, exit 0. Deployed and staged eboot matched size
+8406551 with decimal CRC32 2763133342 (hex a4b2119e); descriptor
+357 bytes, decimal CRC32 3427277584. SHA-256
+
+- build/app/PPSA99456/eboot.bin 01f7ac3f38f36ac662346eb8daa4710bae711f57b4aee0bf24aac25439796de1
+- build/app/PPSA99456.zip 9be9ee78361c86e2706a7032aaba6a1a660f4268c94198661d6c4045c166e368
+- build/upload.elf 551b8ce09261453e3714282da579137eded125aac637aeb1b0b73077ea92a1a9
+- build/tracker-upload-host 799a108d080267f3df3d9ab67a6aab076f7885018d385c3c95f844e19922f538
+- build/movian-upload-test.request 00eacceb9f1d9bffa0da57505c618ac37ce52e005c9057e67f16d8903fa6cea7
+
+The live zip re-hash equals the 23:08 package above, not the older
+hashes-post zip 549d11ad34506a407573d8150b4d14aea52bdfa83f58ab9e0669305a34524e72;
+the eboot hash is unchanged, so the zip drift is fine. PID 234, focus
+8215 (0x2017), sandbox _082. Syslog confirmed TitleId PPSA99456, EXEC
+/app0/eboot.bin and payload PID 233 exit_value=0. CLI klog empty. DNS
+ntoa=0. STPP and diagnostics bind error 13 with file fallback are
+expected. File diagnostics recorded announce=1 status=200 candidates=1
+at 33048787 ms, then v52 upload bytes=65536 elapsed_ms=2403
+per_second=27272 blocks=4 at 33051415 ms, inside the 1500..7000 ms
+client gate, with the peer gate 2400..8000 ms satisfied by peer exit 0.
+Discovery ended trackers=1 candidates=1 workers_started=1 verified=1
+and RAM unmap bytes=2097152 rc=0. Remote Play frame 0.3 black, age
+160 ms. Staged files and logs in E:\ps5-tools\logs\upload-cycle17.
+
+Removed only /data/homebrew/PPSA99456/movian-upload-test.request and
+confirmed ENOENT, leaving eboot.bin, assets, sce_module, sce_sys and the
+older etahen-jailbreak-test.request in place. The control relaunch came
+up as PID 235, focus 16407, in sandbox _083; its playlist start
+1797114259 is newer than 1797113249 and no upload bytes= line follows
+it. That launch is left running.
+
+Next open check is the SPEC section 2 cache directory and the PS5 cache
+location (RAM, internal storage and USB).
+
 ## 2026-12-12 - Withholding-peer block timeout passed on PPSA99456
 
 SPEC section 2, phase 3, test/native-playback from 9d4fe62.

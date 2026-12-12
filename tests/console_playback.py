@@ -118,6 +118,34 @@ def check_peer(clip, span, digest, corrupt=False, seek=False, stall_piece=None, 
                     return
 
 
+def check_upload(clip, span, digest, corrupt=False):
+    peer_id = b"-MV0029-000000000123"
+    endpoint = announce(digest, peer_id, len(clip))[-7:-1]
+    ip, port = struct.unpack("!4sH", endpoint)
+    assert socket.inet_ntoa(ip) == "127.0.0.1" and port == 48642
+    with socket.create_connection(("127.0.0.1", port), timeout=20) as sock, sock.makefile("rb") as reader:
+        sock.sendall(b"\x13BitTorrent protocol" + bytes(8) + digest + peer_id)
+        assert reader.read(68)[28:48] == digest
+        sock.sendall(struct.pack("!IB", 1, 2))
+        assert reader.read(12) == struct.pack("!IBHIB", 3, 5, 0xffe0, 1, 1)
+        for pos in range(0, span, 16384):
+            block = clip[pos:pos + 16384]
+            sock.sendall(struct.pack("!IBIII", 13, 6, 0, pos, len(block)))
+            assert reader.read(13) == struct.pack("!IBII", 9 + len(block), 7, 0, pos)
+            assert reader.read(len(block)) == block
+        sock.sendall(bytes([0, 0, 0, 3, 5, 0x80, 0, 0, 0, 0, 1, 1]))
+        assert reader.read(5) == struct.pack("!IB", 1, 2)
+        for i in range(4):
+            begin = i * 16384
+            assert reader.read(17) == struct.pack("!IBIII", 13, 6, 0, begin, 16384)
+            payload = bytearray(clip[begin:begin + 16384])
+            if corrupt and i == 0:
+                payload[-1] ^= 1
+            sock.sendall(struct.pack("!IBII", 9 + len(payload), 7, 0, begin) + payload)
+            if corrupt:
+                return
+
+
 def peer_records(body):
     marker = b"d5:peers12:"
     assert body.startswith(marker) and body.endswith(b"e") and len(body) == len(marker) + 12 + 1
@@ -191,6 +219,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--block-timeout", action="store_true", help="check tracker-timeout-host built with -DMOVIAN_BLOCK_TIMEOUT")
+    mode.add_argument("--upload", action="store_true", help="check tracker-upload-host built with -DMOVIAN_UPLOAD")
     mode.add_argument("--window", action="store_true", help="check tracker-window-host built with -DMOVIAN_WINDOW")
     mode.add_argument("--seek", action="store_true", help="check tracker-seek-host built with -DMOVIAN_CACHE_SEEK")
     mode.add_argument("--corrupt", action="store_true",
@@ -244,6 +273,24 @@ if __name__ == "__main__":
         binary = "build/tracker-stall-host"
     if args.seek:
         binary = "build/tracker-seek-host"
+    if args.upload:
+        with subprocess.Popen(["build/tracker-upload-host"]) as server:
+            try:
+                check_upload(media, 262144, info_hash)
+                assert server.wait(timeout=20) == 0
+            finally:
+                if server.poll() is None:
+                    server.terminate()
+        with subprocess.Popen(["build/tracker-upload-host"]) as server:
+            try:
+                check_upload(media, 262144, info_hash, corrupt=True)
+                assert server.wait(timeout=15) == 30
+            finally:
+                if server.poll() is None:
+                    server.terminate()
+        Path("build/movian-upload-test.request").write_bytes(request)
+        print("Accepted 65536 matching upload bytes and rejected a flipped byte", info_hash.hex())
+        raise SystemExit(0)
     if args.block_timeout:
         for delay, expected in ((0, 22), (11, 23), (9, 0)):
             with subprocess.Popen(["build/tracker-timeout-host"]) as server:

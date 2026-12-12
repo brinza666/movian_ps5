@@ -90,6 +90,106 @@ static int handshake(int fd, const char *request, int odd)
 #define STRINGIFY_INNER(x) #x
 #define STRINGIFY(x) STRINGIFY_INNER(x)
 
+#ifdef MOVIAN_UPLOAD
+static int close_clip(FILE *clip, int code)
+{
+    fclose(clip);
+    return code;
+}
+
+// Serve piece zero, then accept four slow reads of that same piece.
+static int upload_blocks(int fd, FILE *clip)
+{
+    unsigned char reply[13 + 16384];
+    const unsigned span = 262144, block = 16384;
+    for (unsigned pos = 0; pos < span; pos += block)
+    {
+        uint32_t fields[] = {htonl(pos / span), htonl(pos % span), htonl(block)};
+        if (!expect(fd, "\0\0\0\x0d\6", 5) || !expect(fd, fields, sizeof fields))
+            return close_clip(clip, 13);
+        uint32_t length = htonl(9 + block);
+        memcpy(reply, &length, 4);
+        reply[4] = 7;
+        memcpy(reply + 5, fields, 8);
+        if (fread(reply + 13, 1, block, clip) != block)
+            return close_clip(clip, 14);
+        for (size_t sent = 0; sent < 13 + block; )
+        {
+            ssize_t count = send(fd, reply + sent, 13 + block - sent, 0);
+            if (count <= 0) return close_clip(clip, 15);
+            sent += (size_t)count;
+        }
+    }
+    struct timeval limit = {15, 0};
+    if (setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &limit, sizeof limit) ||
+        setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &limit, sizeof limit))
+        return close_clip(clip, 16);
+    if (!expect(fd, "\0\0\0\3\5\x80\0", 7)) return close_clip(clip, 25);
+    if (!expect(fd, "\0\0\0\1\1", 5)) return close_clip(clip, 26);
+    if (send(fd, "\0\0\0\1\2", 5, 0) != 5) return close_clip(clip, 27);
+
+    struct timeval start = {0}, end = {0};
+    int timed = 0;
+    for (unsigned i = 0; i < 4; ++i)
+    {
+        unsigned char request[17];
+        uint32_t be = htonl(13);
+        memcpy(request, &be, 4);
+        request[4] = 6;
+        be = htonl(0);
+        memcpy(request + 5, &be, 4);
+        be = htonl(i * block);
+        memcpy(request + 9, &be, 4);
+        be = htonl(block);
+        memcpy(request + 13, &be, 4);
+        size_t sent = 0;
+        while (sent < sizeof request)
+        {
+            ssize_t count = send(fd, request + sent, sizeof request - sent, 0);
+            if (count <= 0) return close_clip(clip, 28);
+            sent += (size_t)count;
+        }
+        unsigned char header[13];
+        if (recv(fd, header, sizeof header, MSG_WAITALL) != (ssize_t)sizeof header)
+            return close_clip(clip, 32);
+        uint32_t got_len, got_index, got_begin;
+        memcpy(&got_len, header, 4);
+        memcpy(&got_index, header + 5, 4);
+        memcpy(&got_begin, header + 9, 4);
+        if (ntohl(got_len) != 9u + block || header[4] != 7 ||
+            ntohl(got_index) != 0 || ntohl(got_begin) != i * block)
+            return close_clip(clip, 29);
+        if (fseek(clip, (long)(i * block), SEEK_SET))
+            return close_clip(clip, 30);
+        for (unsigned chunk = 0; chunk < 8; ++chunk)
+        {
+            unsigned char payload[2048];
+            if (recv(fd, payload, sizeof payload, MSG_WAITALL) != (ssize_t)sizeof payload)
+                return close_clip(clip, 32);
+            if (!timed)
+            {
+                gettimeofday(&start, NULL);
+                timed = 1;
+            }
+            if (i == 3 && chunk == 7)
+                gettimeofday(&end, NULL);
+            unsigned char file_bytes[2048];
+            if (fread(file_bytes, 1, sizeof file_bytes, clip) != sizeof file_bytes)
+                return close_clip(clip, 30);
+            for (unsigned b = 0; b < sizeof payload; ++b)
+                if (payload[b] != file_bytes[b])
+                    return close_clip(clip, 30);
+            if (!(i == 3 && chunk == 7))
+                usleep(100000);
+        }
+    }
+    long elapsed_ms = (end.tv_sec - start.tv_sec) * 1000L +
+                      (end.tv_usec - start.tv_usec) / 1000L;
+    fclose(clip);
+    return elapsed_ms >= 2400 && elapsed_ms <= 8000 ? 0 : 31;
+}
+#endif
+
 // Serve the packaged clip or its temporary Matroska remux.
 // Reply to the native sequential single-file reader's exact block requests.
 static int seed_clip(int fd)
@@ -106,6 +206,9 @@ static int seed_clip(int fd)
     const unsigned size = CLIP_SIZE, span = 262144, block = 16384;
     // Eleven available pieces, then unchoke.
     if (send(fd, "\0\0\0\3\5\xff\xe0\0\0\0\1\1", 12, 0) != 12) return 12;
+#ifdef MOVIAN_UPLOAD
+    return upload_blocks(fd, clip);
+#endif
     unsigned char reply[13 + 16384];
 #if defined(MOVIAN_WINDOW) || defined(MOVIAN_BLOCK_TIMEOUT)
     // Isolated policy S sets eight requests. Piece zero has sixteen blocks.

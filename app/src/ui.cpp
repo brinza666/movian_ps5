@@ -2408,10 +2408,16 @@ bool bridge_request(const char *, std::size_t, char *, std::uint16_t &) noexcept
 
 void start_seeded_playback_test() noexcept
 {
-    const char *request = MOVIAN_APP0 "/movian-cache-piece-test.request";
+    const char *request = MOVIAN_APP0 "/movian-upload-test.request";
     std::size_t length = 0;
     auto *data = input::read_bounded(request, 1024, length);
-    auto probe = data ? torrent::CacheProbe::piece : torrent::CacheProbe::none;
+    auto probe = data ? torrent::CacheProbe::upload : torrent::CacheProbe::none;
+    if (!data)
+    {
+        request = MOVIAN_APP0 "/movian-cache-piece-test.request";
+        data = input::read_bounded(request, 1024, length);
+        if (data) probe = torrent::CacheProbe::piece;
+    }
     if (!data)
     {
         request = MOVIAN_APP0 "/movian-cache-seek-test.request";
