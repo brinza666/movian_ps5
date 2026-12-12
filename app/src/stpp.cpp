@@ -208,7 +208,6 @@ struct Connection {
     Bytes input, output; size_t output_at = 0;
     Table<Subscription> subscriptions;
     Table<uint32_t> refs, reverse;
-    uint32_t next_ref = 1;
     uint64_t accepted = millis();
     void queue(const Bytes &payload, uint8_t op = 2) {
         if (output.size() - output_at + payload.size() + 10 > max_output) { dead = true; return; }
@@ -224,8 +223,14 @@ struct Connection {
     }
     uint32_t export_ref(uint32_t id) {
         auto it = reverse.find(id); if (it != reverse.end()) return it->second;
-        if (refs.size() >= max_refs || next_ref == UINT32_MAX) { dead = true; return 0; }
-        const auto ref = next_ref++; refs[ref] = id; reverse[id] = ref; return ref;
+        // Connection maps are private, but a reconnect must never recycle a
+        // stale wire ID into a valid handle. Reserve zero and stop at exhaustion.
+        static std::atomic<uint32_t> next_ref{1};
+        auto ref = next_ref.load(std::memory_order_relaxed);
+        do {
+            if (refs.size() >= max_refs || ref == UINT32_MAX) { dead = true; return 0; }
+        } while (!next_ref.compare_exchange_weak(ref, ref + 1, std::memory_order_relaxed));
+        refs[ref] = id; reverse[id] = ref; return ref;
     }
     uint32_t base(uint32_t ref) const {
         if (!ref) return 0;

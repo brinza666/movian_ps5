@@ -10,6 +10,7 @@ LAN address the PS5 can dial.
 MOVIAN_STPP_EXPECT_PEER defaults to 192.168.10.238. MOVIAN_STPP_HOLD_S and
 MOVIAN_STPP_RELEASE keep the backhaul listening for the control relaunch.
 MOVIAN_STPP_MODE=artwork checks the packaged PNG and request cancellation.
+MOVIAN_STPP_MODE=lifecycle reconnects during cycle3-dual.mp4 and checks stale exports.
 MOVIAN_STPP_MODE=logs tests live log entries and reconnect directly on the backhaul.
 MOVIAN_STPP_MODE=nav proves OpenURL movian:plugins and Back to page:home.
 MOVIAN_STPP_MODE=bool flips the Show filename extensions toggle over the live
@@ -896,6 +897,79 @@ def page_entry(reader, ref, page):
     return int(values[6])
 
 
+def prove_lifecycle(backhaul, wait_s):
+    media = ["media", "current"]
+
+    def observe(reader, subscriptions):
+        for sid, base, path in subscriptions:
+            ws_send(reader.sock, subscribe_message(sid, base, path))
+
+    def until(reader, state, ready):
+        deadline = time.monotonic() + 8
+        while not ready():
+            event = decode_notification(reader.frame(deadline - time.monotonic()))
+            sid = event["subscription"]
+            if sid in (3, 4, 5, 6, 7):
+                state[sid] = event.get("value")
+
+    playback = [(3, 0, media + ['playstatus']), (4, 0, media + ['currenttime']),
+                (7, 0, media + ['type'])]
+    with accept_console(backhaul, wait_s) as sock:
+        time.sleep(0.6)
+        reader = log_session(sock, "page:home")
+        old = log_vector(reader)[-1]
+        observe(reader, playback + [(5, old, ["sequence"])])
+        state = {}
+        until(reader, state, lambda: len(state) == 4)
+        seq = state[5]
+        if not isinstance(seq, str) or not seq.isdecimal():
+            raise Fail("missing original sequence")
+        ws_send(sock, open_url_message("movian:title"))
+        wait_page(reader, "movian:files")
+        ws_send(sock, open_url_message("/download0/cycle3-dual.mp4"))
+        until(reader, state, lambda: state[3] == "play" and state[4] >= 1)
+        before = state[4]
+        disconnected = time.monotonic()
+        print("disconnect", old, seq, before, flush=True)
+    with accept_console(backhaul, 25) as sock:
+        reader = Frames(*ws_upgrade(sock, sock.getsockname()[1]))
+        ws_send(sock, b"\x00\x03\x00")
+        hello = reader.frame(10)
+        if len(hello) != 19 or hello[:2] != b"\x00\x03":
+            raise Fail("reconnect handshake")
+        try:
+            ws_send(sock, subscribe_message(2, 0, ["logbuffer"]))
+            refs = log_vector(reader)
+            if old in refs:
+                raise Fail("recycled reference")
+            state = {}
+            observe(reader, playback + [(5, old, ["sequence"]), (6, refs[-1], ["sequence"])])
+            until(reader, state, lambda: len(state) == 5)
+            print("reconnected", refs[-1], state, flush=True)
+            if (state[5] is not None or not isinstance(state[6], str)
+                    or int(state[6]) < int(seq) or state[3] != "play"
+                    or state[7] != "video" or state[4] < before):
+                raise Fail("stale or fresh reference, or playback discontinuity")
+            # The first snapshot may be cached while the server is disconnected.
+            # Require catch-up to wall time and another second of pushed progress.
+            until(reader, state, lambda: state[4] > before)
+            after = state[4]
+            elapsed = time.monotonic() - disconnected
+            print("caught up", after, "elapsed", elapsed, flush=True)
+            if abs(after - before - elapsed) > 0.8:
+                raise Fail("playback did not track elapsed time")
+            until(reader, state, lambda: state[4] >= after + 1 and state[3] == "play")
+            print("advanced", state[4], flush=True)
+        finally:
+            ws_send(sock, action_message(0, media + ["eventSink"], ["Stop"]))
+        until(reader, state, lambda: state[7] == "")
+        print("PASS lifecycle, stopped", state[3], flush=True)
+        extras = []
+        threading.Thread(target=watch_extra, args=(backhaul, extras, threading.Event()),
+                         daemon=True).start()
+        return hold_open(extras)
+
+
 def prove_logs(backhaul, wait_s):
     back = action_message(0, ("navigators", "current", "eventSink"), ["Back"])
     with accept_console(backhaul, wait_s) as sock:
@@ -962,8 +1036,10 @@ def main():
     wait_s = float(os.environ.get("MOVIAN_STPP_WAIT_S", "120"))
     address = route_ipv4()
     backhaul = bind_backhaul(address)
-    if os.environ.get("MOVIAN_STPP_MODE") == "logs":
+    if os.environ.get("MOVIAN_STPP_MODE") in ("logs", "lifecycle"):
         print(f"BACKHAUL {address}:{backhaul.getsockname()[1]}", flush=True)
+        if os.environ['MOVIAN_STPP_MODE'] == 'lifecycle':
+            return prove_lifecycle(backhaul, wait_s)
         return prove_logs(backhaul, wait_s)
     control = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
     control.bind(("127.0.0.1", 0))

@@ -4,6 +4,45 @@
 
 PS5 blocks Remote Play video output for media-player scenes, so a black Remote Play screen during playback is expected and is not a Movian video-rendering bug. Verify video and audio playback with on-console logs, decoder/renderer stats (hardware frames, PCM frames, drops) or an HDMI capture card with HDCP disabled, rather than treating a black Remote Play frame as a failure.
 
+## 2026-12-12 - STPP reconnect during playback passed on PPSA99456
+
+On `test/native-playback` at `7128aab` plus this change, the new
+`tests/stpp_server.cpp` regression reproduced a collision after a fresh
+client exported the same list. Each connection started at 1.
+`app/src/stpp.cpp` now allocates process-wide IDs without wrapping and
+keeps lookup tables private to each connection. The regression passed.
+A title restart still requires discarding all client handles.
+
+Full self-check and build exited 0 at 19:48:45 local. Seven protocol tests
+passed under Windows and WSL. PS5Upload completed the eboot upload and
+console size and CRC32 matched (8,394,599 bytes, 9bbfaedf). FTP supplied
+the cycle 3 H.264 fixture and one-shot request. On PID 128 the client
+expected immediate progress but the reconnect snapshot was cached at 1 s.
+The revised client checks the first pushed advance against elapsed time
+(0.8 s tolerance), then requires another second of progress.
+
+With `MOVIAN_STPP_MODE=lifecycle`, `tests/stpp_outbound.py` disconnected
+at 1.067 s on PID 129 (app 24599, sandbox `_012`). After re-exporting
+logbuffer, old reference 14 (sequence 14) returned void and fresh reference
+40 returned sequence 20. Restored media subscriptions reported video/play
+at the cached 1.067 s, then 4.200 s after 3.187 s elapsed and 5.300 s before
+Stop cleared the media type. One decoder run recorded 161 hardware frames
+in 5,339 ms, stereo PCM at 48 kHz and close complete.
+
+CLI klog showed only Shell UI output. Syslog captured createApp and EXEC
+for PID 129. Remote Play frame 0.3503 was black at 86 ms. TV picture and
+audible continuity remain unverified. After byte comparison and fixture
+removal, control PID 130 (app 32791, `_013`) made no connection before
+RELEASE (exit 0). Title access stayed disabled. Direct bind still failed
+with errno 13. Evidence is in `E:\ps5-tools\logs\lifecycle-cycle6\`.
+
+| Artifact | SHA-256 |
+| --- | --- |
+| eboot.bin | `5ee362a8cebde6733e705e61b92be1d7deac992cd32d202dcf1c315ac3431e39` |
+| PPSA99456.zip | `5d049e6d8c36f4b46bc65b52053cd14a4e33efcceb3b2c71394ecea641285379` |
+
+Next STPP test is remote pixel inspection against a known rendered fixture.
+
 ## 2026-12-12 - STPP fixture artwork and cancellation passed on PPSA99456
 
 On `test/native-playback` at `de983e3` plus this change, the WSL M7 7.0.273

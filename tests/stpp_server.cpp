@@ -230,7 +230,16 @@ int main() {
     for(auto &n:g.nodes) if(n.id==9) n.text="after unsubscribe";
     assert(server.publish(g)); c.quiet();
     // Exported refs are connection-local; a fresh client cannot use another's.
-    { Client fresh(server.port(),true); fresh.send(mutation(5,second,{}, {1,4,'B','a','c','k'})); no_commands(server); }
+    {
+        Client fresh(server.port(),true);
+        fresh.send(subscribe(2,0,{"items"})); fresh.notification(2,5);
+        auto refs=fresh.notification(2,6);
+        assert(refs.size()==18 && get32(refs,10)!=second);
+        fresh.notification(2,10);
+        fresh.send(subscribe(3,second,{})); fresh.notification(3,0);
+        fresh.send(mutation(5,second,{}, {1,4,'B','a','c','k'})); no_commands(server);
+        fresh.send(subscribe(4,get32(refs,14),{"value"})); fresh.notification(4,1);
+    }
     // Commands are bounded even if the UI thread stops draining.
     for(int i=0;i<300;++i) c.send(mutation(5,0,{"eventSink"},{1,4,'B','a','c','k'}));
     std::this_thread::sleep_for(std::chrono::milliseconds(180)); int count=0; while(server.poll(cmd)) ++count; assert(count==256);
