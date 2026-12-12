@@ -811,6 +811,16 @@ extern "C" void movian_net_dns_probe(void);
 
     movian_net_dns_probe();
 
+    if (FILE *file = fopen("/download0/movian-dns.txt", "a")) {
+        fprintf(file,
+            "[movian-jail] enabled=%d dropped=%d acknowledged=%d data_open=%d status=%u path=%s\n",
+            jailbreak.enabled ? 1 : 0, jailbreak.dropped ? 1 : 0,
+            jailbreak.acknowledged ? 1 : 0, jailbreak.data_open ? 1 : 0,
+            jailbreak.status, jailbreak.path ? jailbreak.path : "");
+        fflush(file);
+        fclose(file);
+    }
+
     // Returning from main crashes this launch context, so this never ends.
     std::size_t shown = 0;
     for (std::int64_t flip = 2;; ++flip)

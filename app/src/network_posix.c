@@ -104,11 +104,20 @@ static void dns_file_line(const char *line, const char *mode)
 void movian_net_dns_probe(void)
 {
     struct in_addr address;
+    char ip[INET_ADDRSTRLEN];
+    char line[64];
     memset(&address, 0, sizeof address);
     dns_file_line("[movian-dns] probe begin", "w");
     fprintf(stderr, "[movian-dns] probe begin\n");
     fflush(stderr);
-    (void)dns_lookup_v4("example.com", &address);
+    if (dns_lookup_v4("example.com", &address) &&
+        inet_ntop(AF_INET, &address, ip, sizeof ip))
+        snprintf(line, sizeof line, "[movian-dns] addr=%s", ip);
+    else
+        snprintf(line, sizeof line, "[movian-dns] addr=none");
+    dns_file_line(line, "a");
+    fprintf(stderr, "%s\n", line);
+    fflush(stderr);
 }
 #endif
 
