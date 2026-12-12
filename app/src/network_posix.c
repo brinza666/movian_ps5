@@ -92,10 +92,20 @@ static int dns_lookup_v4(const char *host, struct in_addr *address)
     return ntoa >= 0;
 }
 
+static void dns_file_line(const char *line, const char *mode)
+{
+    FILE *file = fopen("/download0/movian-dns.txt", mode);
+    if (!file) return;
+    fprintf(file, "%s\n", line);
+    fflush(file);
+    fclose(file);
+}
+
 void movian_net_dns_probe(void)
 {
     struct in_addr address;
     memset(&address, 0, sizeof address);
+    dns_file_line("[movian-dns] probe begin", "w");
     fprintf(stderr, "[movian-dns] probe begin\n");
     fflush(stderr);
     (void)dns_lookup_v4("example.com", &address);

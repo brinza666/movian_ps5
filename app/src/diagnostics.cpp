@@ -322,4 +322,12 @@ extern "C" void movian_net_dns_note(int ready, int pool, int resolver, int ntoa)
     std::fprintf(stderr, "[movian-dns] ready=%d pool=%d resolver=%d ntoa=%d\n",
         ready, pool, resolver, ntoa);
     std::fflush(stderr);
+#if defined(__PROSPERO__)
+    if (auto *file = std::fopen(MOVIAN_DOWNLOAD0 "/movian-dns.txt", "a")) {
+        std::fprintf(file, "[movian-dns] ready=%d pool=%d resolver=%d ntoa=%d\n",
+            ready, pool, resolver, ntoa);
+        std::fflush(file);
+        std::fclose(file);
+    }
+#endif
 }
