@@ -4,6 +4,11 @@
 
 PS5 blocks Remote Play video output for media-player scenes, so a black Remote Play screen during playback is expected and is not a Movian video-rendering bug. Verify video and audio playback with on-console logs, decoder/renderer stats (hardware frames, PCM frames, drops) or an HDMI capture card with HDCP disabled, rather than treating a black Remote Play frame as a failure.
 
+## 2026-12-12 — STPP outbound numeric setting passed on PPSA99456
+
+The Windows bridge flipped `torrent_connections` from 4 to 7 and restored 4 on PID 111. It printed `FLIP torrent_connections 4 7`, `BOUNDS held 7 rejected=-1,8,2147483647`, then `PASS outbound num torrent_connections 4 7 4`, followed by `RELEASE`, and exited 0. `settings-restored.txt` matches `settings-before.txt`; the bounded file changes only `torrent_connections` to 7. `movian-dns-positive.txt` has `[movian-stpp] outbound connected=1 peer=192.168.10.115:42111` and `page url=settings:bittorrent`. The control relaunch, PID 112 app id 16407, added no outbound line and no page line, and the bridge accepted no second connection. Direct bind still fails with `STPP bind: 13`. Remote text and dropdown settings remain open.
+[Build, bridge and console evidence](PORT_LOG.md#2026-12-12--stpp-outbound-numeric-setting).
+
 ## 2026-12-12 — STPP outbound boolean setting passed on PPSA99456
 
 The Windows bridge flipped `show_extensions` from 1 to 0 and restored 1 on PID 109. It printed `PASS outbound bool show_extensions 1 0 1`, then `RELEASE`, and exited 0. `settings-restored-run2.txt` matches `settings-before-run2.txt`; the flipped file changes only `show_extensions`. `movian-dns-positive-run2.txt` has `[movian-stpp] outbound connected=1 peer=192.168.10.115:42111` and `page url=settings:general`. The control relaunch, PID 110 app id 23, added no outbound line and no page line, and the bridge accepted no second connection. Direct bind still fails with `STPP bind: 13`. Remote numeric, text, and dropdown settings remain open.

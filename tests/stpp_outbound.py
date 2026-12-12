@@ -13,6 +13,9 @@ MOVIAN_STPP_MODE=nav proves OpenURL movian:plugins and Back to page:home.
 MOVIAN_STPP_MODE=bool flips the Show filename extensions toggle over the live
 settings model, holds it until MOVIAN_STPP_RESTORE appears (or 90 s elapse),
 then restores it so settings.txt matches the pre-flip file.
+MOVIAN_STPP_MODE=num flips torrent_connections (bounded 1..8) to a different
+choice, proves out-of-range writes are rejected, holds until MOVIAN_STPP_RESTORE
+appears (or 90 s elapse), then restores it so settings.txt matches the pre-flip file.
 The default mode remains the live clock proof.
 """
 import base64
@@ -441,6 +444,113 @@ def prove_bool(reader):
     print(f"PASS outbound bool show_extensions {first} {other} {first}", flush=True)
 
 
+def prove_num(reader):
+    """Prove numeric torrent_connections setting with bounds enforcement."""
+    ws_send(reader.sock, b"\x00\x03\x00")
+    hello = reader.frame(10)
+    if len(hello) != 19 or hello[:2] != b"\x00\x03" or hello[18] != 0:
+        raise Fail(f"hello {hello[:24]!r}")
+    instance = hello[2:18]
+    if instance == bytes(16):
+        raise Fail("zero instance id")
+    print("INSTANCE " + hashlib.sha256(instance).hexdigest(), flush=True)
+    ws_send(reader.sock, subscribe_message(1, 0, ["navigators", "current", "currentpage", "url"]))
+    page = current_page(reader)
+    print(f"PAGE {page}", flush=True)
+    if page != "settings:bittorrent":
+        ws_send(reader.sock, open_url_message("settings:bittorrent"))
+        wait_page(reader, "settings:bittorrent")
+    ws_send(reader.sock, subscribe_message(2, 0, ["navigators", "current", "currentpage", "model", "nodes"]))
+    directory = False
+    children = []
+    deadline = time.monotonic() + 15
+    while time.monotonic() < deadline and not (directory and children):
+        event = decode_notification(reader.frame(deadline - time.monotonic()))
+        if event.get("subscription") != 2:
+            continue
+        if event["kind"] == 5:
+            directory = True
+        elif event["kind"] == 6:
+            children = event.get("refs") or []
+    if not directory or not children:
+        raise Fail("settings nodes were not pushed")
+    rows = {}
+    sid = 3
+    for ref in children:
+        ws_send(reader.sock, subscribe_message(sid, ref, ["metadata", "title"]))
+        rows[sid] = ref
+        sid += 1
+    titles = {}
+    target = None
+    deadline = time.monotonic() + 15
+    while len(titles) < len(children) and time.monotonic() < deadline:
+        event = decode_notification(reader.frame(deadline - time.monotonic()))
+        sub = event.get("subscription")
+        if sub not in rows or event["kind"] != 3:
+            continue
+        titles[sub] = event["value"]
+        if event["value"] == "Max number of connections":
+            target = rows[sub]
+    if target is None:
+        raise Fail("missing Max number of connections row")
+    value_sid = sid
+    ws_send(reader.sock, subscribe_message(value_sid, target, ["value"]))
+    first = None
+    deadline = time.monotonic() + 8
+    while first is None and time.monotonic() < deadline:
+        event = decode_notification(reader.frame(deadline - time.monotonic()))
+        if event.get("subscription") == value_sid and event["kind"] == 1:
+            first = event["value"]
+    if first is None or first < 0 or first > 7:
+        raise Fail(f"value {first!r} out of range 0..7")
+    other = 2 if first == 6 else 6
+    ws_send(reader.sock, set_int_message(target, ["value"], other))
+    flipped = None
+    deadline = time.monotonic() + 8
+    while flipped is None and time.monotonic() < deadline:
+        try:
+            event = decode_notification(reader.frame(deadline - time.monotonic()))
+        except TimeoutError:
+            break
+        if (event.get("subscription") == value_sid and event["kind"] == 1
+                and event["value"] == other):
+            flipped = other
+    if flipped is None:
+        raise Fail(f"value stayed {first}")
+    print(f"FLIP torrent_connections {first+1} {other+1}", flush=True)
+    ws_send(reader.sock, set_int_message(target, ["value"], -1))
+    ws_send(reader.sock, set_int_message(target, ["value"], 8))
+    ws_send(reader.sock, set_int_message(target, ["value"], 2147483647))
+    deadline = time.monotonic() + 2
+    while time.monotonic() < deadline:
+        try:
+            event = decode_notification(reader.frame(deadline - time.monotonic()))
+        except TimeoutError:
+            break
+        if (event.get("subscription") == value_sid and event["kind"] == 1
+                and event["value"] != other):
+            raise Fail(f"bounds rejected: got {event['value']} expected {other}")
+    print(f"BOUNDS held {other+1} rejected=-1,8,2147483647", flush=True)
+    restore = os.environ.get("MOVIAN_STPP_RESTORE", "")
+    deadline = time.monotonic() + 90
+    while time.monotonic() < deadline and not (restore and os.path.exists(restore)):
+        time.sleep(0.2)
+    ws_send(reader.sock, set_int_message(target, ["value"], first))
+    restored = None
+    deadline = time.monotonic() + 8
+    while restored is None and time.monotonic() < deadline:
+        try:
+            event = decode_notification(reader.frame(deadline - time.monotonic()))
+        except TimeoutError:
+            break
+        if (event.get("subscription") == value_sid and event["kind"] == 1
+                and event["value"] == first):
+            restored = first
+    if restored is None:
+        raise Fail(f"restore stayed {other}")
+    print(f"PASS outbound num torrent_connections {first+1} {other+1} {first+1}", flush=True)
+
+
 def hold_open(extras):
     release = os.environ.get("MOVIAN_STPP_RELEASE", "")
     try:
@@ -504,6 +614,8 @@ def main():
             prove_nav(Frames(client, leftover))
         elif mode == "bool":
             prove_bool(Frames(client, leftover))
+        elif mode == "num":
+            prove_num(Frames(client, leftover))
         else:
             prove(Frames(client, leftover))
         # Leave this socket open until the hold ends so the title does not redial.

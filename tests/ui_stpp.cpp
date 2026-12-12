@@ -209,6 +209,35 @@ int main(int argc,char **argv) {
     settings::get().show_extensions=true;settings::load();assert(!settings::get().show_extensions);
     wire.write_value(extension,{13});assert(get32(wire.event(value,1),6)==1);assert(settings::get().show_extensions);
     puts("Native boolean toggle updates the shared persisted setting and pushes both directions");
+    wire.open("settings:bittorrent");
+    assert(wire.text(url)=="settings:bittorrent");
+    uint32_t connections=0;
+    for(auto ref:wire.children(wire.subscribe(0,{"navigators","current","currentpage","model","nodes"})))
+        if(wire.text(wire.subscribe(ref,{"metadata","title"}))=="Max number of connections") connections=ref;
+    assert(connections);
+    auto limit=wire.subscribe(connections,{"value"});
+    const int first=get32(wire.event(limit,1),6);
+    assert(first>=0&&first<8);
+    assert(first==static_cast<int>(settings::get().torrent_connections)-1);
+    const int other=first==6?2:6;
+    wire.integer(connections,other);
+    assert(get32(wire.event(limit,1),6)==other);
+    assert(settings::get().torrent_connections==static_cast<unsigned>(other+1));
+    settings::load();
+    assert(settings::get().torrent_connections==static_cast<unsigned>(other+1));
+    wire.integer(connections,-1);wire.integer(connections,8);wire.integer(connections,INT32_MAX);
+    wire.write_value(connections,{2,0,0,192,63});
+    wire.write_value(connections,{3,0,'x'});wire.write_value(connections,{0});
+    pump(250);
+    assert(settings::get().torrent_connections==static_cast<unsigned>(other+1));
+    settings::load();
+    assert(settings::get().torrent_connections==static_cast<unsigned>(other+1));
+    wire.integer(connections,first);
+    assert(get32(wire.event(limit,1),6)==first);
+    assert(settings::get().torrent_connections==static_cast<unsigned>(first+1));
+    settings::load();
+    assert(settings::get().torrent_connections==static_cast<unsigned>(first+1));
+    puts("Remote numeric connection limit write, bounds and restore persisted and pushed");
     wire.open("page:home");assert(wire.text(url)=="page:home");assert(g_overlay==Overlay::none&&g_place==Place::home);
     assert(quit_ref);
     // General -> Quit uses the actual local row handler and persists state. The

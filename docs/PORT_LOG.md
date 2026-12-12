@@ -1,5 +1,26 @@
 # Playback worktree port log
 
+## 2026-12-12 — STPP outbound numeric setting
+
+STPP outbound numeric setting passed on PPSA99456. On `test/native-playback` at `9501f1b` plus the uncommitted `tests/stpp_outbound.py` prove_num and `tests/ui_stpp.cpp` numeric assertions, a paired PC bridge changed the bounded torrent_connections setting and the title persisted it with bounds enforcement. The git index was left unstaged. Remote text and dropdown settings remain open. Direct `0.0.0.0:42000` bind still returns errno 13.
+
+**Build.** Full `movian-build.cmd` passed at 2026-12-12T18:26:38 (`E:\ps5-tools\logs\build-status.json`, state PASS, mode self-check+build, started 2026-12-12T18:26:14, exit 0). `scripts/test-ui-stpp.sh` exited 0 and printed `Remote numeric connection limit write, bounds and restore persisted and pushed` (`host-gate.log`). `build/v52-ui/vendor` is absent, so that run set `MOVIAN_HOST_PLUGIN_HEADERS=/home/brinza/.ps5-starter/kit-work/movian/src`. The built eboot hash matched the preserved copy, so this acceptance uploaded nothing.
+
+| Artifact | SHA-256 |
+| --- | --- |
+| eboot.bin | `42e7d1f363421a7d0a494c8bf3f082cd1337aef626af1b970e5240282bb4df2d` |
+| package zip | `72ecfc3d7afde68df91073b4d720fb11a791f86bd6bd89cfe7cf4fe2ddb63958` |
+
+`kstuff.elf` pid 83 and `elfldr.elf` pid 85 were already running and were left running.
+
+**Positive run.** `E:\strata\Strata\terminal\0.1.78\python\python.exe -u` with `MOVIAN_STPP_MODE=num` and `MOVIAN_STPP_HOLD_S=600` bound `192.168.10.115:42111`. `games_launch` of PPSA99456 returned HTTP 502 and PID 111 still came up, app id 8215. Syslog shows `createApp PPSA99456` and `<111> EXEC /app0/eboot.bin`. FTP 2121 stored `PPSA99456\n192.168.10.115\n42111\n` as `/mnt/sandbox/PPSA99456_000/download0/movian-stpp-bridge.request` while PID 111 was running. The follow-up cat and stat found the file already gone (errno 2); the title consumes a matching request. The bridge accepted only `192.168.10.238` and printed `INSTANCE 9b39d3769a43d6ca9a06b9c07a05add0fe68708b263462ec84e47a841ab33684`, `FLIP torrent_connections 4 7`, `BOUNDS held 7 rejected=-1,8,2147483647`, and `PASS outbound num torrent_connections 4 7 4`. `movian-dns-positive.txt` contains `[movian-stpp] outbound connected=1 peer=192.168.10.115:42111`, `page url=page:home`, and `page url=settings:bittorrent`. `settings-bounded.txt` differs only by `torrent_connections=7`. `settings-restored.txt` matches `settings-before.txt`. Remote Play frame `0.1999` (`frame_age_ms` 56) was black. `rp-frame.png` is a later black frame from the same session and is not the numeric result.
+
+An earlier listener printed `BACKHAUL 192.168.10.115:42111` and exited when its launcher returned, before `ACCEPTED` (`bridge-attempt1.log`). That run is not the acceptance.
+
+**Control relaunch.** PID 111 was stopped. `games_launch` of PPSA99456 returned HTTP 502 and PID 112 still came up, app id 16407. `movian-dns-control.txt` has the probe and `ntoa=0` lines only. `settings-control.txt` matches `settings-before.txt`. The new log line is `1797096807 [movian-stpp] listen=0 port=42000 error=STPP bind: 13`. Creating the release file made the same bridge print `RELEASE` and exit 0, with no `FAIL` and no second `ACCEPTED`.
+
+Evidence directory: `E:\ps5-tools\logs\stpp-num-42e7d1f3\`.
+
 ## 2026-12-12 — STPP outbound boolean setting
 
 STPP outbound boolean setting passed on PPSA99456. On `test/native-playback` at `21d2b7a` plus the uncommitted `tests/stpp_outbound.py` prove_bool, a paired PC bridge changed the disposable Show filename extensions toggle and the title persisted it. The git index was left unstaged. Remote numeric, text, and dropdown settings remain open. Direct `0.0.0.0:42000` bind still returns errno 13. The control relaunch logged `1797093794 [movian-stpp] listen=0 port=42000 error=STPP bind: 13`.
