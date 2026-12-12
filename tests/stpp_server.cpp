@@ -47,14 +47,15 @@ struct Client {
         return b;
     }
     void send_all(const Bytes &b) { size_t at=0; while(at<b.size()) { auto n=::send(fd,b.data()+at,b.size()-at,MSG_NOSIGNAL); assert(n>0); at+=n; } }
-    void send(const Bytes &b, uint8_t op=2) {
+    Bytes encode(const Bytes &b, uint8_t op=2) {
         Bytes frame{uint8_t(128|op)}; auto flag=masked?128:0;
         if(b.size()<126) frame.push_back(flag|b.size());
         else { frame.push_back(flag|126); frame.push_back(b.size()>>8); frame.push_back(b.size()); }
         if(masked) frame.insert(frame.end(),{11,22,33,44});
         for(size_t i=0;i<b.size();++i) frame.push_back(b[i] ^ (masked ? std::array<uint8_t,4>{11,22,33,44}[i%4] : 0));
-        send_all(frame);
+        return frame;
     }
+    void send(const Bytes &b, uint8_t op=2) { send_all(encode(b, op)); }
     Bytes receive(uint8_t op=2) {
         auto head=read(2); assert(head[0]==uint8_t(128|op) && !(head[1]&128));
         size_t n=head[1]; if(n==126) { auto l=read(2); n=size_t(l[0])<<8|l[1]; }
@@ -158,6 +159,25 @@ int main() {
     assert(retry.start(0) && retry.port() && retry.error().empty());
     retry.stop();
     Client c(server.port(),true), legacy(server.port(),false);
+    {
+        Bytes request{9};
+        for (unsigned v : {17u,0u,512u,512u}) put32(request,v);
+        std::string url = "movian:icon";
+        request.insert(request.end(),url.begin(),url.end());
+        auto batch = legacy.encode(request);
+        auto cancel = legacy.encode({12,17,0,0,0});
+        batch.insert(batch.end(), cancel.begin(), cancel.end());
+        legacy.send_all(batch);
+        legacy.quiet();
+        legacy.send(request);
+        auto png = legacy.receive();
+        assert(png.size()>38 && png[0]==10 && get32(png,1)==17);
+        assert(!std::memcmp(png.data()+14,"\x89PNG",4));
+        request.push_back(0);
+        legacy.send(request);
+        auto error = legacy.receive();
+        assert(error[0]==11 && get32(error,1)==17);
+    }
     assert(c.instance==legacy.instance);
     c.send({1,2,3},9); assert(c.receive(10)==Bytes({1,2,3}));
     c.send(subscribe(1,0,{"app","systemname"})); auto name=c.notification(1,3); assert(std::string(name.begin()+7,name.end())=="Host STPP");

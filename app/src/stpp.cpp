@@ -162,7 +162,48 @@ struct Subscription {
     uint32_t base; std::vector<std::string> path; bool sent = false;
     Node previous; bool present = false;
 };
+// Never resolve a client-supplied path. Only serve the packaged PNG.
+Bytes load_icon() {
+#ifdef __PROSPERO__
+    const char *path = "/app0/sce_sys/icon0.png";
+#else
+    const char *path = "app/sce_sys/icon0.png";
+#endif
+    auto *file = std::fopen(path, "rb");
+    if (!file) return {};
+    Bytes data(max_frame - 14);
+    auto size = std::fread(data.data(), 1, data.size(), file);
+    bool valid = size >= 24 && !std::memcmp(data.data(), "\x89PNG\r\n\x1a\n", 8)
+                 && std::fgetc(file) == EOF && !std::ferror(file);
+    std::fclose(file);
+    if (!valid) return {};
+    data.resize(size);
+    return data;
+}
 struct Connection {
+    struct Image { uint64_t due; bool icon; };
+    Table<Image> images;
+    Bytes icon;
+    void finish_images() {
+        auto now = millis();
+        for (auto it = images.begin(); it != images.end() && !dead;) {
+            if (it->second.due > now) { ++it; continue; }
+            if (it->second.icon && icon.empty()) icon = load_icon();
+            bool found = it->second.icon && !icon.empty();
+            Bytes reply{uint8_t(found ? 10 : 11)};
+            le32(reply, it->first);
+            if (found) {
+                // M7 encoded PNG response with unknown dimensions.
+                reply.insert(reply.end(), {255,255,255,255,0,0,0,1,0});
+                reply.insert(reply.end(), icon.begin(), icon.end());
+            } else {
+                constexpr char error[] = "Artwork unavailable";
+                reply.insert(reply.end(), error, error + sizeof(error) - 1);
+            }
+            queue(reply);
+            it = images.erase(it);
+        }
+    }
     int fd = -1; bool upgraded = false, initialized = false, dead = false;
     Bytes input, output; size_t output_at = 0;
     Table<Subscription> subscriptions;
@@ -320,6 +361,22 @@ struct Server::Impl {
         }
         if (!c.initialized) return;
         Reader r{b, 1}; uint32_t sid, ref; uint8_t tag;
+        if (b[0] == 12) {
+            if (r.word(sid) && r.p == b.size()) c.images.erase(sid);
+            return;
+        }
+        if (b[0] == 9) {
+            // id, flags, requested width and height, then the raw URI.
+            // Send the original PNG without resampling. Leave two poll
+            // intervals for subsequent cancel frames, even across reads.
+            if (b.size() <= 17 || !r.word(sid) || c.images.count(sid)) return;
+            if (c.images.size() >= 32) { c.dead = true; return; }
+            constexpr char url[] = "movian:icon";
+            bool icon = b.size() == 17 + sizeof(url) - 1 &&
+                        !std::memcmp(b.data() + 17, url, sizeof(url) - 1);
+            c.images[sid] = {millis() + 40, icon};
+            return;
+        }
         if (b[0] == 2) { if (r.word(sid) && r.p == b.size()) c.subscriptions.erase(sid); return; }
         if (b[0] == 1) {
             uint8_t a, d; Subscription sub{};
@@ -425,6 +482,7 @@ struct Server::Impl {
                         else { c.input.insert(c.input.end(), buffer, buffer + n); if ((c.upgraded || http(c)) && !c.dead) frames(c, s); }
                     } else if (!n || (errno != EAGAIN && errno != EWOULDBLOCK && errno != EINTR)) c.dead = true;
                 }
+                if (!c.dead && c.images.size()) c.finish_images();
                 if (!c.dead && (events & POLLOUT) && c.output_at < c.output.size()) {
 #ifdef MSG_NOSIGNAL
                     constexpr int send_flags = MSG_NOSIGNAL;

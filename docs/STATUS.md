@@ -4,6 +4,47 @@
 
 PS5 blocks Remote Play video output for media-player scenes, so a black Remote Play screen during playback is expected and is not a Movian video-rendering bug. Verify video and audio playback with on-console logs, decoder/renderer stats (hardware frames, PCM frames, drops) or an HDMI capture card with HDCP disabled, rather than treating a black Remote Play frame as a failure.
 
+## 2026-12-12 - STPP fixture artwork and cancellation passed on PPSA99456
+
+On `test/native-playback` at `de983e3` plus this change, the WSL M7 7.0.273
+[reference ELF](STPP_ARTIFACT_FINDINGS.md) ran headless from
+`build/stpp4/m7/usr/bin/showtime`. Opcode 9 with ID, flags 0, width and height
+512 (four LE32 fields), then the raw local icon URI returned opcode 10,
+the ID, `ffffffff0000000100` and the original PNG. Dimensions came from IHDR.
+The M7 completion routine at 0x11b410 skips cancelled replies and uses
+opcode 11 for errors. Cancellation on M7 was inspected statically.
+
+`app/src/stpp.cpp` serves only `movian:icon` from the packaged icon. Requests
+are bounded to 32 per connection. Opcode 12 cancels a pending ID before
+the reply is queued after 40 ms. Resizing, arbitrary URLs, plugin artwork
+and cancellation after queuing are outside this test. The first host test
+with separate writes missed the cancellation window. Both tests now send
+the request and cancel frames in one write. `tests/stpp_server.cpp` also
+checks rejection of a URI with a trailing NUL.
+
+Full self-check and build exited 0 at 19:43:24 local. Seven protocol tests
+also passed on Windows. PS5Upload completed the eboot upload and console
+size and CRC32 matched (8,394,567 bytes, e84a99a0). FTP supplied the one-shot
+bridge request after the helper refused a sandbox upload. On PID 126,
+app 23, sandbox `_009`, `MOVIAN_STPP_MODE=artwork` in `tests/stpp_outbound.py`
+cancelled 41, received 42, observed 250 ms of silence and reused 41.
+Both replies matched the 512x512 PNG byte for byte (4,233 bytes, SHA-256
+`c2c9504068862ab02aa128b0917aaae306197b92fca21f84aa769ccd4600b786`).
+
+CLI klog was empty. Syslog captured createApp and EXEC for PID 126.
+Remote Play frame 0.3384 was black at 106 ms. Display remains unverified.
+Control PID 127, app 8215, sandbox `_010`, made no second connection before
+RELEASE (exit 0). Both launches had title access disabled and bind errno 13.
+Evidence and staged eboot are in `E:\ps5-tools\logs\artwork-cycle5\`.
+
+| Artifact | SHA-256 |
+| --- | --- |
+| eboot.bin | `7bf2f8bacb3f608f485400edd484c8d013e8af3233148303048c431635e530d9` |
+| PPSA99456.zip | `4a4d9aeb0251d4e794bcbfc20eac2de5ca4da4897b582a0d0263005aaa5d6cac` |
+
+Next STPP test is reconnecting during playback, rejecting stale references
+and restoring subscriptions.
+
 ## 2026-12-12 - STPP live log buffer passed on PPSA99456
 
 On `test/native-playback` at `088b472` plus this change, `app/src/ui_stpp.inc`

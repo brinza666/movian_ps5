@@ -9,6 +9,7 @@ LAN address the PS5 can dial.
 
 MOVIAN_STPP_EXPECT_PEER defaults to 192.168.10.238. MOVIAN_STPP_HOLD_S and
 MOVIAN_STPP_RELEASE keep the backhaul listening for the control relaunch.
+MOVIAN_STPP_MODE=artwork checks the packaged PNG and request cancellation.
 MOVIAN_STPP_MODE=logs tests live log entries and reconnect directly on the backhaul.
 MOVIAN_STPP_MODE=nav proves OpenURL movian:plugins and Back to page:home.
 MOVIAN_STPP_MODE=bool flips the Show filename extensions toggle over the live
@@ -87,7 +88,7 @@ def bind_backhaul(address):
     raise Fail("no free backhaul port from 42111")
 
 
-def ws_send(sock, payload, opcode=2):
+def ws_frame(payload, opcode=2):
     mask = os.urandom(4)
     size = len(payload)
     header = bytearray([0x80 | opcode])
@@ -100,7 +101,11 @@ def ws_send(sock, payload, opcode=2):
         header.append(0x80 | 127)
         header += struct.pack(">Q", size)
     masked = bytes(byte ^ mask[index % 4] for index, byte in enumerate(payload))
-    sock.sendall(bytes(header) + mask + masked)
+    return bytes(header) + mask + masked
+
+
+def ws_send(sock, payload, opcode=2):
+    sock.sendall(ws_frame(payload, opcode))
 
 
 def ws_connect(port):
@@ -263,6 +268,37 @@ def watch_extra(backhaul, extras, stop):
         sock.close()
         extras.append(addr[0])
         print(f"EXTRA {addr[0]}", flush=True)
+
+
+def prove_artwork(reader):
+    ws_send(reader.sock, b"\x00\x03\x00")
+    hello = reader.frame(10)
+    if len(hello) != 19 or hello[:2] != b"\x00\x03":
+        raise Fail("artwork handshake")
+
+    def request(number):
+        return ws_frame(struct.pack("<BIIII", 9, number, 0, 512, 512) + b"movian:icon")
+
+    # Submit all three frames together so TCP buffering cannot delay cancel.
+    reader.sock.sendall(request(41) + ws_frame(struct.pack("<BI", 12, 41)) + request(42))
+    expected = (ROOT / "app/sce_sys/icon0.png").read_bytes()
+    for number in (42, 41):
+        reply = reader.frame(5)
+        if reply[:14] != struct.pack("<BIHHHBBB", 10, number, 65535, 65535, 0, 0, 1, 0):
+            raise Fail(f"unexpected artwork response {reply[:32]!r}")
+        png = reply[14:]
+        if png != expected or struct.unpack_from(">II", png, 16) != (512, 512):
+            raise Fail("PNG mismatch")
+        if number == 42:
+            try:
+                reader.frame(0.25)
+            except TimeoutError:
+                pass
+            else:
+                raise Fail("late cancelled reply")
+            reader.sock.sendall(request(41))
+    print(f"PASS artwork cancelled 41, received 42, reused 41, 512x512 {len(png)} bytes "
+          f"sha256={hashlib.sha256(png).hexdigest()}", flush=True)
 
 
 def prove(reader):
@@ -959,7 +995,9 @@ def main():
     client, leftover = ws_connect(control.getsockname()[1])
     try:
         mode = os.environ.get("MOVIAN_STPP_MODE", "")
-        if mode == "nav":
+        if mode == "artwork":
+            prove_artwork(Frames(client, leftover))
+        elif mode == "nav":
             prove_nav(Frames(client, leftover))
         elif mode == "bool":
             prove_bool(Frames(client, leftover))
