@@ -86,3 +86,102 @@ edit -> `movian-build.cmd` -> deploy -> launch `PPSA99456` -> read klog + Remote
    (test title only, default-off opt-in as documented there).
 3. Then deploy, launch `PPSA99456`, and verify online web/torrent fetch via klog + a Remote Play screenshot.
    Commit when green.
+
+
+## ps5upctl and the PS5 remote shell
+
+Added 2026-12-12. `ps5upctl` v0.1.0 is installed as `E:\ps5-tools\ps5upctl.cmd`; its source, README and
+agent rules are in `/home/brinza/work/ps5upctl` (also `E:\ps5-tools\ps5upctl`).
+
+### Invocation (Windows)
+```powershell
+E:\ps5-tools\ps5upctl.cmd --addr 192.168.10.238 <command> [args] [--text]
+```
+- The wrapper sets `PS5_ENGINE=http://127.0.0.1:19113` and `PS5_ADDR=192.168.10.238`. Still pass
+  `--addr 192.168.10.238` every time (the engine's saved address can go stale).
+- Connection flags (`--engine --addr --timeout --text`) work before or after the subcommand.
+- Output is exactly one JSON object on stdout: `{"ok":true,"cmd":...,"data":{...}}` or
+  `{"ok":false,"cmd":...,"error":{"kind","message","hint"}}`. Exit 0 = ok, 1 = operation failed,
+  2 = transport/usage error. `--text` gives compact human output. Branch on `error.kind`.
+- Help is `--help` (or `<command> --help`). There is **no `help` subcommand**:
+  `ps5upctl ... help` fails with exit 2 (`invalid choice: 'help'`).
+- **UNC working directory:** when the shell's cwd is
+  `\\wsl.localhost\Ubuntu-24.04\home\brinza\work\movian_ps5`, cmd.exe prints
+  `CMD.EXE was started with the above path as the current directory. UNC paths are not supported.`
+  This is only a warning; the command still runs (the wrapper uses absolute paths). Judge success by
+  the exit code and `ok`. On 2026-12-12 the two "FAIL exit=1" calls were real failures plus this
+  warning: `help` (not a subcommand) and `ls /download0` (`/download0` does not exist outside the
+  title sandbox, see below). To avoid the warning, either `Set-Location E:\` first (PowerShell) or
+  call Python directly:
+  `& 'E:\strata\Strata\terminal\0.1.78\python\python.exe' 'E:\ps5-tools\ps5upctl\ps5upctl' --addr 192.168.10.238 status`
+
+### Useful ps5upctl commands (all verified present in `--help`)
+| Command | Purpose |
+|---|---|
+| `status`, `version` | helper status / versions (is the console reachable?) |
+| `focus` | running apps with `title_id`, `pid`, `app_id` (check whether `PPSA99456` runs) |
+| `apps`, `appinfo TID`, `icon TID` | app.db registration |
+| `launch PPSA99456` | launch the test title |
+| `app list`, `app kill --app-id N` | lifecycle; get `N` from `focus`. Only for `PPSA99456` |
+| `ls <console path>` | list a directory via the helper |
+| `ftp ls [path]` | FTP :2121 listing |
+| `klog` | kernel log text in `data.text` (can be empty: the buffer is consumed by readers) |
+| `syslog [-n N]` | console syslog tail |
+| `volumes`, `hw info\|power\|storage\|temps\|sensors`, `time` | mounts, hardware, clock |
+| `pm processes`, `pm payloads` | Payload Manager process / payload lists |
+| `doctor` | non-destructive health report |
+| `elfldr health` | the ONLY allowed loader check (sends a harmless HTTP probe) |
+
+- `ps5upctl` has **no** upload, download, deploy or remote-shell subcommand. Upload with the
+  `ps5upload` MCP (`upload_file`/`upload_dir`) or FTP as in `docs/DEPLOY.md`; read files with MCP
+  `files_read` or the remote shell `cat`.
+- Destructive commands (`delete`, `move`, `junk clean`, `pm kill`, `pm delete`, `elfldr send`,
+  `register`, `unregister`, `mount`, `unmount`, `repair`) are out of scope for the loop unless the
+  deploy procedure explicitly needs them.
+- **Port 9021:** never bare-connect to or probe 9021. Never run `port-check <ip> 9021`, raw TCP or
+  `Test-NetConnection` against 9021. Use only `E:\ps5-tools\ps5upctl.cmd --addr 192.168.10.238 elfldr health`.
+
+### Remote shell (ps5upload helper's built-in shell)
+The remote shell is part of the ps5upload helper, not of `ps5upctl`. The PS5 has no `/bin/sh`; the
+helper implements ~44 built-ins. Each call runs ONE command line and returns JSON
+`{exit_code, timed_out, stdout, cwd, session_id, err}`.
+- HTTP (works from PowerShell, verified):
+  ```powershell
+  $b = @{addr='192.168.10.238'; cmd='tail -n 40 /mnt/sandbox/PPSA99456_000/download0/movian-ps5.log'; timeout_s=5} | ConvertTo-Json -Compress
+  Invoke-RestMethod -Method Post -Uri http://127.0.0.1:19113/api/ps5/shell/run -ContentType 'application/json' -Body $b
+  ```
+  Optional fields: `cwd` (must start with `/`), `session_id` (keeps `cd` across calls with the same id).
+- MCP: tool `shell_run` with `{"console":"192.168.10.238","cmd":"..."}` (marked destructive; it can read anything).
+- There is no interactive mode; send one command per call.
+- Limits: built-ins only; output capped at ~32 KiB (`truncated`); engine deadline max 10 s.
+  No pipes, `;` or `&&`: `echo a && echo b` prints the text literally, and `ls /data | grep X` just
+  lists `/data`. `ls` takes no options (`ls -la` fails: "-la: No such file or directory").
+  Quoting inside the command: `'literal'`, `"weak"`, `\\X`.
+- Commands: `help`, `ls [path]`, `cat` (8 KiB cap), `head/tail [-n N]`, `wc`, `stat`, `file`,
+  `xxd|hexdump`, `find [path] [-name G] [-type f|d|l]`, `grep [-riElc] PAT path`, `du`, `sfoinfo`,
+  `cd`, `pwd`, `mount`, `df`, `ps`, `pid <name>`, `date`, `uname -a`, `id`, `env`,
+  `sysctl <name>`, `klog [-n N]`, `which`. Write commands (`rm`, `mv`, `cp`, `chmod`, `kill`,
+  `mkdir`, `touch`, `mtrw`, ...) exist; do not use them outside `PPSA99456`'s own data.
+  No `ifconfig`/`netstat`/`nslookup`; the shell runs as uid 0 (`id`).
+- **`/download0` is per-title.** From the helper it does not exist (`ls /download0` -> ENOENT /
+  `http_404`). The test title's data is at `/mnt/sandbox/PPSA99456_000/download0/`
+  (contains `movian-ps5.log`, `plugin-http.log`, `settings.txt`, ...). Its `app0` is
+  `/mnt/sandbox/PPSA99456_000/app0`. The installed folder is `/data/homebrew/PPSA99456/`.
+- Read-only debugging examples:
+  ```
+  ls /mnt/sandbox/PPSA99456_000/download0
+  tail -n 40 /mnt/sandbox/PPSA99456_000/download0/movian-ps5.log
+  grep movian-dns /mnt/sandbox/PPSA99456_000/download0/movian-ps5.log
+  stat /data/homebrew/PPSA99456/eboot.bin        # size + mtime of the deployed build
+  ps                                            # look for eboot.bin
+  pid eboot
+  mount                                         # active mounts incl. the sandbox
+  id
+  ```
+  `grep` returns exit 1 with empty output when nothing matches.
+
+### ps5upctl vs ps5upload MCP
+Both talk to the same engine at `http://127.0.0.1:19113`. Use `ps5upctl` for quick JSON status,
+focus, launch, ls, klog and `elfldr health`. Use the MCP (`http://127.0.0.1:19113/mcp`) for uploads,
+file reads, Remote Play (`rp_frame`, `rp_input`), `games_stop`, and `shell_run`. The remote shell is
+not reachable through `ps5upctl`; use the HTTP endpoint or MCP above.
