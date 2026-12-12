@@ -9,6 +9,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <fcntl.h>
+#include <sys/stat.h>
 #include <time.h>
 #include <unistd.h>
 
@@ -105,11 +106,21 @@ bool VerifiedFile::allocate(std::size_t capacity, CacheStorage storage) noexcept
         }
     }
     const int error = fd_ < 0 ? errno : 0;
+    // Capture the name before unlink or clearing file_. Host builds do not log it.
 #ifdef __PROSPERO__
-    diagnostics::record("cache", "storage mode=%d errno=%d", static_cast<int>(storage), error);
+    char opened[sizeof file_]{};
+    if (fd_ >= 0) std::memcpy(opened, file_, sizeof opened);
+#endif
+    int unlinked = 0;
+    if (fd_ >= 0 && storage == CacheStorage::internal && ::unlink(file_) == 0)
+        unlinked = 1;
+#ifdef __PROSPERO__
+    diagnostics::record("cache", "storage mode=%d path=%s unlinked=%d errno=%d",
+                        static_cast<int>(storage), fd_ < 0 ? "-" : opened, unlinked, error);
     if (auto *log = std::fopen(MOVIAN_LOG_PATH, "a"))
     {
-        std::fprintf(log, "v52 torrent storage open mode=%d errno=%d\n", static_cast<int>(storage), error);
+        std::fprintf(log, "v52 torrent storage open mode=%d path=%s unlinked=%d errno=%d\n",
+                     static_cast<int>(storage), fd_ < 0 ? "-" : opened, unlinked, error);
         std::fclose(log);
     }
 #else
@@ -120,7 +131,7 @@ bool VerifiedFile::allocate(std::size_t capacity, CacheStorage storage) noexcept
         file_[0] = 0;
         return false;
     }
-    if (storage == CacheStorage::internal && ::unlink(file_) == 0) file_[0] = 0;
+    if (unlinked) file_[0] = 0;
     return true;
 }
 
@@ -140,6 +151,22 @@ bool VerifiedFile::write_bytes(std::size_t offset, const void *data, std::size_t
         data = static_cast<const char *>(data) + got;
         size -= got;
     }
+    return true;
+}
+
+bool VerifiedFile::payload_location(bool &ram, long long &bytes) const noexcept
+{
+    if (buffer_)
+    {
+        ram = true;
+        bytes = static_cast<long long>(mapped_);
+        return true;
+    }
+    if (fd_ < 0) return false;
+    struct stat info{};
+    if (::fstat(fd_, &info) != 0) return false;
+    ram = false;
+    bytes = static_cast<long long>(info.st_size);
     return true;
 }
 

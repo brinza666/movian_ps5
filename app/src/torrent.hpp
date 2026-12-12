@@ -126,6 +126,8 @@ public:
     bool can_start_mkv() const noexcept;
     ReadResult read(std::uint64_t offset, void *buffer, std::size_t capacity,
                     std::size_t &count) const noexcept;
+    // ram is the flexible mapping. Otherwise bytes is the open cache file size.
+    bool payload_location(bool &ram, long long &bytes) const noexcept;
 private:
     enum class State { idle, downloading, complete, failed };
     enum class SlotState { empty, requested, verified };

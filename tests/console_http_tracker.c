@@ -190,6 +190,22 @@ static int upload_blocks(int fd, FILE *clip)
 }
 #endif
 
+// 1 = matched, 0 = peer closed before any byte, -1 = mismatch or a short read.
+static int match_or_close(int fd, const void *data, size_t size)
+{
+    unsigned char buf[68];
+    if (size > sizeof buf) return -1;
+    size_t got = 0;
+    while (got < size)
+    {
+        ssize_t n = recv(fd, buf + got, size - got, 0);
+        if (n == 0) return got == 0 ? 0 : -1;
+        if (n < 0) return -1;
+        got += (size_t)n;
+    }
+    return memcmp(buf, data, size) == 0 ? 1 : -1;
+}
+
 // Serve the packaged clip or its temporary Matroska remux.
 // Reply to the native sequential single-file reader's exact block requests.
 static int seed_clip(int fd)
@@ -244,7 +260,15 @@ static int seed_clip(int fd)
 #ifdef MOVIAN_WINDOW
         if (pos == span) break;
 #else
-        if (!expect(fd, "\0\0\0\x0d\6", 5) || !expect(fd, fields, sizeof fields)) return 13;
+        {
+            const int head = match_or_close(fd, "\0\0\0\x0d\6", 5);
+            const int body = head == 1 ? match_or_close(fd, fields, sizeof fields) : head;
+#if !defined(MOVIAN_CORRUPT_FIRST_PIECE)
+            // A one-piece cache probe closes after piece zero. A full read does not.
+            if (head == 0 && pos >= span) return 0;
+#endif
+            if (body != 1) return 13;
+        }
 #endif
 #ifdef MOVIAN_CACHE_STALL
         if (pos == MOVIAN_CACHE_STALL * span)

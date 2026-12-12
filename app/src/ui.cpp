@@ -2336,7 +2336,8 @@ void *download_torrent(void *opaque) noexcept
 void start_torrent_download(const char *peer, torrent::CacheProbe probe = torrent::CacheProbe::none,
                             torrent::TrackerProtocols protocols = static_cast<torrent::TrackerProtocols>(
                                 settings::get().torrent_tracker_protocols),
-                            torrent::RetrackersMode test_mode = torrent::RetrackersMode::original) noexcept
+                            torrent::RetrackersMode test_mode = torrent::RetrackersMode::original,
+                            int storage_override = -1) noexcept
 {
     auto &job = g_torrent_job;
     if (g_torrent_metadata.stream_only && !settings::get().torrent_progressive)
@@ -2356,6 +2357,9 @@ void start_torrent_download(const char *peer, torrent::CacheProbe probe = torren
                    static_cast<torrent::RetrackersMode>(d.torrent_retrackers),
                    protocols, probe, test_mode != torrent::RetrackersMode::original};
     if (job.options.retracker_test) job.options.retrackers = test_mode;
+    // Job-only location probe. Do not write settings.txt.
+    if (storage_override >= 0)
+        job.storage = static_cast<torrent::CacheStorage>(storage_override);
     diagnostics::record("torrent", "start cache=%d source=%s protocols=%u connections=%u requests=%u",
                         static_cast<int>(job.storage), peer[0] ? "direct peer" : "tracker",
                         static_cast<unsigned>(protocols), d.torrent_connections, d.torrent_requests);
@@ -2412,6 +2416,37 @@ void start_seeded_playback_test() noexcept
     std::size_t length = 0;
     auto *data = input::read_bounded(request, 1024, length);
     auto probe = data ? torrent::CacheProbe::upload : torrent::CacheProbe::none;
+    int storage_override = -1;
+    if (!data)
+    {
+        request = MOVIAN_APP0 "/movian-cache-ram-test.request";
+        data = input::read_bounded(request, 1024, length);
+        if (data)
+        {
+            probe = torrent::CacheProbe::piece;
+            storage_override = 0;
+        }
+    }
+    if (!data)
+    {
+        request = MOVIAN_APP0 "/movian-cache-internal-test.request";
+        data = input::read_bounded(request, 1024, length);
+        if (data)
+        {
+            probe = torrent::CacheProbe::piece;
+            storage_override = 1;
+        }
+    }
+    if (!data)
+    {
+        request = MOVIAN_APP0 "/movian-cache-usb-test.request";
+        data = input::read_bounded(request, 1024, length);
+        if (data)
+        {
+            probe = torrent::CacheProbe::piece;
+            storage_override = 2;
+        }
+    }
     if (!data)
     {
         request = MOVIAN_APP0 "/movian-cache-piece-test.request";
@@ -2502,7 +2537,9 @@ void start_seeded_playback_test() noexcept
           info.file.size > 10 * 262144 && info.file.size <= 11 * 262144)) &&
         info.piece_length == 262144;
     std::free(data);
-    if (!fixture || settings::get().torrent_cache_path != static_cast<int>(torrent::CacheStorage::ram) ||
+    if (!fixture ||
+        (storage_override < 0 &&
+         settings::get().torrent_cache_path != static_cast<int>(torrent::CacheStorage::ram)) ||
         (!dual && protocols == (udp ? torrent::TrackerProtocols::tcp : torrent::TrackerProtocols::udp)))
     {
         append_log("Seeded playback skipped: requires loopback test descriptor, RAM and matching tracker protocol");
@@ -2528,7 +2565,7 @@ void start_seeded_playback_test() noexcept
                    diagnostics::lan_enabled() ? "Seeded diagnostics LAN 42001" :
                                                "Seeded diagnostics file fallback");
     }
-    start_torrent_download("", probe, protocols, test_mode);
+    start_torrent_download("", probe, protocols, test_mode, storage_override);
 }
 
 bool finish_torrent_download() noexcept

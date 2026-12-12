@@ -961,9 +961,18 @@ const char *serve_cache(CacheSession &job, const char *address, unsigned request
             const auto result = job.stream.read(size - 1, &byte, 1, count);
             const bool match = result == VerifiedFile::ReadResult::data && count == 1 &&
                                byte == piece[size - 1];
-            diagnostics::record("cache", "piece=0 offset=%u result=%s waiting=%d read_bytes=%zu match=%d",
+            bool ram = false;
+            long long payload = 0;
+            if (!job.stream.payload_location(ram, payload))
+            {
+                ram = false;
+                payload = 0;
+            }
+            diagnostics::record("cache",
+                                "piece=0 offset=%u result=%s waiting=%d read_bytes=%zu match=%d ram=%d payload=%lld",
                                 size - 1, problem ? problem : "published",
-                                result == VerifiedFile::ReadResult::waiting, count, match);
+                                result == VerifiedFile::ReadResult::waiting, count, match,
+                                ram ? 1 : 0, payload);
             if (!problem && !match) problem = "cache readback";
         }
         if (!problem && job.probe == CacheProbe::peers)

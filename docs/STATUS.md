@@ -4,6 +4,63 @@
 
 PS5 blocks Remote Play video output for media-player scenes, so a black Remote Play screen during playback is expected and is not a Movian video-rendering bug. Verify video and audio playback with on-console logs, decoder/renderer stats (hardware frames, PCM frames, drops) or an HDMI capture card with HDCP disabled, rather than treating a black Remote Play frame as a failure.
 
+## 2026-12-13 - Cache location RAM and internal passed; USB mounts are 0555
+
+SPEC section 2 cache location, test/native-playback from e06713e.
+The same deployed eboot covered RAM, internal storage and USB.
+Uncommitted paths: app/src/torrent.hpp VerifiedFile::payload_location,
+app/src/torrent_stream.cpp VerifiedFile::allocate, app/src/torrent_peer.cpp
+serve_cache, app/src/ui.cpp start_seeded_playback_test and
+tests/console_http_tracker.c match_or_close. The host tracker printed
+"Verified 2640741 bytes info hash ef264bd06c6a735e6f6a4e112e810ab94bb29cb3".
+Full self-check+build had already passed for this binary; build-status.json
+is in the evidence directory. Deployed eboot size 8407303, decimal CRC32
+767965172. SHA-256
+
+- eboot.bin db37b6539b072fd529539487c4baeefa2242d1de42c8a40d9481144b5d3e8dd3
+- PPSA99456.zip d78b8fc0dccf5ba56b60b9afc88eafa1b1270f7338ae158c5a972fc0cb48637e
+- tracker-rerun.elf 6705a29a4a3121e38f7b7bfd2e2353445318ead6e32057beb313a4186f5f6b55
+- movian-playback-test.request 00eacceb9f1d9bffa0da57505c618ac37ce52e005c9057e67f16d8903fa6cea7
+
+The request is 357 bytes, decimal CRC32 3427277584. Evidence is in
+E:\ps5-tools\logs\cache-location-cycle19. DNS ntoa=0 on every pass and
+settings.txt kept torrent_cache_path=0.
+
+RAM pid 241, focus 32791 (0x8017), sandbox _086, peer pid 240
+exit_value=0. RAM holds a 2097152-byte flexible mapping: start cache=0,
+ram bytes=2097152 result=0, piece=0 ram=1 payload=2097152, workers_started=1
+verified=1, and no storage mode= line. The earlier ram-syslog exit_value=d
+is not the acceptance peer.
+
+Internal pid 243, focus 49175 (0xc017), sandbox _087, peer pid 242
+exit_value=0. Internal holds the unlinked /download0 fd at payload 262144:
+start cache=1, storage mode=1 path=/download0/.movian-cache-18f0a4bfb4b7293f
+unlinked=1 errno=0, piece=0 ram=0 match=1 payload=262144, workers_started=1
+verified=1. No download0 name starting with .movian-cache- remained.
+Syslog has createApp PPSA99456, rootPath /mnt/sandbox/PPSA99456_087, EXEC
+/app0/eboot.bin and pid=242 exit_value=0.
+
+USB pid 244, focus 57367 (0xe017), sandbox _088. USB created no payload
+because /mnt/usb0, /mnt/usb1, /mnt/usb2 and /mnt/usb3 are mode 0555.
+Diagnostics recorded start cache=2, storage mode=2 path=- unlinked=0
+errno=2, and no piece=0 or ram bytes= line. movian-ps5.log says
+"Could not open a writable USB torrent cache". Syslog has createApp
+PPSA99456 and EXEC /app0/eboot.bin. download0 and /mnt/usb0 through
+/mnt/usb3 have no name starting with .movian-cache-. Removed only
+/data/homebrew/PPSA99456/movian-cache-usb-test.request and confirmed
+ENOENT, after the same removal of the internal request. eboot.bin,
+assets, sce_module, sce_sys and etahen-jailbreak-test.request stayed.
+
+The control relaunch is left running as pid 245, focus 23 (0x0017),
+sandbox _089. Its playlist start 1797117822 is newer than the USB start
+1797117700. The only line after it is the STPP bind error 13. That line
+has no storage mode= and no piece=0. settings.txt still has
+torrent_cache_path=0.
+
+Next open check is a writable filesystem at /mnt/usb0, /mnt/usb1,
+/mnt/usb2, or /mnt/usb3 so the same USB request can show path, payload
+size, and ram=0.
+
 ## 2026-12-12 - Upload speed to a throttled peer passed on PPSA99456
 
 SPEC section 2 upload speed, test/native-playback from 7a13bdb.
