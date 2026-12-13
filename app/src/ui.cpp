@@ -596,17 +596,26 @@ bool open_torrent_action(const char *path, bool video) noexcept
 {
     if (g_torrent_job.busy || !open_torrent_descriptor(path))
         return false;
-    if (!video)
-        return true;
+    int candidates = 0;
     int best = -1;
     const auto &m = g_torrent_metadata;
     for (int i = 0; i < m.count; ++i)
     {
         const auto kind = player::classify(m.files[i].path);
         if ((kind == player::Kind::ffmpeg || kind == player::Kind::mpeg1) &&
-            m.files[i].size && (best < 0 || m.files[i].size > m.files[best].size))
-            best = i;
+            m.files[i].size)
+        {
+            ++candidates;
+            if (best < 0 || m.files[i].size > m.files[best].size)
+                best = i;
+        }
     }
+    char event[96];
+    snprintf(event, sizeof event, "Torrent files=%d video_candidates=%d largest_row=%d",
+             m.count, candidates, best + 1);
+    append_log(event);
+    if (!video)
+        return true;
     if (best < 0)
     {
         screen::notify("No supported video in this torrent");
@@ -2002,9 +2011,12 @@ bool finish_plugin_page() noexcept
         g_plugin_depth = job.target + 1;
         if (g_plugin_selection[job.target] >= job.page.count)
             g_plugin_selection[job.target] = 0;
+        int remote = 0;
+        for (int i = 0; i < job.page.count; ++i)
+            if (remote_torrent_url(job.page.items[i].url)) ++remote;
         char event[96];
-        snprintf(event, sizeof event, "Plugin page depth=%d rows=%d selected=%d",
-                 g_plugin_depth, job.page.count, job.page.count ? g_plugin_selection[job.target] + 1 : 0);
+        snprintf(event, sizeof event, "Plugin page depth=%d rows=%d selected=%d remote_torrents=%d",
+                 g_plugin_depth, job.page.count, job.page.count ? g_plugin_selection[job.target] + 1 : 0, remote);
         append_log(event);
         if (job.action == PluginJob::Action::repository ||
             job.action == PluginJob::Action::repository_refresh)

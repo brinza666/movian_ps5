@@ -39,6 +39,19 @@ for (const count of [0, 15, 16, 17, 31, 32, 48]) {
         assert.deepStrictEqual(rows, Array.from({length: count + asyncRows}, (_, i) => 'row:' + i));
     }
 }
+const broken = 'torrent:browse:http://rutor.info//d.rutor.info/download/42';
+const fixed = 'torrent:browse:http://d.rutor.info/download/42';
+const unchanged = [fixed, broken + '?a=1', broken.replace('d.rutor.info', 'other.invalid')];
+const emitLinks = `
+    require('movian/service').create('Test', 'test', 'video', true);
+    new (require('movian/page').Route)('test', function (page) {
+        ${JSON.stringify([broken, ...unchanged])}.forEach(function (uri) {
+            page.appendItem(uri, 'directory', {});
+        });
+    });`;
+assert.deepStrictEqual(walk(emitLinks, '{"id":"RuTor.org"}'), [fixed, ...unchanged]);
+assert.deepStrictEqual(walk(emitLinks), [broken, ...unchanged]);
+
 if (process.argv[2]) {
     const read = name => require('child_process').execFileSync('unzip', ['-p', process.argv[2], name], {encoding:'utf8'});
     const script = read('RuTor.org.js'), manifest = read('plugin.json');

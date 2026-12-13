@@ -451,7 +451,11 @@
                 haveMore: function (available) { more = !!available; },
                 appendItem: function (uri, type, metadata) {
                     if (items.length < 17) {
-                        appendRow({url: String(uri), type: String(type),
+                        // RuTor 0.3.3.5 prepends BASE_URL to scheme-relative download links.
+                        var link = String(uri);
+                        if (Plugin.id === 'RuTor.org')
+                            link = link.replace(/^(torrent:browse:https?:\/\/)rutor\.info\/\/(d\.rutor\.info\/download\/[0-9]+)$/, '$1$2');
+                        appendRow({url: link, type: String(type),
                                     title: richText(metadata && metadata.title || uri),
                                     icon: String(metadata && metadata.icon || ''),
                                     detail: richText(metadata && (metadata.description || metadata.synopsis) || '')});

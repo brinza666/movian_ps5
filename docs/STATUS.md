@@ -1,5 +1,64 @@
 # Status
 
+## 2026-12-13 - Live RuTor category to torrent file list on PPSA99456
+
+Phase 3/4, SPEC sections 2 and 3. Branch test/native-playback from abf3c58.
+The unmodified RuTor.org 0.3.3.5 plugin reached a live film release and
+opened its one-file video descriptor with the controller. No LAN fixture
+or domain override. Next test playback of a cleared video from a live
+release with fresh decoder, PCM and seek evidence. No peer transfer,
+playback, magnet or authenticated fetch claim in this test.
+
+WSL M7 showtime 7.0.273, profile and cache backed up before launch.
+~/.cache/movian/log/movian-0.log recorded RuTor.org:category:/top:Top
+at 23:33:05.612, GET /top and HTTP 200 at 23:33:05.709. Desktop closed.
+Desktop release selection was not observed. Installed RuTor.org.js lines
+484-540, 772-798 and 832-876 implement category, list and torrent handoff.
+Replaying the live response in the native JS host showed BASE_URL
+prepended to a scheme-relative download link. WSL GET returned 404
+(9 bytes) for that path and 200 application/x-bittorrent (14720 bytes)
+for the download host. app/assets/plugins/host.js repairs only this
+plugin's exact rutor.info double-host browse pattern with a numeric ID.
+tests/plugin_rows.js checks isolation, query preservation and valid links.
+app/src/ui.cpp counts HTTP(S) torrent links and nonempty video candidates
+by extension, with a one-based largest row or zero. Browse keeps row 1.
+
+Host node tests/plugin_rows.js ~/.hts/showtime/installedplugins/rutorm.zip
+passed, including 20 offline releases. Full self-check+build exit 0 at
+23:34:21 and 23:36:56 local. unzip -tq passed. SHA-256 values follow.
+
+- Prior eboot 7e65ca9e4a8c4c793324aeabeea7ff202a6277f68dae3b8a4cdf132e3dd7f316
+- Prior ZIP b196b067db5b4bf3d878ee19376aa420ba6ea05515ed05283a7cc856f36bb803
+- Both tested eboots c208f27322881c86b4cf927fd06e2634244bccc421aead3bfc990fc24e63ec44
+- Before repair ZIP 87be074609039726ed4f5b033cf53355acbea5fc03bc2ec43eda73113fcda681
+- Final ZIP 6890c1006a29f78aad06c9119ea7a77757a81b4ff4119e2d7f47b16764ad02af
+- Final host.js 9ea5b3dc26dba5429fedc859a6ebd645045cd2c20fe9dccf9cf25d6bc1a8db02
+
+All upload jobs done. CRC32 eboot 1055422635 (8444503 bytes), host.js
+3010016574, same rutorm.zip as previous test 1363014311 and temporary
+tosaccepted 2212294583. Staged plugin and test setting in plugins-v23.
+PID 129 RP 5 from Home L1 Up Up R3, Down Cross for Top, Cross on first
+release then Cross on first link. /download0/movian-ps5.log reported
+Could not fetch torrent descriptor at 1797201327. After host.js update
+PID 130 RP 6 repeated this sequence. Depth 3 had four rows and one
+remote torrent. At 1797201451 the file list opened with eight files,
+zero video candidates and a 14720-byte RuTor.org.torrent.
+
+PID 131 app 24599, same plugin entry then Down four times and Cross
+for /kino, Cross for first release, Cross for descriptor. plugin-http.log
+HTTP 200 sizes 258717, 95600 and 43403. Descriptor size 490452 bytes.
+movian-ps5.log recorded
+
+    1797201480 Plugin page depth=3 rows=9 selected=1 remote_torrents=1
+    1797201486 v59 opened torrent file list
+    1797201486 Torrent files=1 video_candidates=1 largest_row=1
+
+CLI klog EXEC /app0/eboot.bin. RP frame 0.16 black, 49 ms old.
+Stopped RP. Removed staging files and temporary plugin, descriptor
+and setting (FTP DELE after helper refused sandbox rm). Verified clean
+directories. Final relaunch PID 132 app 32791, playlist start 1797201526,
+DNS ntoa=0 under /mnt/sandbox/PPSA99456_001/download0.
+
 ## 2026-12-13 - RuTor controller pagination and LAN playback start
 
 Phase 3/4, SPEC section 2, test/native-playback from dcd1c91.
