@@ -668,8 +668,11 @@ bool Server::start(uint16_t port, const std::string &address) {
     p.worker_created = true; return true;
 }
 bool Server::connect_peer(const std::string &ipv4, uint16_t port) {
-    stop();
     auto &p = *impl_;
+    const auto peer = ipv4 + ":" + std::to_string(static_cast<unsigned>(port));
+    // A redial to the same bridge is a new connection to the same server.
+    const bool redial = p.outbound && p.outbound_peer == peer;
+    stop();
     sockaddr_in sa{};
     sa.sin_family = AF_INET;
     sa.sin_port = htons(port);
@@ -681,7 +684,7 @@ bool Server::connect_peer(const std::string &ipv4, uint16_t port) {
         failure = "STPP requires a numeric IPv4 address";
     else if (!port)
         failure = "STPP requires a nonzero port";
-    else if (!entropy(p.instance.data(), p.instance.size()))
+    else if (!redial && !entropy(p.instance.data(), p.instance.size()))
         failure = "STPP instance entropy unavailable";
     else {
         const int fd = socket(AF_INET, SOCK_STREAM, 0);
@@ -703,7 +706,7 @@ bool Server::connect_peer(const std::string &ipv4, uint16_t port) {
                 p.outbound_fd = fd;
                 p.outbound = true;
                 p.outbound_port = port;
-                p.outbound_peer = ipv4 + ":" + std::to_string(static_cast<unsigned>(port));
+                p.outbound_peer = peer;
             }
         }
     }

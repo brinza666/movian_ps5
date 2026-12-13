@@ -4,6 +4,45 @@
 
 PS5 blocks Remote Play video output for media-player scenes, so a black Remote Play screen during playback is expected and is not a Movian video-rendering bug. Verify video and audio playback with on-console logs, decoder/renderer stats (hardware frames, PCM frames, drops) or an HDMI capture card with HDCP disabled, rather than treating a black Remote Play frame as a failure.
 
+## 2026-12-13 - STPP v3 identity across live bridge reconnects passed on PPSA99456
+
+SPEC section 3, test/native-playback from b6d066e. The [file test](PORT_LOG.md#2026-12-12--stpp-v3-handshakes)
+used an isolated server. This run used the title's live property server.
+app/src/stpp.cpp keeps its instance ID when redialing the same paired
+endpoint. tests/stpp_server.cpp checks modern to native reconnect and
+a different ID after an explicit stop. Full self-check+build passed at
+08:19:07 local, exit 0. ZIP integrity passed. SHA-256 follows.
+
+- Prior eboot b136c638614a4f9f48cd97e42bc77a697db6f5f1c7306de3b4cdb5d838dda5ed
+- Prior ZIP 2e3329c7d5d9494f0f3f7d3d805635027be6606c1c903497d2324b54d95cd9b4
+- Tested eboot c0a96f69177cc91bb6be2d4e406386e9fc38d3eefb362100df6fc641f27f2aae
+- Tested ZIP 84b3b1111466969373306f4da3f7d333521a10c7f40bbd263ffd05ced4b054a9
+
+Stopped PID 115. Upload cbad2c5f-6d0e-4953-a9d7-6d1186b56dbc completed,
+8426519 bytes and CRC32 4194859521 matched. CLI klog empty. Syslog showed
+createApp PPSA99456 and PID 116 EXEC /app0/eboot.bin, focus 24599.
+Helper upload refused the sandbox request path. FTP 2121 supplied the
+one-shot movian-stpp-bridge.request in /download0. It was consumed.
+movian-dns.txt logged outbound connected=1 to 192.168.10.115:42111.
+
+The first viewer timed out without its skin resources. Used the unmodified
+[WSL M7 7.0.273 binary](STPP_V60_NATIVE.md) with matching SHA-256 under
+build/stpp4/m7, its usr/share/showtime mapped by proot and a disposable
+profile. After a busy relay port, ran tests/console_stpp.py --relay-port
+43441 --viewer 42000 with the Windows relay forwarding two sequential
+title sockets to WSL loopback. M7 sent an unmasked hello then a 26-byte
+subscription. The modern websocket-client sent a masked hello. Both
+received v3 with the same nonzero instance ID. SHA-256 of that ID was
+51c550ba66999cf3f689de86b36048c88446e8383f4e1d3afdaaf4e64e177523.
+
+Evidence in E:\ps5-tools\logs\stpp-cycle9 (relay.py, relay.log, client.log,
+dns116.txt, klog.txt, eboot.bin) and build/stpp4/cycle9/viewer2.log.
+Remote Play frame 0.4 was black at 146 ms. Stopped the stream and viewer.
+Control PID 117, focus 32791, logged ntoa=0, title access disabled and
+no outbound connection. Direct listener still failed with bind errno 13.
+The fixture ended after hello without forwarding subscriptions. Next
+resolve exported page children and verify a pushed change without polling.
+
 ## 2026-12-13 - Controlled STPP discovery and selection passed on PPSA99456
 
 SPEC section 3, test/native-playback from 05967dc. app/src/stpp.{hpp,cpp}

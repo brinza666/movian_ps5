@@ -119,7 +119,6 @@ static void prove_outbound() {
     assert(::poll(&ready, 1, 2000) > 0);
     const int fd = accept(listener, nullptr, nullptr);
     assert(fd >= 0);
-    close(listener);
     Client peer(fd, true);
     const bool nonzero = peer.instance != decltype(peer.instance){};
     assert(nonzero);
@@ -136,6 +135,20 @@ static void prove_outbound() {
     graph.nodes.back().integer = 42;
     assert(server.publish(graph));
     assert(get32(peer.notification(3, 1), 6) == 42);
+    assert(shutdown(peer.fd, SHUT_RDWR) == 0);
+    for (int i = 0; i < 100 && server.port(); ++i)
+        std::this_thread::sleep_for(std::chrono::milliseconds(20));
+    assert(!server.port());
+    assert(server.connect_peer("127.0.0.1", bridge));
+    assert(::poll(&ready, 1, 2000) > 0);
+    Client native(accept(listener, nullptr, nullptr), false);
+    assert(native.instance == peer.instance);
+    server.stop();
+    assert(server.connect_peer("127.0.0.1", bridge));
+    assert(::poll(&ready, 1, 2000) > 0);
+    Client fresh(accept(listener, nullptr, nullptr), true);
+    assert(fresh.instance != peer.instance);
+    close(listener);
     server.stop();
     assert(!server.port());
 }
