@@ -2447,6 +2447,13 @@ void start_seeded_playback_test() noexcept
             storage_override = 2;
         }
     }
+    bool budget_probe = false;
+    if (!data)
+    {
+        request = MOVIAN_APP0 "/movian-cache-budget-test.request";
+        data = input::read_bounded(request, 1024, length);
+        if (data) budget_probe = true;
+    }
     if (!data)
     {
         request = MOVIAN_APP0 "/movian-cache-piece-test.request";
@@ -2564,6 +2571,14 @@ void start_seeded_playback_test() noexcept
         append_log(paired ? "Seeded diagnostics pairing requested" :
                    diagnostics::lan_enabled() ? "Seeded diagnostics LAN 42001" :
                                                "Seeded diagnostics file fallback");
+    }
+    if (budget_probe)
+    {
+        append_log(torrent::probe_cache_budget() ? "cache budget probe passed" :
+                                                    "cache budget probe failed");
+        diagnostics_deadline = 0;
+        diagnostics::enable(false);
+        return;
     }
     start_torrent_download("", probe, protocols, test_mode, storage_override);
 }

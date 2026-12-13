@@ -163,4 +163,6 @@ bool download(const char *descriptor, const char *peer, char (&path)[384],
               std::atomic<bool> &cancel, std::atomic<unsigned> &progress,
               char *error, std::size_t error_size, VerifiedFile &stream,
               CacheStorage storage = CacheStorage::ram, TransferOptions options = {}) noexcept;
+// 32 MiB RAM, 8 MiB pieces, 50% read-ahead, 75% preload. Host and console share this path.
+bool probe_cache_budget() noexcept;
 }

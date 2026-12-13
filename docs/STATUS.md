@@ -4,6 +4,52 @@
 
 PS5 blocks Remote Play video output for media-player scenes, so a black Remote Play screen during playback is expected and is not a Movian video-rendering bug. Verify video and audio playback with on-console logs, decoder/renderer stats (hardware frames, PCM frames, drops) or an HDMI capture card with HDCP disabled, rather than treating a black Remote Play frame as a failure.
 
+## 2026-12-13 - 32 MiB cache budget, read-ahead and preload passed
+
+SPEC section 2 "PS5 cache size, read-ahead and preload", test/native-playback
+from d82820f plus this change. `probe_cache_budget()` opens a 32 MiB RAM
+cache with 8 MiB pieces, 50% read-ahead and 75% preload, then returns
+before `start_torrent_download`. Host self-check still printed "Custom
+cache: configured budget, startup preload, read-ahead range and retained
+history passed". Full self-check+build passed 2026-12-13T02:04:54 local,
+exit 0, mode self-check+build. Evidence is in
+E:\ps5-tools\logs\cache-budget-cycle27. SHA-256
+
+- previous eboot.bin db37b6539b072fd529539487c4baeefa2242d1de42c8a40d9481144b5d3e8dd3
+- eboot.bin fc13681ce33c2217edd448329a3177438288cb9a3fba9cb3615729d05726d2cf
+- PPSA99456.zip 2e55f03a30d36b6b1b35b6df210e37a64ee66b7f024c9fef88e8babe994bd1ee
+- movian-cache-budget-test.request 00eacceb9f1d9bffa0da57505c618ac37ce52e005c9057e67f16d8903fa6cea7
+
+The new eboot is 8409175 bytes, decimal CRC32 2483126160, and the
+deployed `/data/homebrew/PPSA99456/eboot.bin` files_hash matched that
+CRC32. The request is 357 bytes. settings.txt stayed
+torrent_cache_path=0, torrent_cache_mib=0, torrent_read_ahead=100,
+torrent_preload=-1, remote_diagnostics=0. DNS reported ntoa=0. download0
+and /mnt/usb0 through /mnt/usb3 had no name starting with .movian-cache-.
+
+Probe launch pid 252, focus 32791 (0x8017), sandbox
+/mnt/sandbox/PPSA99456_089, kstuff.elf pid 83. Playlist start 1797124002.
+remote-diagnostics.log recorded ram bytes=33554432 result=0,
+capacity=33554432 piece=8388608 slots=4 ahead=2 preload=3, budget startup
+piece=0 can_start=0, piece=1 can_start=0, piece=2 can_start=1, budget
+startup extra=0, budget playback claim=3, budget playback extra=0, budget
+forward claim=4, budget retained=1 evicted=1, and unmap bytes=33554432
+rc=0. movian-ps5.log recorded v52 torrent RAM allocate bytes=33554432
+rc=0 and cache budget probe passed. After that playlist start the log
+has no announce, no piece=0 offset=, and no storage mode= line. Syslog
+has rootPath /mnt/sandbox/PPSA99456_089 and EXEC /app0/eboot.bin for pid
+252. The Remote Play frame was black, 1280x720.
+
+The request was deleted and files_stat returned errno 2. The control
+relaunch is left running as pid 253, focus 40983 (0xA017), same sandbox.
+Its playlist start 1797124143 is newer than the probe start. The only
+line after it is the STPP bind error 13. That launch has no budget line
+and no cache budget probe line.
+
+Connection limit, requests, block timeout, and retracker add, replace
+and remove already passed on 2026-12-12. Next open check is the SPEC
+section 2 row "Bundled default tracker list".
+
 ## 2026-12-13 - USB cache location passed on a writable exfat
 
 SPEC section 2 USB cache location, test/native-playback from 9f9e2b7.

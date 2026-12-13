@@ -218,6 +218,74 @@ bool VerifiedFile::open_cache(std::uint64_t total, std::uint32_t piece_size, Cac
     return true;
 }
 
+bool probe_cache_budget() noexcept
+{
+    constexpr std::uint32_t piece_size = 8388608;
+    constexpr std::uint64_t total = 19100857385ULL;
+    VerifiedFile file;
+    unsigned char *piece = nullptr;
+    const auto fail = [&]() noexcept {
+        std::free(piece);
+        piece = nullptr;
+        return false;
+    };
+    if (!file.open_cache(total, piece_size, CacheStorage::ram, CacheOptions{32, 50, 75}))
+        return false;
+    piece = static_cast<unsigned char *>(std::malloc(piece_size));
+    if (!piece) return false;
+    std::memset(piece, 0x69, piece_size);
+    constexpr unsigned char ebml[] = {0x1a, 0x45, 0xdf, 0xa3};
+    std::memcpy(piece, ebml, sizeof ebml);
+    std::uint32_t index = 0;
+    for (unsigned first = 0; first < 3; ++first)
+    {
+        if (!file.claim_piece(nullptr, 0, index) || index != first) return fail();
+        if (!file.publish_piece(index, piece, piece_size)) return fail();
+        const int can_start = file.can_start_mkv() ? 1 : 0;
+        if (can_start != (first == 2)) return fail();
+#if defined(__PROSPERO__)
+        diagnostics::record("cache", "budget startup piece=%u can_start=%d", first, can_start);
+#endif
+    }
+    if (file.claim_piece(nullptr, 0, index)) return fail();
+#if defined(__PROSPERO__)
+    diagnostics::record("cache", "budget startup extra=0");
+#endif
+    unsigned char bytes[8]{};
+    std::size_t count = 0;
+    if (file.read(2ULL * piece_size, bytes, sizeof bytes, count) != VerifiedFile::ReadResult::data)
+        return fail();
+    if (!file.claim_piece(nullptr, 0, index) || index != 3) return fail();
+#if defined(__PROSPERO__)
+    diagnostics::record("cache", "budget playback claim=3");
+#endif
+    if (!file.publish_piece(3, piece, piece_size)) return fail();
+    if (file.claim_piece(nullptr, 0, index)) return fail();
+#if defined(__PROSPERO__)
+    diagnostics::record("cache", "budget playback extra=0");
+#endif
+    if (file.read(3ULL * piece_size, bytes, sizeof bytes, count) != VerifiedFile::ReadResult::data)
+        return fail();
+    if (!file.claim_piece(nullptr, 0, index) || index != 4) return fail();
+#if defined(__PROSPERO__)
+    diagnostics::record("cache", "budget forward claim=4");
+#endif
+    if (!file.publish_piece(4, piece, piece_size)) return fail();
+    if (file.read(piece_size, bytes, sizeof bytes, count) != VerifiedFile::ReadResult::data ||
+        count != sizeof bytes ||
+        std::memcmp(bytes, "\x1a\x45\xdf\xa3\x69\x69\x69\x69", sizeof bytes) != 0)
+        return fail();
+    if (file.read(0, bytes, sizeof bytes, count) != VerifiedFile::ReadResult::waiting || count != 0)
+        return fail();
+#if defined(__PROSPERO__)
+    diagnostics::record("cache", "budget retained=1 evicted=1");
+#endif
+    std::free(piece);
+    piece = nullptr;
+    file.reset();
+    return true;
+}
+
 bool VerifiedFile::uses_cache() const noexcept
 {
     return state_.load(std::memory_order_acquire) != State::idle && piece_size_ != 0;

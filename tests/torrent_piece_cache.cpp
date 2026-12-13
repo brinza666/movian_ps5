@@ -114,4 +114,5 @@ int main()
     assert(cache.publish_piece(index, piece.data(), piece.size()));
     assert(cache.can_start_mkv() && !cache.claim_piece(nullptr, 0, index));
     std::puts("Custom cache: configured budget, startup preload, read-ahead range and retained history passed");
+    assert(movian::torrent::probe_cache_budget());
 }
