@@ -2575,14 +2575,16 @@ bool is_list_fixture(const char *path) noexcept
     return false;
 }
 
-bool probe_inline_plugin(const char *archive) noexcept
+bool probe_metainfo_plugin(const char *archive, const char *id) noexcept
 {
     plugins::Plugin plugin{};
     plugins::Page page{};
     char error[160]{}, path[384];
+    char route[64];
+    std::snprintf(route, sizeof route, "%s:open", id);
     return plugins::inspect_package(archive, plugin) &&
-           !std::strcmp(plugin.id, "movian-inline-test") &&
-           plugins::open(plugin, "movian-inline-test:open", page, error, sizeof error) &&
+           !std::strcmp(plugin.id, id) &&
+           plugins::open(plugin, route, page, error, sizeof error) &&
            page.count == 1 && !std::strcmp(page.items[0].type, "torrent-file") &&
            !std::strcmp(page.items[0].url, "#torrent-file") &&
            plugins::torrent_path(plugin, path, sizeof path) &&
@@ -2592,14 +2594,20 @@ bool probe_inline_plugin(const char *archive) noexcept
 
 void start_seeded_playback_test() noexcept
 {
-    constexpr char inline_archive[] = MOVIAN_APP0 "/movian-inline-test.zip";
-    if (auto *file = std::fopen(inline_archive, "rb"))
+    for (const char *id : {"movian-inline-test", "movian-fetch-test"})
     {
-        std::fclose(file);
-        append_log(probe_inline_plugin(inline_archive) ?
-                   "inline plugin route imported 3 rows, shared/seeded.mp4" :
-                   "inline plugin fixture mismatch");
-        return;
+        char archive[128];
+        std::snprintf(archive, sizeof archive, MOVIAN_APP0 "/%s.zip", id);
+        if (auto *file = std::fopen(archive, "rb"))
+        {
+            std::fclose(file);
+            char message[128];
+            std::snprintf(message, sizeof message, "%s plugin %s", id,
+                          probe_metainfo_plugin(archive, id) ?
+                          "route imported 3 rows, shared/seeded.mp4" : "fixture mismatch");
+            append_log(message);
+            return;
+        }
     }
     if (auto *file = std::fopen(MOVIAN_APP0 "/movian-video-test.torrent", "rb"))
     {

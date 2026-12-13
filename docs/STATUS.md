@@ -1,5 +1,46 @@
 # Status
 
+## 2026-12-13 - HTTP-fetched plugin metainfo passed on PPSA99456
+
+SPEC section 2, test/native-playback from ecc5a5f. app/src/ui.cpp
+runs the optional movian-fetch-test:open route from a separate ZIP.
+The API v2 plugin fetches binary metainfo via movian/http and base64
+encodes response.bytes for the existing inline redirect. This covers
+direct route execution. Controller navigation and direct HTTP torrent
+URI handling remain unverified. Next test controlled magnet resolution.
+
+Run python3 -B tests/console_shared.py (loopback passed), then
+python3 -B tests/console_inline.py --fetch. Upload build/movian-fetch-test.zip
+alongside eboot.bin. On Windows run tests/console_metainfo.py with
+build/movian-shared-test.request as its argument before launching.
+Full self-check+build passed at 14:10:04 local, exit 0. ZIP integrity
+passed and archived eboot matched. SHA-256 values follow.
+
+- Prior eboot 722c7a85d0332ea33249b96b553f36bdc4a46e7c164d3caddd98ee3f7973db23
+- Prior ZIP 12bff076550d138043edc4e5cbd5e50bd89c88049b9d6eca23c317f859b4ba04
+- Tested eboot 8705cb687d9ec4c58e8a50e783b488a96d704a6add9987181d2b6fd507541325
+- Tested ZIP fa3642ca2c811a4d767c8a06e42aa9fdec5e5d6979a988f61332ec5e8c83b9f6
+- Plugin ZIP d209e78f78832ce4a8de01848a79837cceb27a84edbbda2316d3897c8131a726
+
+Both jobs done. Remote sizes and CRC32 matched for eboot (8434887,
+1334478191) and plugin (828, 1451060064). CLI klog inconclusive.
+Syslog showed createApp PPSA99456 and EXEC /app0/eboot.bin, PID 120,
+app ID 24599. DNS ntoa=0, access disabled. Server saw one GET
+/shared.torrent from 192.168.10.238 at 14:10:49. Under /download0,
+plugin-http.log and movian-ps5.log recorded
+
+    v52 movian-fetch-test HTTP status=200 rc=0 bytes=442 ms=3
+    1797167451 movian-fetch-test plugin route imported 3 rows, shared/seeded.mp4
+
+plugins-v23/movian-fetch-test.torrent was absent before launch, then
+mtime 1797167451. Reconstructed via helper xxd and checked with
+python3 -B tests/console_inline.py build/fetch-120.torrent. All 442 bytes
+matched, including info SHA-1 2c78cbda5d3ed7020a73de701b549d792a45db6a.
+Remote Play 43 frame 0.4 was black at 148 ms. UI appearance unverified.
+Stopped stream, removed plugin ZIP and confirmed absence. Cache remains.
+Both launches and intervening stop returned HTTP 502. Focus confirmed
+exit between runs and PID 121 restarted without the probe at 1797167498.
+
 ## 2026-12-13 - Inline plugin metainfo passed on PPSA99456
 
 SPEC section 2, test/native-playback from 711dc8c. In app/src/ui.cpp
