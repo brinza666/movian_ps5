@@ -256,7 +256,7 @@ bool peer_endpoint(const char *address, sockaddr_in &target)
 }
 
 bool open_peer(Peer &peer, const char *address, const unsigned char (&info_hash)[20], const char (&id)[21],
-               char *error, std::size_t error_size)
+               char *error, std::size_t error_size, bool metadata = false)
 {
     sockaddr_in target{};
     if (!peer_endpoint(address, target))
@@ -300,6 +300,7 @@ bool open_peer(Peer &peer, const char *address, const unsigned char (&info_hash)
     }
     unsigned char handshake[68]{};
     handshake[0] = 19;
+    if (metadata) handshake[25] = 0x10;
     std::memcpy(handshake + 1, "BitTorrent protocol", 19);
     std::memcpy(handshake + 28, info_hash, 20);
     std::memcpy(handshake + 48, id, 20);
@@ -308,6 +309,7 @@ bool open_peer(Peer &peer, const char *address, const unsigned char (&info_hash)
         handshake[0] != 19 || std::memcmp(handshake + 1, "BitTorrent protocol", 19) ||
         std::memcmp(handshake + 28, info_hash, 20))
         return fail(error, error_size, "Peer handshake failed or info hash did not match");
+    if (metadata) return (handshake[25] & 0x10) != 0;
     unsigned char interested[] = {0, 0, 0, 1, 2};
     return peer.transfer(interested, sizeof interested, true, deadline) ||
            fail(error, error_size, "Could not send BitTorrent interest");
@@ -1293,6 +1295,63 @@ bool cached_path(const char *descriptor, char (&result)[384]) noexcept
     (void)descriptor; (void)result;
     return false;
 #endif
+}
+
+bool resolve_magnet(const char *uri, const char *address, Metadata &result) noexcept
+{
+#if defined(MOVIAN_HAVE_FFMPEG) || defined(MOVIAN_TORRENT_TEST)
+    char hex[41];
+    if (!magnet_hash(uri, hex)) return false;
+    unsigned char expected[20], actual[20];
+    for (unsigned i = 0; i < 20; ++i)
+    {
+        unsigned value;
+        if (std::sscanf(hex + 2 * i, "%2x", &value) != 1) return false;
+        expected[i] = static_cast<unsigned char>(value);
+    }
+    std::atomic<bool> cancel{false};
+    Peer peer{-1, cancel};
+    if (!open_peer(peer, address, expected, "-MV0001-000000000001", nullptr, 0, true)) return false;
+    const auto deadline = now_ms() + io_timeout_ms;
+    unsigned char packet[block_size + 512];
+    auto send_extension = [&](unsigned char id, const char *body) {
+        const auto n = std::strlen(body);
+        put32(packet, n + 2);
+        packet[4] = 20;
+        packet[5] = id;
+        std::memcpy(packet + 6, body, n);
+        return peer.transfer(packet, n + 6, true, deadline);
+    };
+    if (!send_extension(0, "d1:md11:ut_metadatai1eee")) return false;
+    std::size_t bytes = 0;
+    for (int frames = 0; frames < 32; ++frames)
+    {
+        if (!peer.transfer(packet, 4, false, deadline)) return false;
+        const auto n = get32(packet);
+        if (n > sizeof packet || !peer.transfer(packet, n, false, deadline)) return false;
+        if (n < 2 || packet[0] != 20) continue;
+        auto *body = reinterpret_cast<char *>(packet + 2);
+        if (!bytes && packet[1] == 0)
+        {
+            unsigned char id;
+            if (!metadata_offer(body, n - 2, id, bytes) ||
+                !send_extension(id, "d8:msg_typei0e5:piecei0ee")) return false;
+        }
+        else if (bytes && packet[1] == 1)
+        {
+            if (!metadata_payload(body, n - 2, bytes)) return false;
+            auto *info = packet + n - bytes;
+            if (!sha1(info, bytes, actual) || std::memcmp(actual, expected, 20)) return false;
+            std::memmove(packet + 7, info, bytes);
+            std::memcpy(packet, "d4:info", 7);
+            packet[7 + bytes] = 'e';
+            return inspect_bytes(reinterpret_cast<char *>(packet), bytes + 8, result);
+        }
+    }
+#else
+    (void)uri; (void)address; (void)result;
+#endif
+    return false;
 }
 
 bool download(const char *descriptor, const char *address, char (&path)[384],

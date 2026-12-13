@@ -1,5 +1,52 @@
 # Status
 
+## 2026-12-13 - Controlled magnet metadata passed on PPSA99456
+
+SPEC section 2, phase 3, test/native-playback from 1192d29.
+app/src/torrent.cpp, torrent.hpp and torrent_peer.cpp implement a
+single BEP 9 piece (up to 16384 bytes) with BEP 10 negotiation and
+SHA-1 verification before parsing. app/src/ui.cpp exercises it on
+startup only with a separate movian-magnet-test.request in /app0.
+This direct peer test covers a hex BTIH and in-memory file list.
+Normal plugin magnet navigation still displays the hash. Multi-piece
+metadata, peer discovery from magnets and magnet playback remain open.
+Next controlled discovery test is IPv4 DHT with a private control.
+
+Reference [TorrServer MatriX.151 pin](PORT_LOG.md#2026-12-12--controlled-http-tracker)
+and [tsynik/torrent v1.2.34 connection.go](https://github.com/tsynik/torrent/blob/v1.2.34/connection.go)
+(requestMetadataPiece and peer extension IDs). No desktop parity claim.
+
+Run python3 -B tests/console_shared.py in WSL (loopback passed).
+On Windows run tests/console_magnet.py with build/movian-shared-test.request
+as argument before launch. The listener on 192.168.10.115:48645 checked
+both handshakes and requests from 192.168.10.238, using extension IDs 7
+and 1. E:\ps5-tools\logs\magnet14.out records two 390-byte responses.
+Changing seeded.mp4 to edited.mp4 produced SHA-1
+261f5f4a1adb4e4acfa938002c02d6f7685023ed. The second response matched
+the magnet. File sizes checked in order were 37, 2640741 and 19 bytes.
+Under /download0, movian-ps5.log recorded
+
+    1797167777 magnet rejected first, verified 2c78cbda5d3ed7020a73de701b549d792a45db6a shared/a.txt seeded.mp4 z.txt
+
+Full self-check+build passed 14:15:01 local, exit 0. ZIP integrity
+and archived eboot checked. SHA-256 values follow.
+
+- Prior eboot 8705cb687d9ec4c58e8a50e783b488a96d704a6add9987181d2b6fd507541325
+- Prior ZIP 797861db2942cf2b3c7442d1e4b92c75a12c02085d4a4908065a2fb6f7689f93
+- Tested eboot ed01470365b094318676642377fab01551fa4f8ed969e8a4c1961842e30d2cf3
+- Tested ZIP d879bbef39011fef4cbd9e84144a8f105d4524aa082b80028e2eccbeffd78340
+
+Both eboot jobs reported refusal (0). Installed size 8439639 and CRC32
+2859182637 matched. Independent download to logs\cycle14-readback
+matched the tested SHA-256. Request job done (6 bytes, CRC32 178315405).
+Both launches returned HTTP 502. Focus confirmed PID 122 app 40983,
+syslog createApp PPSA99456 and <122> EXEC /app0/eboot.bin. CLI klog
+inconclusive. DNS ntoa=0, access disabled, STPP bind still 13.
+Removed request, verified absence and stopped title. PID 123 app 49175
+restarted at 1797167816 without the probe.
+Remote Play repeatedly reported in_use after cooldown. rp_frame returned
+404 no_session. No screenshot or visual confirmation was available.
+
 ## 2026-12-13 - HTTP-fetched plugin metainfo passed on PPSA99456
 
 SPEC section 2, test/native-playback from ecc5a5f. app/src/ui.cpp

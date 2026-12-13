@@ -622,6 +622,71 @@ bool local_path(const char *descriptor, const File &file, char (&result)[384]) n
            info.st_size >= 0 && static_cast<std::uint64_t>(info.st_size) == file.size;
 }
 
+// BEP 10 extension negotiation and BEP 9 single-piece metadata.
+bool metadata_offer(const char *data, std::size_t size, unsigned char &id, std::size_t &bytes) noexcept
+{
+    Reader r{data, data + size};
+    std::uint64_t extension = 0, length = 0;
+    if (!r.take('d')) return false;
+    while (!r.take('e'))
+    {
+        Slice key;
+        if (!r.text(key)) return false;
+        if (key.equals("metadata_size"))
+        {
+            if (length || !r.integer(length) || !length || length > 16384) return false;
+        }
+        else if (key.equals("m"))
+        {
+            if (!r.take('d')) return false;
+            while (!r.take('e'))
+            {
+                if (!r.text(key)) return false;
+                if (key.equals("ut_metadata"))
+                {
+                    if (extension || !r.integer(extension) || !extension || extension > 255) return false;
+                }
+                else if (!r.skip()) return false;
+            }
+        }
+        else if (!r.skip()) return false;
+    }
+    id = static_cast<unsigned char>(extension);
+    bytes = length;
+    return id && bytes && r.at == r.end;
+}
+
+bool metadata_payload(const char *data, std::size_t size, std::size_t bytes) noexcept
+{
+    if (!bytes || bytes >= size) return false;
+    Reader r{data, data + size - bytes};
+    bool type = false, piece = false, total = false;
+    if (!r.take('d')) return false;
+    while (!r.take('e'))
+    {
+        Slice key;
+        std::uint64_t value;
+        if (!r.text(key)) return false;
+        if (key.equals("msg_type"))
+        {
+            if (type || !r.integer(value) || value != 1) return false;
+            type = true;
+        }
+        else if (key.equals("piece"))
+        {
+            if (piece || !r.integer(value) || value != 0) return false;
+            piece = true;
+        }
+        else if (key.equals("total_size"))
+        {
+            if (total || !r.integer(value) || value != bytes) return false;
+            total = true;
+        }
+        else if (!r.skip()) return false;
+    }
+    return type && piece && total && r.at == r.end;
+}
+
 bool magnet_hash(const char *uri, char (&hash)[41]) noexcept
 {
     constexpr char prefix[] = "xt=urn:btih:";

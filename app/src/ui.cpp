@@ -2594,6 +2594,23 @@ bool probe_metainfo_plugin(const char *archive, const char *id) noexcept
 
 void start_seeded_playback_test() noexcept
 {
+    if (auto *file = std::fopen(MOVIAN_APP0 "/movian-magnet-test.request", "rb"))
+    {
+        std::fclose(file);
+        constexpr auto uri = "magnet:?xt=urn:btih:2c78cbda5d3ed7020a73de701b549d792a45db6a";
+        constexpr auto peer = "192.168.10.115:48645";
+        torrent::Metadata files{};
+        // The controlled peer sends a modified name first, then the original info.
+        const bool rejected = !torrent::resolve_magnet(uri, peer, files);
+        const bool match = torrent::resolve_magnet(uri, peer, files) && files.count == 3 &&
+            !std::strcmp(files.files[0].path, "shared/a.txt") && files.files[0].size == 37 &&
+            !std::strcmp(files.files[1].path, "shared/seeded.mp4") && files.files[1].size == 2640741 &&
+            !std::strcmp(files.files[2].path, "shared/z.txt") && files.files[2].size == 19;
+        append_log(rejected && match ?
+            "magnet rejected first, verified 2c78cbda5d3ed7020a73de701b549d792a45db6a shared/a.txt seeded.mp4 z.txt" :
+            "magnet fixture mismatch");
+        return;
+    }
     for (const char *id : {"movian-inline-test", "movian-fetch-test"})
     {
         char archive[128];
