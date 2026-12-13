@@ -336,7 +336,19 @@ struct File {
 #endif
     std::int64_t size=0,offset=0;
     unsigned chunk=65536;
+    decltype(RangeSource::read_at) read_at=nullptr;
 };
+File *open_range(RangeSource source) noexcept {
+    const auto size=source.size;
+    const auto read_at=source.read_at;
+    if(size<=0 || !read_at) return nullptr;
+    auto *f=new(std::nothrow) File;
+    if(f) {
+        f->size=size;
+        f->read_at=read_at;
+    }
+    return f;
+}
 File *open(const char *path) noexcept {
     Connection c; const char *relative;
     if(!parse(path,c,relative) || !resolve_host(c)) return nullptr;
@@ -375,6 +387,12 @@ File *open(const char *path) noexcept {
 int read(File *f,unsigned char *out,int size) noexcept {
     if(!f || size<=0) return -EINVAL;
     int n=-EIO;
+    if(f->read_at) {
+        if(f->offset==f->size) return 0;
+        const int count=static_cast<int>(std::min<std::int64_t>(size,f->size-f->offset));
+        n=f->read_at(f->size,f->offset,out,count);
+        if(n==0 || n>count) return -EIO;
+    }
 #ifdef MOVIAN_HAVE_SMB2
     if(f->smb) n=smb2_pread(f->smb,f->handle,out,std::min(static_cast<unsigned>(size),f->chunk),f->offset);
 #endif

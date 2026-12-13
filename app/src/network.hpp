@@ -44,6 +44,11 @@ bool poll() noexcept;
 void invalidate() noexcept;
 struct File;
 File *open(const char *path) noexcept;
+struct RangeSource {
+    std::int64_t size;
+    int (*read_at)(std::int64_t total, std::int64_t offset, unsigned char *out, int size);
+};
+File *open_range(RangeSource source) noexcept;
 int read(File *file, unsigned char *out, int size) noexcept;
 std::int64_t seek(File *file, std::int64_t offset, int whence) noexcept;
 void close(File *file) noexcept;

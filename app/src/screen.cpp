@@ -6,6 +6,8 @@
  */
 
 #include "screen.hpp"
+#include "avdec.hpp"
+#include <cerrno>
 #include "ui.hpp"
 
 #include "diagnostics.hpp"
@@ -807,6 +809,57 @@ struct HandshakeTest {
 
 // The separate test request is itself a tiny private .torrent. Keep the
 // synchronous startup test out of the rolling cache and public discovery.
+static constexpr char range_url[] = "http://192.168.10.115:48645/hevc-test.mp4";
+
+static int read_http_clip(std::int64_t total, std::int64_t offset, unsigned char *out, int size)
+{
+    // AVIO may bypass its buffer and request a whole packet in one call.
+    if (size > 65536) size = 65536;
+    char value[64], expected[96];
+    const long long start = offset, end = start + size - 1;
+    snprintf(value, sizeof value, "bytes=%lld-%lld", start, end);
+    snprintf(expected, sizeof expected, "\r\nContent-Range: bytes %lld-%lld/%lld\r\n",
+             start, end, static_cast<long long>(total));
+    const plugins::Header range{"Range", value};
+    plugins::HttpResponse response;
+    const int rc = plugins::http_request(range_url, false, &range, 1, nullptr, 0,
+        reinterpret_cast<char *>(out), size, response);
+    if (rc || response.status != 206 || response.length != static_cast<std::size_t>(size) ||
+        !std::strstr(response.headers, expected)) return -EIO;
+    return size;
+}
+
+static void probe_seek_picture(const network::RangeSource *source) noexcept
+{
+    char why[128]{};
+    const char *path = source ? range_url : "/app0/assets/hevc-test.mp4";
+    const bool opened = avdec::open(path, why, sizeof why, nullptr, nullptr, source);
+    auto wait_picture = [](double target) {
+        for (int i = 0; i < 1500 && avdec::picture_time() < target; ++i)
+            sceKernelUsleep(10000);
+        return avdec::picture_time() >= target;
+    };
+    unsigned hash = 0;
+    // Move beyond AVIO's buffered keyframe before seeking back to it.
+    for (int step = 0; opened && step < 10; ++step) avdec::tick(0.25);
+    if (opened && wait_picture(2.5)) {
+        avdec::seek(3.0);
+        if (wait_picture(3.0))
+            avdec::with_picture([](void *ctx, const std::uint32_t *pixels, int w, int h) {
+                unsigned value = 2166136261u;
+                for (int i = 0; i < w * h; ++i) value = (value ^ pixels[i]) * 16777619u;
+                *static_cast<unsigned *>(ctx) = value;
+            }, &hash);
+    }
+    if (FILE *log = fopen("/download0/movian-dns.txt", "a")) {
+        fprintf(log, "[movian-seek] source=%s open=%d mode=%s pts_us=%d hash=%08x %s\n",
+                source ? "http" : "local", opened, avdec::mode(),
+                static_cast<int>(avdec::picture_time() * 1e6), hash, why);
+        fclose(log);
+    }
+    avdec::close();
+}
+
 static void probe_http_ranges() noexcept
 {
     std::size_t length = 0;
@@ -831,7 +884,7 @@ static void probe_http_ranges() noexcept
                  offset, end, total);
         const plugins::Header range{"Range", value};
         plugins::HttpResponse response;
-        const int rc = plugins::http_request("http://192.168.10.115:48645/hevc-test.mp4",
+        const int rc = plugins::http_request(range_url,
             false, &range, 1, nullptr, 0, body, sizeof body, response);
         const bool header = std::strstr(response.headers, expected) != nullptr;
         const bool match = response.length == sizeof body && !fseek(clip, offset, SEEK_SET) &&
@@ -842,9 +895,15 @@ static void probe_http_ranges() noexcept
                     offset, rc, response.status, response.length, header, match);
             fclose(log);
         }
-        if (rc || response.status != 206 || !header || !match) break;
+        if (rc || response.status != 206 || !header || !match) {
+            fclose(clip);
+            return;
+        }
     }
     fclose(clip);
+    const network::RangeSource source{total, read_http_clip};
+    probe_seek_picture(nullptr);
+    probe_seek_picture(&source);
 }
 
 static void probe_http_tracker() noexcept

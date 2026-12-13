@@ -136,6 +136,7 @@ std::uint64_t g_hw_first_us = 0;
 std::uint64_t g_hw_total_us = 0;
 double g_clock = 0;
 double g_pts = 0;
+double g_picture_pts = -1;
 double g_duration = 0;
 AVRational g_tb{1, 1};
 PcmFn g_pcm = nullptr;
@@ -213,6 +214,7 @@ void present() noexcept
     }
     pthread_mutex_lock(&g_picture_lock);
     std::uint32_t *t = g_front;
+    g_picture_pts = g_pts;
     g_front = g_back;
     g_back = t;
     if (g_hw && g_back)
@@ -776,19 +778,20 @@ bool available() noexcept
 }
 
 bool open(const char *path, char *why, int why_cap, PcmFn pcm,
-          const torrent::VerifiedFile *stream) noexcept
+          const torrent::VerifiedFile *stream,
+          const network::RangeSource *range) noexcept
 {
 #ifdef MOVIAN_HAVE_FFMPEG
     close();
     // Avoid FFmpeg's terminal probing in a title without a terminal.
     av_log_set_callback(log_ffmpeg);
-    if (!path || !path[0])
+    if (!path || !path[0] || (range && stream))
     {
-        copy_text(why, why_cap, "empty path");
+        copy_text(why, why_cap, range && stream ? "conflicting inputs" : "empty path");
         return false;
     }
     const bool needs_probe = !stream || stream->complete();
-    const AVInputFormat *input_hint = !stream ? mpeg_program_stream(path) :
+    const AVInputFormat *input_hint = range ? nullptr : !stream ? mpeg_program_stream(path) :
         needs_probe ? nullptr : av_find_input_format(stream->uses_cache() ? "matroska" : "mov");
     if (stream)
     {
@@ -810,10 +813,10 @@ bool open(const char *path, char *why, int why_cap, PcmFn pcm,
         g_fmt->pb = g_torrent_io;
         g_fmt->flags |= AVFMT_FLAG_CUSTOM_IO;
     }
-    if (network::is_path(path))
+    if (range || network::is_path(path))
     {
-        g_network_input=network::open(path);
-        const int bytes=network::config().smb_large_buffer?256*1024:32*1024;
+        g_network_input=range ? network::open_range(*range) : network::open(path);
+        const int bytes=(!range && network::config().smb_large_buffer)?256*1024:32*1024;
         auto *buffer=static_cast<std::uint8_t *>(av_malloc(bytes));
         g_fmt=avformat_alloc_context();
         if(g_network_input && buffer && g_fmt)
@@ -942,6 +945,7 @@ bool open(const char *path, char *why, int why_cap, PcmFn pcm,
     (void)path;
     (void)pcm;
     (void)stream;
+    (void)range;
     if (why && why_cap > 0)
         std::snprintf(why, static_cast<std::size_t>(why_cap), "FFmpeg not linked in this binary");
     return false;
@@ -1022,6 +1026,7 @@ void close() noexcept
     g_pcm_frames = 0;
     std::free(g_pcm_buf);
     av_bsf_free(&g_video_bsf);
+    g_picture_pts = -1;
     g_front = g_back = nullptr;
     g_pcm_buf = nullptr;
     g_pcm_cap = 0;
@@ -1097,6 +1102,18 @@ double time() noexcept
     return result;
 #else
     return 0;
+#endif
+}
+
+double picture_time() noexcept
+{
+#ifdef MOVIAN_HAVE_FFMPEG
+    pthread_mutex_lock(&g_picture_lock);
+    const double pts = g_picture_pts;
+    pthread_mutex_unlock(&g_picture_lock);
+    return pts;
+#else
+    return -1;
 #endif
 }
 

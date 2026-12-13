@@ -9,6 +9,7 @@
 #pragma once
 
 #include <cstdint>
+#include "network.hpp"
 namespace movian::torrent { class VerifiedFile; }
 
 namespace movian::avdec
@@ -17,7 +18,8 @@ using PcmFn = void (*)(const float *interleaved, int frames, int rate);
 
 [[nodiscard]] bool available() noexcept;
 bool open(const char *path, char *why, int why_cap, PcmFn pcm,
-          const torrent::VerifiedFile *stream = nullptr) noexcept;
+          const torrent::VerifiedFile *stream = nullptr,
+          const network::RangeSource *range = nullptr) noexcept;
 [[nodiscard]] bool progressive() noexcept;
 [[nodiscard]] bool seekable() noexcept;
 void close() noexcept;
@@ -27,6 +29,7 @@ enum class EndState { pending, eof, torrent_error };
 [[nodiscard]] int width() noexcept;
 [[nodiscard]] int height() noexcept;
 [[nodiscard]] double time() noexcept;
+[[nodiscard]] double picture_time() noexcept;
 [[nodiscard]] double duration() noexcept;
 // The returned pixels are valid for the duration of the callback.
 using PictureFn = void (*)(void *, const std::uint32_t *, int, int);
