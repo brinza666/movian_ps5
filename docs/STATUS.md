@@ -4,6 +4,60 @@
 
 PS5 blocks Remote Play video output for media-player scenes, so a black Remote Play screen during playback is expected and is not a Movian video-rendering bug. Verify video and audio playback with on-console logs, decoder/renderer stats (hardware frames, PCM frames, drops) or an HDMI capture card with HDCP disabled, rather than treating a black Remote Play frame as a failure.
 
+## 2026-12-13 - 19.1 GB Matroska hardware playback and two seeks passed on PPSA99456
+
+SPEC section 2, test/native-playback from e10079a. In app/src/paths.hpp
+and ui.cpp the optional /app0/movian-feature-test.request is a copy of the
+supplied single-file torrent (47050 bytes, CRC32 739773222, media length
+19100857385). torrent_peer.cpp pins the whole descriptor before discovery.
+With progressive playback on and remote diagnostics off, the fixture uses
+RAM and TCP/UDP trackers for this job and captures file diagnostics for up
+to 180 seconds. Remove the request before normal startup. avdec.cpp reports
+the first new PCM conversion after each successful torrent seek.
+See [TorrServer MatriX.151 and peer reference](PORT_LOG.md#2026-12-12--controlled-http-tracker).
+
+Both full self-check+build runs exited 0 (08:03:51 and 08:06:10 local).
+ZIP integrity passed with no packaged request. SHA-256 follows.
+
+- Prior eboot ed2c2b2df3fdc15df44c78dec0501ae8f61308eebf4a4b05559da95868e1805a
+- Prior ZIP 26ad3a28e9284742aa390e5b79bfaf37e3001669868cf1550354cf608a5b12fa
+- First eboot b971dbac079105b689b062c9fc1c562e91a682d673e567f6ce2d622e888a09a7
+- First ZIP a46161734795ba4d94cd70d91de3861e4f998392a6fe8fd42c67b956455dd1c0
+- Tested eboot a55652df84424c636be6c5c0b6275bfc5f547cbcba6193db3d745a0d88903a52
+- Tested ZIP b3deb933b3a72c13d403dd4bcaaa504cea225bc46c9d10cd01c7acb9787091e9
+
+PID 112 started H.264 playback. The 600 s attempt read consecutive offsets
+and had no seek completion before stop (19 pieces verified). Retested with
+a shorter forward step. The first replacement job reported refusal despite
+matching CRC32. Retry completed, 8423719 bytes, CRC32 3766489369.
+Syslog confirmed createApp PPSA99456 and EXEC /app0/eboot.bin PID 113,
+focus 23, DNS ntoa=0, access disabled. Tracker 2 returned HTTP 200 and
+three candidates. Playback started at 1797145603 before download completed.
+The two slots held at most 16777216 bytes while cumulative verified bytes
+reached 67108864. Selected remote-diagnostics.log lines follow.
+
+    4282046 [cache] ram bytes=16777216 result=0
+    4282046 [cache] capacity=16777216 piece=8388608 slots=2 ahead=2 preload=2
+    4294402 [decoder] first hardware frame codec=h264 a=1920 b=804 frames=1
+    4308716 [decoder] input seek complete codec=h264 a=20 b=0 frames=0
+    4325264 [buffer] verified bytes ready offset=14571824 wait_ms=16547
+    4325311 [decoder] stereo PCM codec=h264 a=6 b=48000 frames=1536
+    4325370 [decoder] torrent picture after seek codec=h264 a=20 b=16 frames=74
+    4337539 [feature] seek from=23 to=1
+    4337555 [decoder] input seek complete codec=h264 a=1 b=0 frames=0
+    4346864 [buffer] verified bytes ready offset=6658 wait_ms=9308
+    4346893 [decoder] stereo PCM codec=h264 a=6 b=48000 frames=1536
+    4346922 [decoder] torrent picture after seek codec=h264 a=1 b=0 frames=244
+
+First returned picture timestamps were 16 s and 0 s. This verifies decoder
+output, not exact-frame positioning, TV output, audibility or uninterrupted
+playback. Remote Play session 26 frames 0.3 and 0.11 were black (146 and
+138 ms old). E:\ps5-tools\logs\feature-cycle7 holds binaries, log excerpts,
+klog and syslog evidence. Removed only the copied request, verified ENOENT,
+then restarted normally at 1797145666, PID 114 focus 8215. Direct STPP
+bind still reports errno 13. Next check SPEC section 3 Movian STPP
+discovery with a controlled 88-byte advertisement.
+
 ## 2026-12-13 - Five torrent diagnostic categories passed on PPSA99456
 
 SPEC section 2, test/native-playback from 7c6711c. app/src/diagnostics.{hpp,cpp}

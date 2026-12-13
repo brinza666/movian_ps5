@@ -2438,6 +2438,7 @@ void start_torrent_download(const char *peer, torrent::CacheProbe probe = torren
 // player. Never change the user's cache or tracker settings for this test.
 std::uint64_t diagnostics_deadline = 0;
 bool diagnostics_seek_sent = false;
+bool feature_return_sent = false;
 
 void update_seeded_diagnostics() noexcept
 {
@@ -2450,6 +2451,24 @@ void update_seeded_diagnostics() noexcept
         if (settings::get().remote_diagnostics) return;
         diagnostics::enable(false);
         append_log("Seeded diagnostics disabled");
+        return;
+    }
+    if (!std::strcmp(g_torrent_job.descriptor, MOVIAN_FEATURE_REQUEST))
+    {
+        if (!g_torrent_job.playback_started || !avdec::progressive() || !avdec::seekable()) return;
+        const double pts = player::time();
+        if (!diagnostics_seek_sent && pts >= 3.0)
+        {
+            diagnostics_seek_sent = true;
+            diagnostics::record("feature", "seek from=%d to=20", static_cast<int>(pts));
+            avdec::seek(20.0);
+        }
+        else if (diagnostics_seek_sent && !feature_return_sent && pts >= 23.0)
+        {
+            feature_return_sent = true;
+            diagnostics::record("feature", "seek from=%d to=1", static_cast<int>(pts));
+            avdec::seek(1.0);
+        }
         return;
     }
     // Only the diagnostics fixture requests a seek. Cache probes need sequential playback.
@@ -2466,6 +2485,18 @@ bool bridge_request(const char *, std::size_t, char *, std::uint16_t &) noexcept
 
 void start_seeded_playback_test() noexcept
 {
+    if (auto *feature = std::fopen(MOVIAN_FEATURE_REQUEST, "rb"))
+    {
+        std::fclose(feature);
+        if (settings::get().remote_diagnostics || !settings::get().torrent_progressive ||
+            !open_torrent_descriptor(MOVIAN_FEATURE_REQUEST) || g_torrent_metadata.count != 1 ||
+            g_torrent_metadata.files[0].size != 19100857385ULL || !diagnostics::capture_file())
+            return;
+        diagnostics_deadline = screen::now_ms() + 180000;
+        start_torrent_download("", torrent::CacheProbe::none, torrent::TrackerProtocols::tcp_udp,
+                               torrent::RetrackersMode::original, static_cast<int>(torrent::CacheStorage::ram));
+        return;
+    }
     const char *request = MOVIAN_APP0 "/movian-upload-test.request";
     std::size_t length = 0;
     auto *data = input::read_bounded(request, 1024, length);

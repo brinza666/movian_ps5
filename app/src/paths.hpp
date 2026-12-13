@@ -20,6 +20,7 @@
 #define MOVIAN_DOWNLOAD0 "/download0"
 #endif
 
+#define MOVIAN_FEATURE_REQUEST MOVIAN_APP0 "/movian-feature-test.request"
 #define MOVIAN_DATA_DIR MOVIAN_DATA "/movian"
 #define MOVIAN_LOG_PATH MOVIAN_DOWNLOAD0 "/movian-ps5.log"
 #define MOVIAN_SETTINGS_PATH MOVIAN_DOWNLOAD0 "/settings.txt"

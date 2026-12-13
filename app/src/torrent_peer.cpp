@@ -95,6 +95,19 @@ char *read_peer_info(const char *descriptor, PeerInfo &info, unsigned char (&has
 {
     std::size_t size = 0;
     auto *data = input::read_bounded(descriptor, 1024 * 1024, size);
+    // Pin the entire opt-in descriptor, including its announce list, before discovery.
+    if (data && !std::strcmp(descriptor, MOVIAN_FEATURE_REQUEST))
+    {
+        constexpr unsigned char expected[] = {
+            0xdb, 0xa6, 0xbd, 0x47, 0x15, 0x01, 0x68, 0xd8, 0x1a, 0x03,
+            0xfd, 0x26, 0x5b, 0xc3, 0xdd, 0x74, 0x51, 0x55, 0xbc, 0x98};
+        unsigned char actual[20];
+        if (size != 47050 || !sha1(data, size, actual) || std::memcmp(actual, expected, sizeof actual))
+        {
+            std::free(data);
+            return nullptr;
+        }
+    }
     const bool ok = data &&
                     peer_info(data, size, info, index) && sha1(info.info, info.info_size, hash);
     if (!ok)

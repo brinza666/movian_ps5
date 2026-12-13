@@ -1186,6 +1186,7 @@ bool seek_locked(double seconds) noexcept
     if (result >= 0)
     {
         audio::clear();
+        if (g_torrent_input) g_pcm_reported = false;
         g_pcm_frames = 0;
         if (g_vcodec)
             avcodec_flush_buffers(g_vcodec);
