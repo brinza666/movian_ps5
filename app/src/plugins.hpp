@@ -50,6 +50,7 @@ bool inspect_package(const char *path, Plugin &plugin) noexcept;
 bool install(const char *path, char *error, int capacity) noexcept;
 bool uninstall(const Plugin &plugin, char *error, int capacity) noexcept;
 bool open(const Plugin &plugin, const char *url, Page &page, char *error, int capacity) noexcept;
+bool fetch_torrent(const Plugin &plugin, const char *url) noexcept;
 bool torrent_path(const Plugin &plugin, char *path, std::size_t capacity) noexcept;
 bool set_option(const Plugin &plugin, const char *assignment) noexcept;
 bool repository(const char *url, unsigned offset, Page &page, char *error, int capacity,

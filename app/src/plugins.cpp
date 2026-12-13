@@ -460,6 +460,22 @@ duk_ret_t load_option(duk_context *ctx)
     return 1;
 }
 
+void attach_session(const char *id, const char *url, Header *headers, int &count)
+{
+    const auto origin_length = std::strlen(g_kinozal_origin);
+    if (g_kinozal_cookie[0] && !std::strcmp(id, kinozal_id) &&
+        !strncasecmp(url, g_kinozal_origin, origin_length) &&
+        (url[origin_length] == 0 || url[origin_length] == '/' || url[origin_length] == '?'))
+    {
+        int kept = 0;
+        for (int i = 0; i < count; ++i)
+            if (strcasecmp(headers[i].name, "Cookie"))
+                headers[kept++] = headers[i];
+        headers[kept++] = {"Cookie", g_kinozal_cookie};
+        count = kept;
+    }
+}
+
 duk_ret_t request_http(duk_context *ctx)
 {
     const char *url = duk_require_string(ctx, 0);
@@ -488,18 +504,7 @@ duk_ret_t request_http(duk_context *ctx)
     duk_memory_functions mem{};
     duk_get_memory_functions(ctx, &mem);
     auto &budget = *static_cast<PluginBudget *>(mem.udata);
-    const auto origin_length = std::strlen(g_kinozal_origin);
-    if (g_kinozal_cookie[0] && !std::strcmp(budget.plugin_id, kinozal_id) &&
-        !strncasecmp(url, g_kinozal_origin, origin_length) &&
-        (url[origin_length] == 0 || url[origin_length] == '/' || url[origin_length] == '?'))
-    {
-        int kept = 0;
-        for (int i = 0; i < count; ++i)
-            if (strcasecmp(headers[i].name, "Cookie"))
-                headers[kept++] = headers[i];
-        headers[kept++] = {"Cookie", g_kinozal_cookie};
-        count = kept;
-    }
+    attach_session(budget.plugin_id, url, headers, count);
     if (budget.requests++ >= 4 || monotonic_ms() >= budget.deadline)
         return duk_error(ctx, DUK_ERR_RANGE_ERROR, "Plugin HTTP request limit reached");
     constexpr std::size_t capacity = 1024 * 1024;
@@ -884,6 +889,30 @@ bool open(const Plugin &plugin, const char *url, Page &page, char *error, int ca
     (void)plugin;
     (void)url;
     copy_text(error, capacity, "Plugin engine unavailable");
+    return false;
+#endif
+}
+
+bool fetch_torrent(const Plugin &plugin, const char *url) noexcept
+{
+#ifdef MOVIAN_HAVE_DUKTAPE
+    char path[256];
+    if (!torrent_cache_path(plugin.id, path, sizeof path)) return false;
+    Header headers[1];
+    int count = 0;
+    attach_session(plugin.id, url, headers, count);
+    constexpr std::size_t limit = 1024 * 1024;
+    auto *body = static_cast<char *>(std::malloc(limit));
+    HttpResponse response;
+    torrent::Metadata metadata;
+    const bool ok = body &&
+        !http_request(url, false, headers, count, nullptr, 0, body, limit, response) &&
+        response.status == 200 && torrent::inspect_bytes(body, response.length, metadata) &&
+        write_atomic(path, body, response.length);
+    std::free(body);
+    return ok;
+#else
+    (void)plugin; (void)url;
     return false;
 #endif
 }

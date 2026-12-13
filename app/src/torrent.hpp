@@ -34,6 +34,7 @@ struct TransferOptions
     CacheProbe probe = CacheProbe::none;
     bool retracker_test = false;
     int file_index = 0;
+    bool dht_test = false;
 };
 
 constexpr unsigned cache_limit_mib(CacheStorage storage) noexcept

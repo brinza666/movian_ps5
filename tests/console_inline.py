@@ -8,7 +8,9 @@ import zipfile
 
 descriptor = Path("build/movian-shared-test.request").read_bytes()
 parser = argparse.ArgumentParser(description=__doc__)
-parser.add_argument("--fetch", action="store_true", help="generate HTTP plugin instead")
+mode = parser.add_mutually_exclusive_group()
+mode.add_argument("--remote", action="store_true", help="emit a remote torrent browse item")
+mode.add_argument("--fetch", action="store_true", help="generate HTTP plugin instead")
 parser.add_argument("readback", nargs="?", type=Path)
 args = parser.parse_args()
 if args.readback:
@@ -29,6 +31,11 @@ if not args.readback:
     else:
         kind = "inline"
         source = "var encoded = '%s';" % base64.b64encode(descriptor).decode("ascii")
+    if args.remote:
+        kind = "remote"
+        source = "page.appendItem('torrent:browse:http://192.168.10.115:48645/shared.torrent', 'directory', {title:'Shared'});"
+    else:
+        source += "\n    page.redirect('torrent:browse:data:application/x-bittorrent;base64,' + encoded);"
     plugin = f"movian-{kind}-test"
     with zipfile.ZipFile(f"build/{plugin}.zip", "w") as archive:
         archive.writestr(zipfile.ZipInfo("plugin.json"), """
@@ -40,6 +47,5 @@ require('movian/service').create('%s test', '%s:open', 'video', true);
 var page = require('movian/page');
 new page.Route('%s:open', function (page) {
     %s
-    page.redirect('torrent:browse:data:application/x-bittorrent;base64,' + encoded);
 });
 """ % (kind.title(), plugin, plugin, source))

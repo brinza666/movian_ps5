@@ -404,9 +404,18 @@ struct DhtLookup
 {
     const unsigned char (&hash)[20];
     Endpoints peers;
+    bool fixture;
     std::atomic<unsigned> published{0};
     std::atomic<bool> stop{false}, done{false};
 };
+
+// The opt-in fixture can only use the controlled LAN node and peer.
+bool dht_allowed(const DhtLookup &job, const unsigned char *ip, unsigned port)
+{
+    if (!job.fixture) return dht_public_ipv4(ip);
+    constexpr unsigned char host[] = {192, 168, 10, 115};
+    return port == 48646 && !std::memcmp(ip, host, sizeof host);
+}
 
 void publish_dht_peers(DhtLookup &job, const DhtReply &reply)
 {
@@ -415,7 +424,8 @@ void publish_dht_peers(DhtLookup &job, const DhtReply &reply)
     {
         const auto *compact = reply.peers + i;
         Endpoints peer;
-        if (!dht_public_ipv4(compact) || !compact_tracker_peers(compact, DhtReply::peer_size, peer))
+        if (!dht_allowed(job, compact, compact[4] * 256u + compact[5]) ||
+            !compact_tracker_peers(compact, DhtReply::peer_size, peer))
             continue;
         auto *end = job.peers.values + job.peers.count;
         if (std::find_if(job.peers.values, end, [&](const auto &known) {
@@ -488,7 +498,7 @@ void lookup_dht(DhtLookup &job)
     auto *end = nodes;
     auto add = [&](const sockaddr_in &address, const unsigned char *id) {
         const auto *ip = reinterpret_cast<const unsigned char *>(&address.sin_addr);
-        if (!address.sin_port || !dht_public_ipv4(ip) ||
+        if (!address.sin_port || !dht_allowed(job, ip, ntohs(address.sin_port)) ||
             std::find_if(nodes, end, [&](const DhtNode &node) {
                 return same_dht_node(node.address, address);
             }) != end)
@@ -506,7 +516,12 @@ void lookup_dht(DhtLookup &job)
     const Seed seeds[] = {{"dht.transmissionbt.com", "6881"}, {"router.bittorrent.com", "6881"},
                           {"dht.libtorrent.org", "25401"}, {"dht.anacrolix.link", "42069"}};
 #endif
-    for (const auto &seed : seeds)
+    if (job.fixture)
+    {
+        sockaddr_in address{};
+        if (resolve_udp("192.168.10.115", "48646", address)) add(address, nullptr);
+    }
+    else for (const auto &seed : seeds)
     {
         if (job.stop) return;
         sockaddr_in address{};
@@ -818,6 +833,7 @@ struct CacheSession
     unsigned requests;
     unsigned block_timeout_ms;
     CacheProbe probe;
+    unsigned seek_piece;
     char id[21]{};
     std::atomic<bool> stop{false};
     std::atomic<unsigned> active_peers{0};
@@ -834,13 +850,13 @@ struct CachePeer
     char failure[128]{};
 };
 
-// The private seeded.mp4 fixture maps pieces 0 and 8 to the same RAM slot.
+// Both targets (8 for seeded.mp4, 392 for DHT) evict piece zero from RAM.
 // Reads drive normal demand. Check bytes independently of the receive buffer.
-bool check_seek(VerifiedFile &stream, unsigned step, unsigned index)
+bool check_seek(VerifiedFile &stream, unsigned step, unsigned index, unsigned target)
 {
     using Result = VerifiedFile::ReadResult;
     constexpr unsigned span = 262144;
-    constexpr unsigned order[] = {0, 1, 8, 0};
+    const unsigned order[] = {0, 1, target, 0};
     if (step >= 4 || index != order[step]) return false;
     auto check = [&](unsigned offset, unsigned length, Result expected, unsigned first, unsigned second = 0) {
         unsigned char bytes[2]{};
@@ -853,10 +869,10 @@ bool check_seek(VerifiedFile &stream, unsigned step, unsigned index)
         return ok;
     };
     if (step == 0) return check(span, 1, Result::waiting, 0);
-    if (step == 2) return check(8 * span, 1, Result::data, 0x8b) &&
+    if (step == 2) return check(target * span, 1, Result::data, 0x8b) &&
                           check(span - 1, 1, Result::waiting, 0);
     return check(span - 1, 2, Result::data, 0xe2, 0xca) &&
-           (step == 3 || check(8 * span, 1, Result::waiting, 0));
+           (step == 3 || check(target * span, 1, Result::waiting, 0));
 }
 
 // Piece zero is already verified. Send it back on the same connection while the
@@ -1013,7 +1029,7 @@ const char *serve_cache(CacheSession &job, const char *address, unsigned request
             job.stream.release_piece(index);
             return problem;
         }
-        if (job.probe == CacheProbe::seek && !check_seek(job.stream, received, index))
+        if (job.probe == CacheProbe::seek && !check_seek(job.stream, received, index, job.seek_piece))
             return "cache seek readback";
         ++received;
         job.received_bytes.fetch_add(size, std::memory_order_relaxed);
@@ -1073,7 +1089,8 @@ bool stream_cache(const PeerInfo &info, const unsigned char (&hash)[20], const c
         options.block_timeout_seconds = 30;
     }
     CacheSession job{info, hash, stream, std::clamp(options.requests, 1u, 32u),
-                     std::clamp(options.block_timeout_seconds, 3u, 30u) * 1000, options.probe};
+                     std::clamp(options.block_timeout_seconds, 3u, 30u) * 1000, options.probe,
+                     options.dht_test ? 392u : 8u};
     std::snprintf(job.id, sizeof job.id, "-MV0052-%012llx",
                   static_cast<unsigned long long>(now_ms() & 0xffffffffffffull));
 #if !defined(MOVIAN_TORRENT_TEST) || defined(MOVIAN_TORRENT_TEST_TRACKER)
@@ -1112,7 +1129,7 @@ bool stream_cache(const PeerInfo &info, const unsigned char (&hash)[20], const c
         ++candidate_count;
     };
 #if defined(MOVIAN_TORRENT_DHT)
-    DhtLookup lookup{hash, {}};
+    DhtLookup lookup{hash, {}, options.dht_test};
     pthread_t lookup_thread{};
     bool use_dht = !address[0] && !info.private_torrent;
 #if defined(MOVIAN_TORRENT_TEST)
@@ -1371,7 +1388,18 @@ bool download(const char *descriptor, const char *address, char (&path)[384],
     auto *data = read_peer_info(descriptor, info, info_hash, options.file_index);
     if (!data)
         return fail(error, error_size, "Unsupported v1 torrent file");
-    if (options.retracker_test)
+    if (options.dht_test)
+    {
+        const bool control = !std::strcmp(descriptor, MOVIAN_APP0 "/movian-dht-private.request");
+        if (options.probe != CacheProbe::seek || address[0] || info.tracker_count ||
+            info.private_torrent != control || info.piece_length != 262144 ||
+            info.total_size != 400u * 262144)
+        {
+            std::free(data);
+            return fail(error, error_size, "Invalid DHT fixture");
+        }
+    }
+    else if (options.retracker_test)
     {
         // Fail closed even if the fixture files changed or the bundled list was loaded.
         configure_trackers(info, MOVIAN_APP0 "/movian-retrackers.txt", options.retrackers);

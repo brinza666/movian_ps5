@@ -1,5 +1,58 @@
 # Status
 
+## 2026-12-13 - Remote plugin torrent browse fixture passed on PPSA99456
+
+SPEC section 2, phase 3, test/native-playback from 04c9a05. Existing
+DHT edits were present in this build. This test covers a direct HTTP
+item emitted by an API v2 plugin, without a plugin-side fetch or base64
+redirect. app/src/ui.cpp routes remote torrent: and torrent:browse:
+items to the plugin worker. app/src/plugins.cpp and plugins.hpp fetch
+up to 1 MiB, require HTTP 200 and validate before replacing the plugin
+descriptor. The existing KinoZal.TV same-origin session cookie rule
+is shared with plugin HTTP. No persistent login claim.
+
+WSL showtime 7.0.273, installed rutorm.zip 0.3.3.5, RuTor.org.js
+lines 646, 875 and 984 emit torrent:browse: items. The desktop
+navigator logged RuTor.org:start at 23:09:58. A separate direct open
+of torrent:browse:http://127.0.0.1:48645/shared.torrent produced GET
+200 at 23:12:25 and info hash 2c78cbda5d3ed7020a73de701b549d792a45db6a
+in ~/.cache/movian/log/movian-0.log. Desktop closed after each run.
+
+Run python3 -B tests/console_inline.py --remote with the console_shared.py
+fixture, stage build/movian-remote-test.zip separately in /app0 and serve
+the descriptor as in tests/console_metainfo.py. This run used a one-shot
+PowerShell server on 192.168.10.115:48645. The startup probe calls the
+plugin route, URI parser, fetch and file-list functions directly. It
+does not exercise the controller or asynchronous job dispatch.
+
+Full self-check+build passed 23:12:23 local, exit 0. ZIP integrity and
+archived eboot checked. SHA-256 values follow.
+
+- Prior eboot 514a9da345d8956a80d38beda25190932caa4b5778ef0fd1f399067b7df332d9
+- Prior ZIP 3e64c0836a209cc0ecb1ea607c1be0db4c4c8498e74173ea9fdb919ed9d52dbf
+- Tested eboot a6788c037d1f827831277b0707e874677a48a73d3af78cbc39926e38c2d3d250
+- Tested ZIP 0e7c8309265d2aee09b440011b18fac6fddf9b4bb97aad4d0807fe659d0c432d
+- Plugin ZIP 4dc0e2543c0620a4557fe911d2693a4912cf7be47763af42526d777c42ae889e
+
+Both transfers done. Installed eboot 8442871 bytes CRC32 19998909,
+plugin 643 bytes CRC32 4191941859. Focus PID 119 app 8215, syslog
+createApp PPSA99456 and <119> EXEC /app0/eboot.bin. CLI klog inconclusive.
+DNS ntoa=0, access disabled. Server saw GET /shared.torrent from
+192.168.10.238 at 23:13:05, HTTP 200. /download0/movian-ps5.log recorded
+
+    1797199987 v59 opened torrent file list
+    1797199987 movian-remote-test plugin route imported 3 rows, shared/seeded.mp4
+
+Helper xxd readback of plugins-v23/movian-remote-test.torrent matched
+all 442 bytes and the desktop info hash via tests/console_inline.py
+build/remote-119.torrent. Remote Play frame 0.3 was black at 67 ms.
+Stopped stream, removed fixture ZIP, verified absence and stopped title.
+Relaunch PID 120 app 16407 at 1797200025 without probe. Cache remains.
+
+Next verify real RuTor release selection through the UI and playback.
+HTTPS, authenticated fetching, redirects, remote torrent:video: and
+magnet playback remain unverified.
+
 ## 2026-12-13 - Controlled magnet metadata passed on PPSA99456
 
 SPEC section 2, phase 3, test/native-playback from 1192d29.

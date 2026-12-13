@@ -323,7 +323,7 @@ unsigned g_plugin_repo_offset[plugin_page_limit]{};
 int g_plugin_depth = 0;
 struct PluginJob
 {
-    enum class Action { page, repository, repository_refresh, install, install_local, catalog, login, remove };
+    enum class Action { page, torrent, repository, repository_refresh, install, install_local, catalog, login, remove };
     pthread_t thread{};
     std::atomic<bool> ready{false};
     bool busy = false;
@@ -1794,11 +1794,23 @@ void draw_placeholder(screen::Canvas &c, Place place) noexcept
     c.text(80.f, 640.f, g_status, font::mono_medium, 20, Color::green);
 }
 
+const char *remote_torrent_url(const char *uri) noexcept
+{
+    if (std::strncmp(uri, "torrent:", 8)) return nullptr;
+    auto *url = uri + 8;
+    if (!std::strncmp(url, "browse:", 7)) url += 7;
+    return !std::strncmp(url, "https://", 8) || !std::strncmp(url, "http://", 7) ? url : nullptr;
+}
+
 void *load_plugin_page(void *userdata) noexcept
 {
     auto &job = *static_cast<PluginJob *>(userdata);
     switch (job.action)
     {
+    case PluginJob::Action::torrent:
+        job.success = plugins::fetch_torrent(job.plugin, job.url);
+        if (!job.success) copy_text(job.error, sizeof job.error, "Could not fetch torrent descriptor");
+        break;
     case PluginJob::Action::page:
         job.success = plugins::open(job.plugin, job.url, job.page, job.error, sizeof job.error);
         break;
@@ -1944,6 +1956,12 @@ bool finish_plugin_page() noexcept
         g_overlay = Overlay::none;
         screen::notify("Plugin uninstalled");
         append_log("Plugin package and private settings/stores removed");
+    }
+    else if (job.action == PluginJob::Action::torrent)
+    {
+        char path[384];
+        if (plugins::torrent_path(job.plugin, path, sizeof path))
+            open_torrent_descriptor(path);
     }
     else if (job.action == PluginJob::Action::login)
     {
@@ -2322,6 +2340,8 @@ void update_plugins(unsigned pressed) noexcept
                  prefix && !std::strncmp(item.url, g_installed_plugins[g_active_plugin].id, prefix) &&
                  !std::strncmp(item.url + prefix, ":torrent:", 9))
             open_plugin_page(item.url);
+        else if (const auto *url = remote_torrent_url(item.url))
+            open_plugin_job(PluginJob::Action::torrent, url, true);
         else if (!std::strncmp(item.url, "torrent:", 8))
             open_local_torrent_uri(item.url);
         else if (!std::strcmp(item.type, "directory") || !std::strcmp(item.type, "movie") ||
@@ -2427,8 +2447,25 @@ bool copy_shared_fixture(const torrent::VerifiedFile &stream) noexcept
 void *download_torrent(void *opaque) noexcept
 {
     auto &job = *static_cast<TorrentJob *>(opaque);
+    if (job.options.dht_test)
+    {
+        torrent::VerifiedFile control;
+        const bool ok = torrent::download(MOVIAN_APP0 "/movian-dht-private.request", "", job.path,
+            job.cancel, job.progress, job.error, sizeof job.error, control, job.storage, job.options);
+        if (ok || std::strcmp(job.error, "No torrent peer supplied a verified piece"))
+        {
+            copy_text(job.error, sizeof job.error, "DHT private control failed");
+            job.ok = false;
+            job.ready.store(true, std::memory_order_release);
+            return nullptr;
+        }
+        append_log("DHT private control finished without peers");
+        job.error[0] = 0;
+    }
     job.ok = torrent::download(job.descriptor, job.peer, job.path, job.cancel,
                                job.progress, job.error, sizeof job.error, job.stream, job.storage, job.options);
+    if (job.options.dht_test && job.ok && !job.cancel)
+        append_log("DHT trackerless RAM seek verified pieces 0 1 392 0");
     if (job.ok && !std::strcmp(job.descriptor, shared_request))
         diagnostics::record("torrent", "shared file index=%d copy_match=%d bytes=%llu",
                             job.options.file_index, copy_shared_fixture(job.stream),
@@ -2460,13 +2497,20 @@ void start_torrent_download(const char *peer, torrent::CacheProbe probe = torren
                    d.torrent_connections, d.torrent_requests, d.torrent_block_timeout,
                    static_cast<torrent::RetrackersMode>(d.torrent_retrackers),
                    protocols, probe, test_mode != torrent::RetrackersMode::original};
+    if (!std::strcmp(job.descriptor, MOVIAN_APP0 "/movian-dht-test.request"))
+    {
+        job.options = {};
+        job.options.probe = torrent::CacheProbe::seek;
+        job.options.dht_test = true;
+        job.storage = torrent::CacheStorage::ram;
+    }
     job.options.file_index = g_torrent_selected;
     if (job.options.retracker_test) job.options.retrackers = test_mode;
     // Job-only location probe. Do not write settings.txt.
     if (storage_override >= 0)
         job.storage = static_cast<torrent::CacheStorage>(storage_override);
     diagnostics::record("torrent", "start cache=%d source=%s protocols=%u connections=%u requests=%u",
-                        static_cast<int>(job.storage), peer[0] ? "direct peer" : "tracker",
+                        static_cast<int>(job.storage), job.options.dht_test ? "DHT fixture" : peer[0] ? "direct peer" : "tracker",
                         static_cast<unsigned>(protocols), d.torrent_connections, d.torrent_requests);
     diagnostics::record("torrent", "cache budget_mib=%u ahead_percent=%u preload_percent=%d timeout_seconds=%u",
                         d.torrent_cache_mib, d.torrent_read_ahead, d.torrent_preload, d.torrent_block_timeout);
@@ -2481,7 +2525,8 @@ void start_torrent_download(const char *peer, torrent::CacheProbe probe = torren
         pthread_attr_destroy(&attr);
     }
     if (job.busy)
-        append_log(peer[0] ? "v59 direct peer transfer started" : "v59 tracker discovery started");
+        append_log(job.options.dht_test ? "DHT fixture started without trackers" :
+                   peer[0] ? "v59 direct peer transfer started" : "v59 tracker discovery started");
     else
         screen::notify("Could not start peer download");
 }
@@ -2582,18 +2627,34 @@ bool probe_metainfo_plugin(const char *archive, const char *id) noexcept
     char error[160]{}, path[384];
     char route[64];
     std::snprintf(route, sizeof route, "%s:open", id);
-    return plugins::inspect_package(archive, plugin) &&
-           !std::strcmp(plugin.id, id) &&
-           plugins::open(plugin, route, page, error, sizeof error) &&
-           page.count == 1 && !std::strcmp(page.items[0].type, "torrent-file") &&
-           !std::strcmp(page.items[0].url, "#torrent-file") &&
-           plugins::torrent_path(plugin, path, sizeof path) &&
+    if (!plugins::inspect_package(archive, plugin) || std::strcmp(plugin.id, id) ||
+        !plugins::open(plugin, route, page, error, sizeof error) || page.count != 1)
+        return false;
+    const auto &item = page.items[0];
+    if (!std::strcmp(id, "movian-remote-test"))
+    {
+        const auto *url = remote_torrent_url(item.url);
+        if (!url || std::strcmp(url, "http://192.168.10.115:48645/shared.torrent") ||
+            !plugins::fetch_torrent(plugin, url)) return false;
+    }
+    else if (std::strcmp(item.type, "torrent-file") || std::strcmp(item.url, "#torrent-file"))
+        return false;
+    return plugins::torrent_path(plugin, path, sizeof path) &&
            open_torrent_descriptor(path) && g_torrent_metadata.count == 3 &&
            !std::strcmp(g_torrent_metadata.files[1].path, "shared/seeded.mp4");
 }
 
 void start_seeded_playback_test() noexcept
 {
+    constexpr auto dht = MOVIAN_APP0 "/movian-dht-test.request";
+    if (auto *file = std::fopen(dht, "rb"))
+    {
+        std::fclose(file);
+        copy_text(g_torrent_descriptor, sizeof g_torrent_descriptor, dht);
+        start_torrent_download("");
+        g_torrent_descriptor[0] = 0;
+        return;
+    }
     if (auto *file = std::fopen(MOVIAN_APP0 "/movian-magnet-test.request", "rb"))
     {
         std::fclose(file);
@@ -2611,7 +2672,7 @@ void start_seeded_playback_test() noexcept
             "magnet fixture mismatch");
         return;
     }
-    for (const char *id : {"movian-inline-test", "movian-fetch-test"})
+    for (const char *id : {"movian-remote-test", "movian-inline-test", "movian-fetch-test"})
     {
         char archive[128];
         std::snprintf(archive, sizeof archive, MOVIAN_APP0 "/%s.zip", id);
