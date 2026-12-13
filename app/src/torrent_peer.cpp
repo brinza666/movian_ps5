@@ -1340,8 +1340,17 @@ bool resolve_magnet(const char *uri, const char *address, Metadata &result) noex
         return peer.transfer(packet, n + 6, true, deadline);
     };
     if (!send_extension(0, "d1:md11:ut_metadatai1eee")) return false;
-    std::size_t bytes = 0;
-    for (int frames = 0; frames < 32; ++frames)
+    std::size_t bytes = 0, received = 0;
+    std::unique_ptr<char, decltype(&std::free)> descriptor(nullptr, std::free);
+    unsigned char id = 0;
+    unsigned index = 0;
+    auto request_piece = [&]() {
+        char request[48];
+        std::snprintf(request, sizeof request, "d8:msg_typei0e5:piecei%uee", index);
+        return send_extension(id, request);
+    };
+    // Allow 32 unrelated frames in addition to the requested pieces.
+    for (unsigned frames = 0; frames < 34 + index; ++frames)
     {
         if (!peer.transfer(packet, 4, false, deadline)) return false;
         const auto n = get32(packet);
@@ -1350,19 +1359,27 @@ bool resolve_magnet(const char *uri, const char *address, Metadata &result) noex
         auto *body = reinterpret_cast<char *>(packet + 2);
         if (!bytes && packet[1] == 0)
         {
-            unsigned char id;
-            if (!metadata_offer(body, n - 2, id, bytes) ||
-                !send_extension(id, "d8:msg_typei0e5:piecei0ee")) return false;
+            if (!metadata_offer(body, n - 2, id, bytes)) return false;
+            descriptor.reset(static_cast<char *>(std::malloc(bytes + 8)));
+            if (!descriptor || !request_piece()) return false;
         }
         else if (bytes && packet[1] == 1)
         {
-            if (!metadata_payload(body, n - 2, bytes)) return false;
-            auto *info = packet + n - bytes;
+            if (!metadata_payload(body, n - 2, bytes, index)) return false;
+            const auto chunk = std::min<std::size_t>(metadata_piece_size, bytes - received);
+            auto *info = descriptor.get() + 7;
+            std::memcpy(info + received, packet + n - chunk, chunk);
+            received += chunk;
+            if (received < bytes)
+            {
+                ++index;
+                if (!request_piece()) return false;
+                continue;
+            }
             if (!sha1(info, bytes, actual) || std::memcmp(actual, expected, 20)) return false;
-            std::memmove(packet + 7, info, bytes);
-            std::memcpy(packet, "d4:info", 7);
-            packet[7 + bytes] = 'e';
-            return inspect_bytes(reinterpret_cast<char *>(packet), bytes + 8, result);
+            std::memcpy(descriptor.get(), "d4:info", 7);
+            info[bytes] = 'e';
+            return inspect_bytes(descriptor.get(), bytes + 8, result);
         }
     }
 #else

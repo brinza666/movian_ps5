@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Serve two BEP 9 replies to the opt-in PPSA99456 magnet test."""
+"""Serve single- and multi-piece BEP 9 replies to the opt-in PPSA99456 magnet test."""
 import hashlib
 from pathlib import Path
 import socket
@@ -31,8 +31,11 @@ def serve(sock, digest, payload):
     size = str(len(payload)).encode()
     exchange(sock, b"\x14\x00d1:md11:ut_metadatai1eee",
              b"\x14\x00d1:md11:ut_metadatai7ee13:metadata_sizei" + size + b"ee")
-    exchange(sock, b"\x14\x07d8:msg_typei0e5:piecei0ee",
-             b"\x14\x01d8:msg_typei1e5:piecei0e10:total_sizei" + size + b"ee" + payload)
+    for index, offset in enumerate(range(0, len(payload), 16384)):
+        piece = str(index).encode()
+        exchange(sock, b"\x14\x07d8:msg_typei0e5:piecei" + piece + b"ee",
+                 b"\x14\x01d8:msg_typei1e5:piecei" + piece + b"e10:total_sizei" +
+                 size + b"ee" + payload[offset:offset + 16384])
     assert sock.recv(1) == b""
 
 
@@ -42,9 +45,14 @@ if __name__ == "__main__":
     assert digest.hex() == "2c78cbda5d3ed7020a73de701b549d792a45db6a"
     altered = info.replace(b"seeded.mp4", b"edited.mp4")
     assert altered != info
+    # Unknown info key keeps the file list intact across two full pieces and a short tail.
+    large = info[:-1] + b"3:zzz32768:" + b"x" * 32768 + b"e"
+    multi = hashlib.sha1(large).digest()
+    assert multi.hex() == "a5563dc336978e0e2195a4ee313a7e6259b4df75"
+    damaged = large[:-2] + b"ye"
     with socket.create_server(("192.168.10.115", 48645)) as server:
         server.settimeout(120)
-        for payload in (altered, info):
+        for digest, payload in ((digest, altered), (digest, info), (multi, damaged), (multi, large)):
             conn, remote = server.accept()
             with conn:
                 assert remote[0] == "192.168.10.238"

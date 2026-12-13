@@ -88,8 +88,9 @@ bool inspect_bytes(const char *data, std::size_t size, Metadata &result) noexcep
 bool local_path(const char *descriptor, const File &file, char (&result)[384]) noexcept;
 bool cached_path(const char *descriptor, char (&result)[384]) noexcept;
 bool resolve_magnet(const char *uri, const char *address, Metadata &result) noexcept;
+constexpr unsigned metadata_piece_size = 16384;
 bool metadata_offer(const char *data, std::size_t size, unsigned char &id, std::size_t &bytes) noexcept;
-bool metadata_payload(const char *data, std::size_t size, std::size_t bytes) noexcept;
+bool metadata_payload(const char *data, std::size_t size, std::size_t bytes, unsigned index) noexcept;
 bool magnet_hash(const char *uri, char (&hash)[41]) noexcept;
 bool peer_info(const char *data, std::size_t size, PeerInfo &result, int index = 0) noexcept;
 void configure_trackers(PeerInfo &info, const char *path, RetrackersMode mode) noexcept;

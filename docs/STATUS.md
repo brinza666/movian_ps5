@@ -1,5 +1,54 @@
 # Status
 
+## 2026-12-13 - Multi-piece magnet metadata on PPSA99456
+
+Phase 3, SPEC section 2, test/native-playback from 57cc2f7.
+The direct-peer resolver now accepts info dictionaries up to 1 MiB
+minus the eight-byte descriptor wrapper. app/src/torrent.cpp, torrent.hpp
+and torrent_peer.cpp request one 16 KiB piece at a time, validate the
+index, total and exact payload length, then check the full SHA-1 before
+parsing. The six-second exchange deadline still applies to all pieces.
+
+WSL showtime 7.0.273, profile and cache backed up, desktop closed.
+Direct open of the synthetic magnet at 23:41:24.739 produced navigator
+and MAGNET opening events for a5563dc336978e0e2195a4ee313a7e6259b4df75
+in ~/.cache/movian/log/movian-0.log. No desktop peer resolution observed.
+Protocol reference remains TorrServer MatriX.151 server/go.mod,
+tsynik/torrent v1.2.34 connection.go requestMetadataPiece, as in the
+single-piece test. Installed RuTor.org.js uses torrent:browse: at lines
+646 and 875. This test does not exercise that route.
+
+Host full self-check+build passed 23:43:48 local exit 0. Installed
+rutorm.zip offline test passed (20 releases). unzip -tq passed, archived
+eboot matched and no request shipped. SHA-256 values follow.
+
+- Prior eboot c208f27322881c86b4cf927fd06e2634244bccc421aead3bfc990fc24e63ec44
+- Prior ZIP 52a8cb9b2878586d2b546771070511b2386e04cc30b337e6e7dd16dc617f5f66
+- Tested eboot 304ceae83615f75abc3adc9bcceb67910866e2569f98eac9567887e7e0d4e331
+- Tested ZIP 569a342bdff5cb10faf3a62c6e984499d6ba6586e9340778f881735be92ff4b1
+
+Both uploads done. Eboot 8445303 bytes CRC32 2473485926, separate
+movian-magnet-test.request CRC32 178315405. PID 133 timed out with
+zero accepts on a firewall-blocked interpreter. Retried unchanged with
+the already allowed Windows Python running tests/console_magnet.py
+against build/movian-shared-test.request. E:\ps5-tools\logs\m6-peer.out
+records four connections from the console. Two 390-byte responses and
+two 33169-byte responses, extension IDs 7 and 1, pieces 0, 1, 2 with
+401 bytes last. The damaged tail hashed to 24d3020a08acd4bb3cac95a60b16f47ef502c3a8.
+The valid reply returned three files with shared/seeded.mp4 in row 2
+(2640741 bytes). PID 134 app 49175, app/src/ui.cpp opt-in check,
+under /mnt/sandbox/PPSA99456_003/download0/movian-ps5.log
+
+    1797201930 magnet single-piece rejection and file list passed
+    1797201930 magnet three-piece rejection and file list passed
+
+DNS ntoa=0, CLI klog createApp PPSA99456 and EXEC /app0/eboot.bin.
+RP 10 frame 0.1 black, 80 ms old, stream stopped. Removed request,
+confirmed ENOENT and relaunched normally PID 135 app 57367 at
+1797201965 in sandbox _004. Plugin magnets still show only the hash.
+Next test peer discovery and verified file-list handoff from selection.
+Live release playback, PCM and seek remain open.
+
 ## 2026-12-13 - Live RuTor category to torrent file list on PPSA99456
 
 Phase 3/4, SPEC sections 2 and 3. Branch test/native-playback from abf3c58.

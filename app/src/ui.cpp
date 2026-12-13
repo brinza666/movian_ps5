@@ -2731,9 +2731,14 @@ void start_seeded_playback_test() noexcept
             !std::strcmp(files.files[0].path, "shared/a.txt") && files.files[0].size == 37 &&
             !std::strcmp(files.files[1].path, "shared/seeded.mp4") && files.files[1].size == 2640741 &&
             !std::strcmp(files.files[2].path, "shared/z.txt") && files.files[2].size == 19;
-        append_log(rejected && match ?
-            "magnet rejected first, verified 2c78cbda5d3ed7020a73de701b549d792a45db6a shared/a.txt seeded.mp4 z.txt" :
-            "magnet fixture mismatch");
+        append_log(rejected && match ? "magnet single-piece rejection and file list passed" :
+                                       "magnet single-piece mismatch");
+        constexpr auto multi = "magnet:?xt=urn:btih:a5563dc336978e0e2195a4ee313a7e6259b4df75";
+        const bool corrupt = !torrent::resolve_magnet(multi, peer, files);
+        const bool valid = torrent::resolve_magnet(multi, peer, files) && files.count == 3 &&
+            !std::strcmp(files.files[1].path, "shared/seeded.mp4") && files.files[1].size == 2640741;
+        append_log(corrupt && valid ? "magnet three-piece rejection and file list passed" :
+                                      "magnet three-piece mismatch");
         return;
     }
     for (const char *id : {"movian-remote-video-test", "movian-paged-test", "movian-remote-test", "movian-inline-test", "movian-fetch-test"})

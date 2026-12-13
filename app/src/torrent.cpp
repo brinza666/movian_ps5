@@ -4,6 +4,7 @@
 #include "diagnostics.hpp"
 #include "input_file.hpp"
 
+#include <algorithm>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -622,7 +623,7 @@ bool local_path(const char *descriptor, const File &file, char (&result)[384]) n
            info.st_size >= 0 && static_cast<std::uint64_t>(info.st_size) == file.size;
 }
 
-// BEP 10 extension negotiation and BEP 9 single-piece metadata.
+// BEP 10 extension negotiation and BEP 9 metadata (reserve eight bytes for the descriptor wrapper).
 bool metadata_offer(const char *data, std::size_t size, unsigned char &id, std::size_t &bytes) noexcept
 {
     Reader r{data, data + size};
@@ -634,7 +635,7 @@ bool metadata_offer(const char *data, std::size_t size, unsigned char &id, std::
         if (!r.text(key)) return false;
         if (key.equals("metadata_size"))
         {
-            if (length || !r.integer(length) || !length || length > 16384) return false;
+            if (length || !r.integer(length) || !length || length > 1024 * 1024 - 8) return false;
         }
         else if (key.equals("m"))
         {
@@ -656,10 +657,13 @@ bool metadata_offer(const char *data, std::size_t size, unsigned char &id, std::
     return id && bytes && r.at == r.end;
 }
 
-bool metadata_payload(const char *data, std::size_t size, std::size_t bytes) noexcept
+bool metadata_payload(const char *data, std::size_t size, std::size_t bytes, unsigned index) noexcept
 {
-    if (!bytes || bytes >= size) return false;
-    Reader r{data, data + size - bytes};
+    const auto offset = std::size_t(index) * metadata_piece_size;
+    if (offset >= bytes) return false;
+    const auto chunk = std::min<std::size_t>(metadata_piece_size, bytes - offset);
+    if (chunk >= size) return false;
+    Reader r{data, data + size - chunk};
     bool type = false, piece = false, total = false;
     if (!r.take('d')) return false;
     while (!r.take('e'))
@@ -674,7 +678,7 @@ bool metadata_payload(const char *data, std::size_t size, std::size_t bytes) noe
         }
         else if (key.equals("piece"))
         {
-            if (piece || !r.integer(value) || value != 0) return false;
+            if (piece || !r.integer(value) || value != index) return false;
             piece = true;
         }
         else if (key.equals("total_size"))
