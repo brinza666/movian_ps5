@@ -2461,6 +2461,13 @@ void start_seeded_playback_test() noexcept
         data = input::read_bounded(request, 1024, length);
         if (data) tracker_list_probe = true;
     }
+    bool clear_probe = false;
+    if (!data)
+    {
+        request = MOVIAN_APP0 "/movian-clear-cache-test.request";
+        data = input::read_bounded(request, 1024, length);
+        clear_probe = data != nullptr;
+    }
     bool budgets_probe = false;
     if (!data)
     {
@@ -2598,6 +2605,13 @@ void start_seeded_playback_test() noexcept
     {
         append_log(torrent::probe_default_trackers() ? "default tracker probe passed" :
                                                         "default tracker probe failed");
+        diagnostics_deadline = 0;
+        diagnostics::enable(false);
+        return;
+    }
+    if (clear_probe)
+    {
+        append_log(torrent::probe_clear_cache() ? "clear cache probe passed" : "clear cache probe failed");
         diagnostics_deadline = 0;
         diagnostics::enable(false);
         return;

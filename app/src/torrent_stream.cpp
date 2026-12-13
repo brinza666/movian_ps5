@@ -296,6 +296,49 @@ bool probe_cache_budget() noexcept
     return true;
 }
 
+bool probe_clear_cache() noexcept
+{
+    // Never truncate or remove an existing file, even after an interrupted probe.
+    constexpr auto path = MOVIAN_DOWNLOAD0 "/movian-clear-test.keep";
+    const int fd = ::open(path, O_WRONLY | O_CREAT | O_EXCL, 0600);
+    if (fd < 0) return false;
+    constexpr char marker[] = "unrelated";
+    const bool written = ::write(fd, marker, sizeof marker) == sizeof marker;
+    const bool closed = ::close(fd) == 0;
+
+    VerifiedFile file;
+    constexpr unsigned char piece[] = {1, 2, 3, 4};
+    unsigned char bytes[sizeof piece]{};
+    std::uint32_t index = 0;
+    std::size_t count = 0;
+    bool ram = true;
+    long long size = 0;
+    const auto open = [&] { return file.open_cache(2 * sizeof piece, sizeof piece, CacheStorage::internal); };
+    const bool populated = written && closed && open() &&
+        file.claim_piece(nullptr, 0, index) && index == 0 &&
+        file.publish_piece(index, piece, sizeof piece) &&
+        file.payload_location(ram, size) && !ram && size == sizeof piece &&
+        file.read(0, bytes, sizeof bytes, count) == VerifiedFile::ReadResult::data &&
+        count == sizeof piece && !std::memcmp(bytes, piece, count);
+    file.reset();
+    const bool released = !file.uses_cache() && !file.payload_location(ram, size);
+    const bool empty = open() && file.payload_location(ram, size) && !ram && size == 0 &&
+        file.read(0, bytes, sizeof bytes, count) == VerifiedFile::ReadResult::waiting && count == 0;
+    file.reset();
+
+    char check[sizeof marker + 1]{};
+    const int reader = ::open(path, O_RDONLY);
+    const bool preserved = reader >= 0 && ::read(reader, check, sizeof check) == sizeof marker &&
+        !std::memcmp(check, marker, sizeof marker);
+    if (reader >= 0) ::close(reader);
+    const bool cleaned = ::unlink(path) == 0;
+#if defined(__PROSPERO__)
+    diagnostics::record("cache", "clear populated=%d released=%d reopened_empty=%d unrelated_intact=%d cleanup=%d",
+                        populated, released, empty, preserved, cleaned);
+#endif
+    return populated && released && empty && preserved && cleaned;
+}
+
 bool probe_budgets() noexcept
 {
     constexpr std::uint32_t piece_size = 8388608;

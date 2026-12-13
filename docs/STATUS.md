@@ -4,6 +4,40 @@
 
 PS5 blocks Remote Play video output for media-player scenes, so a black Remote Play screen during playback is expected and is not a Movian video-rendering bug. Verify video and audio playback with on-console logs, decoder/renderer stats (hardware frames, PCM frames, drops) or an HDMI capture card with HDCP disabled, rather than treating a black Remote Play frame as a failure.
 
+## 2026-12-13 - Clear cache fixture passed on PPSA99456
+
+SPEC section 2, test/native-playback from 7f4127a. The M7 7.0.273
+[Clear cache action](NETWORK_V59.md) informed this isolated test.
+app/src/torrent.hpp, torrent_stream.cpp and ui.cpp expose a separate
+movian-clear-cache-test.request for the private loopback descriptor.
+tests/torrent_piece_cache.cpp runs the same check. This exercises
+VerifiedFile::reset on an owned internal cache. The Settings action,
+active transfers and orphan cleanup remain unverified. No engine changes.
+
+Full self-check and build passed at 07:33:20 local, exit 0. ZIP integrity
+passed with no packaged request. SHA-256 values follow.
+
+- Previous eboot ac1c6684bdb1f84565aeeb9e5a11f8e8cbca173f37720ea6da549793e5c91509
+- Previous ZIP c4676f0a5160e1948bcdceba8b197bd6f85e82e0d07bee5383eb6a5d1628b9c1
+- Tested eboot b3f8dce3fd33a1a0cbd1f6fb63a6f1a25b7ece3cd9b7d4a91698ab95d2351e0f
+- Tested ZIP 4f9179aeed7e664795662367a140f9a4b4dbcf4657ac2faf32303d178637630f
+
+Both uploads completed with matching CRC32 (8416695 bytes 2883045562,
+357 bytes 3427277584). PID 97, focus 32791, DNS ntoa=0, access disabled.
+Syslog confirmed createApp and EXEC. Klog lacked those markers. Diagnostics
+fell back to file after bind error 13. Both internal files unlinked on open.
+The probe read four bytes back before reset, reopened with zero bytes and
+no readable piece, and compared the unrelated file including its length.
+
+    2329953 [cache] clear populated=1 released=1 reopened_empty=1 unrelated_intact=1 cleanup=1
+    1797143638 clear cache probe passed
+
+Evidence in E:\ps5-tools\logs\clear-cycle2 includes sandbox log tails
+and black Remote Play frame 0.4 (session 16, 142 ms old). Helper stat
+confirmed the marker and then the removed request absent (errno 2).
+Normal relaunch PID 98, focus 40983, start 1797143671 skipped the probe.
+Next check SPEC section 2 deadline priority against the existing seek test.
+
 ## 2026-12-13 - Controlled torrent cache budgets passed on PPSA99456
 
 SPEC section 2, test/native-playback from b683325. The [WSL M7 7.0.273
