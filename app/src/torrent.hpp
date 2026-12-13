@@ -17,6 +17,8 @@ struct CacheOptions
     unsigned size_mib = 0; // Auto
     unsigned read_ahead_percent = 100;
     int preload_percent = -1; // Auto
+    unsigned free_space_percent = 0; // Disabled unless an explicit disk budget is supplied.
+    std::uint64_t available_bytes = 0; // Snapshot for that budget. Unknown space permits no allocation.
 };
 
 enum class CacheProbe { none, piece, seek, peers, stall, upload };
@@ -165,6 +167,8 @@ bool download(const char *descriptor, const char *peer, char (&path)[384],
               CacheStorage storage = CacheStorage::ram, TransferOptions options = {}) noexcept;
 // 32 MiB RAM, 8 MiB pieces, 50% read-ahead, 75% preload. Host and console share this path.
 bool probe_cache_budget() noexcept;
+// 16 MiB cache window, 64 MiB RAM cap and a controlled free-space percentage. Host and console share this path.
+bool probe_budgets() noexcept;
 // Eight HTTP and four UDP defaults, loaded once, then a two-line custom list.
 bool probe_default_trackers() noexcept;
 }

@@ -74,6 +74,7 @@ bool VerifiedFile::allocate(std::size_t capacity, CacheStorage storage) noexcept
         buffer_ = static_cast<unsigned char *>(mapping);
 #else
         buffer_ = static_cast<unsigned char *>(std::malloc(capacity));
+        mapped_ = capacity;
 #endif
         return buffer_ != nullptr;
     }
@@ -201,6 +202,15 @@ bool VerifiedFile::open_cache(std::uint64_t total, std::uint32_t piece_size, Cac
         storage == CacheStorage::ram ? std::clamp<unsigned>((16 * mib) / piece_size, 2, 8) : 8;
     if (!slots) return false;
     const auto capacity = std::min<std::uint64_t>(total, std::uint64_t(slots) * piece_size);
+    if (storage != CacheStorage::ram && options.free_space_percent)
+    {
+        // Charge the entire rolling window before creating its backing file.
+        const auto percent = options.free_space_percent;
+        if (percent > 95) return false;
+        const auto free = options.available_bytes;
+        const auto limit = (free / 100) * percent + (free % 100) * percent / 100;
+        if (capacity > limit) return false;
+    }
     if (!allocate(static_cast<std::size_t>(capacity), storage)) return false;
     slots_active_ = static_cast<unsigned>((capacity + piece_size - 1) / piece_size);
     const auto read_percent = std::clamp(options.read_ahead_percent, 5u, 100u);
@@ -284,6 +294,85 @@ bool probe_cache_budget() noexcept
     piece = nullptr;
     file.reset();
     return true;
+}
+
+bool probe_budgets() noexcept
+{
+    constexpr std::uint32_t piece_size = 8388608;
+    constexpr std::uint64_t total = 19100857385ULL;
+    constexpr long long mib = 1024 * 1024;
+    auto *piece = static_cast<unsigned char *>(std::malloc(piece_size));
+    if (!piece) return false;
+    std::memset(piece, 0x69, piece_size);
+    bool ok = true;
+    {
+        // Per-torrent cache size: a 16 MiB window evicts its head instead of growing.
+        VerifiedFile file;
+        bool ram = false;
+        long long mapped = 0;
+        std::uint32_t index = 0;
+        unsigned char head[8]{};
+        std::size_t count = 0;
+        const bool sized =
+            file.open_cache(total, piece_size, CacheStorage::ram, CacheOptions{16}) &&
+            file.claim_piece(nullptr, 0, index) && index == 0 &&
+            file.publish_piece(0, piece, piece_size) &&
+            file.claim_piece(nullptr, 0, index) && index == 1 &&
+            file.publish_piece(1, piece, piece_size) &&
+            file.read(piece_size, head, sizeof head, count) == VerifiedFile::ReadResult::data &&
+            count == sizeof head &&
+            file.claim_piece(nullptr, 0, index) && index == 2 &&
+            file.publish_piece(2, piece, piece_size) &&
+            file.payload_location(ram, mapped) && ram && mapped == 16 * mib &&
+            file.read(0, head, sizeof head, count) == VerifiedFile::ReadResult::waiting &&
+            file.read(piece_size, head, sizeof head, count) == VerifiedFile::ReadResult::data;
+        ok = ok && sized;
+#if defined(__PROSPERO__)
+        diagnostics::record("budgets", "cache size config_mib=16 mapped=%lld eviction_and_retention=%d",
+                            mapped, static_cast<int>(sized));
+#endif
+        file.reset();
+    }
+    {
+        // Active-memory limit: a 128 MiB request clamps to the 64 MiB RAM cap.
+        VerifiedFile file;
+        bool ram = false;
+        long long mapped = 0;
+        const bool limited =
+            file.open_cache(total, piece_size, CacheStorage::ram, CacheOptions{128}) &&
+            file.payload_location(ram, mapped) && ram && mapped == 64 * mib;
+        ok = ok && limited;
+#if defined(__PROSPERO__)
+        diagnostics::record("budgets", "memory limit config_mib=128 mapped=%lld cap_mib=64 within=%d",
+                            mapped, static_cast<int>(limited));
+#endif
+        file.reset();
+    }
+    {
+        // Same 16 MiB window against a controlled 32 MiB free-space snapshot.
+        // At 49% it cannot fit. At 50% fill both slots and measure the actual file.
+        VerifiedFile disk;
+        bool ram = true;
+        long long used = 0;
+        std::uint32_t index = 0;
+        CacheOptions options{16, 100, -1, 49, 32 * mib};
+        const bool refused = !disk.open_cache(total, piece_size, CacheStorage::internal, options) &&
+                             !disk.uses_cache() && !disk.payload_location(ram, used);
+        options.free_space_percent = 50;
+        const bool within = refused && disk.open_cache(total, piece_size, CacheStorage::internal, options) &&
+            disk.claim_piece(nullptr, 0, index) && index == 0 &&
+            disk.publish_piece(index, piece, piece_size) &&
+            disk.claim_piece(nullptr, 0, index) && index == 1 &&
+            disk.publish_piece(index, piece, piece_size) &&
+            disk.payload_location(ram, used) && !ram && used == 16 * mib;
+        ok = ok && within;
+#if defined(__PROSPERO__)
+        diagnostics::record("budgets", "fixture_free_mib=32 refused_49=%d allowed_pct=50 used=%lld within=%d",
+                            static_cast<int>(refused), used, static_cast<int>(within));
+#endif
+    }
+    std::free(piece);
+    return ok;
 }
 
 bool VerifiedFile::uses_cache() const noexcept

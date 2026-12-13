@@ -4,6 +4,49 @@
 
 PS5 blocks Remote Play video output for media-player scenes, so a black Remote Play screen during playback is expected and is not a Movian video-rendering bug. Verify video and audio playback with on-console logs, decoder/renderer stats (hardware frames, PCM frames, drops) or an HDMI capture card with HDCP disabled, rather than treating a black Remote Play frame as a failure.
 
+## 2026-12-13 - Controlled torrent cache budgets passed on PPSA99456
+
+SPEC section 2, test/native-playback from b683325. The [WSL M7 7.0.273
+controls](NETWORK_V59.md) describe maximum usage of available space.
+The shared VerifiedFile probe in app/src/torrent_stream.cpp uses a supplied
+snapshot. No external engine code changed. See the [TorrServer MatriX.151
+and tsynik/torrent v1.2.34 references](PORT_LOG.md#2026-12-12--controlled-http-tracker).
+
+Host self-check and full build passed at 07:29:03 local, exit 0. The host
+also checked unknown space refusal and cleanup. ZIP integrity passed and
+no request was packaged. Evidence in E:\ps5-tools\logs\budgets-cycle1.
+SHA-256 values
+
+- Pre-cycle eboot 0cf09bad9f12a0d14c95793f7057eca8761b570f52e26faad64d33407df0c731
+- Pre-cycle ZIP 39cb330cd343c5472c9da21d0d874b0b0eaaaa85f7021776fe1d47bfd9eb15d5
+- Final eboot ac1c6684bdb1f84565aeeb9e5a11f8e8cbca173f37720ea6da549793e5c91509
+- Final ZIP 32ebf90b75f6553caf1f6558cff358c4ffa26ad126ac454267d7d78536da63ce
+
+The first build crashed at statvfs (PID 90, return offset 0xd8629).
+The directory _fstatfs trial returned no usable measurement (PID 94).
+Neither API is called in the final build. The fixture supplies 32 MiB
+free and checks the full window before allocation. Live volume discovery,
+saved percentage settings and aggregate memory across simultaneous
+transfers remain open. The 64 MiB cap applies to one PS5 RAM cache.
+
+Final upload completed, 8415015 bytes, console CRC32 1484956033 matched.
+The separate movian-budgets-test.request used the 357-byte private
+loopback descriptor from tracker-list-cycle29. Both launch replies were
+HTTP 502. Syslog confirmed createApp and EXEC, klog was empty. PID 95,
+focus 16407, playlist start 1797143363, sandbox PPSA99456_000.
+DNS ntoa=0, access disabled, diagnostics file fallback after bind error 13.
+The final-remote-diagnostics.log and final-movian-ps5.log tails show
+
+- 16 MiB window, three 8 MiB pieces, mapped=16777216, eviction_and_retention=1
+- 128 MiB request, mapped=67108864, cap_mib=64, within=1. Both unmaps returned 0.
+- 49% refused with no payload, 50% accepted, internal file unlinked on open,
+  used=16777216, within=1. At 1797143364 the title logged budgets probe passed.
+
+Remote Play frame 0.1 (session 15, 159 ms old, 1280x720) was black.
+After removal of the request (stat errno 2), PID 96, focus 24599,
+playlist start 1797143415 had only the STPP bind error 13 and no new
+probe. Next independent fixture is SPEC section 2 clear cache.
+
 ## 2026-12-13 - Bundled default tracker list passed
 
 SPEC section 2 "Bundled default tracker list", test/native-playback from

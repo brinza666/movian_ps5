@@ -115,4 +115,10 @@ int main()
     assert(cache.can_start_mkv() && !cache.claim_piece(nullptr, 0, index));
     std::puts("Custom cache: configured budget, startup preload, read-ahead range and retained history passed");
     assert(movian::torrent::probe_cache_budget());
+    assert(movian::torrent::probe_budgets());
+    assert(std::filesystem::is_empty("download0"));
+    Stream unknown;
+    assert(!unknown.open_cache(logical_size, piece_size, movian::torrent::CacheStorage::internal,
+                               {16, 100, -1, 50, 0}));
+    std::puts("Budgets: cache size, active-memory limit and free-space percentage passed");
 }
