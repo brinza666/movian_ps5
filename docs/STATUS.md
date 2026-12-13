@@ -1,5 +1,52 @@
 # Status
 
+## 2026-12-13 - Local torrent:video: playback passed on PPSA99456
+
+SPEC section 2, test/native-playback from 2eb78b2. In app/src/ui.cpp
+torrent:video: selects the largest nonempty video by player extension
+and uses the same local/cache/tracker action as Cross. Phase 3 supplies
+the selection rule. M7 7.0.273 strings establish the scheme only. This
+test covered one video among text files, directly through the URI handler.
+Multiple videos, /download0 and plugin dispatch remain unverified.
+Next check plugin-delivered inline metainfo against a known info hash.
+
+Host peer check python3 -B tests/console_shared.py passed for info hash
+2c78cbda5d3ed7020a73de701b549d792a45db6a. Upload the generated
+build/movian-shared-test.request separately as movian-video-test.torrent
+and start the existing tests/console_http_tracker.c MOVIAN_SHARED peer.
+Same MatriX.151 server/go.mod and tsynik/torrent v1.2.34
+[references](PORT_LOG.md#2026-12-12--controlled-http-tracker).
+Full self-check+build passed at 14:01:21 local, exit 0. ZIP integrity
+passed and archived and staged binaries matched the built eboot. SHA-256 follows.
+
+- Prior eboot d163d5e8c909334248b284f1082d7fc699f3e28d26701c92594fc499b4be043e
+- Prior ZIP 5a049cf4daf4e394e621e16c727568fdf419a604b2df2746f399e96e1fb448b5
+- Tested eboot 0d36eb6e71837e1fad550b7e4313e7159028268129bd4e68c3e340e2b0aed447
+- Tested ZIP f0c27cbaabe46a62c85b96868b72bee8a117f87b6493d31b9cd66ae9b9e41ca0
+- Peer b35816f434535fb9ae0e5ce2e987cff11ba18cd9978994cb4957afd9c2a12202
+
+Both upload jobs done. Console length and CRC32 matched for eboot
+(8433975, 3455775930) and descriptor (442, 1215869284). CLI klog empty.
+Syslog confirmed createApp PPSA99456 and EXEC /app0/eboot.bin for PID 116
+(focus 57367). At 1797166925 torrent:video:/app0/movian-video-test.torrent
+started shared/seeded.mp4 row 2 of 3. Tracker HTTP 200, one peer, RAM
+2654208 bytes, DNS ntoa=0, access disabled. TCP bind error 13 left
+diagnostics on file. The existing diagnostic seek also ran.
+
+    4352503 [peer] verified pieces=1 bytes=262107
+    4352640 [decoder] first hardware frame codec=hevc a=1920 b=1080 frames=1
+    4353221 [peer] verified pieces=11 bytes=2640741
+    4353626 [decoder] torrent picture after seek codec=hevc a=3 b=0 frames=32
+    4357886 [decoder] hardware drain codec=hevc a=-541478725 b=0 frames=211
+    4358889 [audio] drain submitted=250495 nonzero=250436 dropped=38273 result=0
+
+Remote Play session 41 frame 0.8 was black at 134 ms age. Picture and
+audible quality unverified. Stopped the stream, removed only the test
+descriptor, confirmed absence and relaunched without the probe at
+1797166961 (PID 117, focus 23). E:\ps5-tools\logs\torrent-video-c11
+holds build log, binary, descriptor, peer, app and decoder logs, DNS,
+frame.png, meta, launch lines and control.txt.
+
 ## 2026-12-13 - torrent:browse: file list passed on PPSA99456
 
 SPEC section 2, test/native-playback from 0a0c8f0. In app/src/ui.cpp the

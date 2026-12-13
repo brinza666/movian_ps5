@@ -567,12 +567,17 @@ bool open_torrent_descriptor(const char *path) noexcept
     return true;
 }
 
+bool play_selected_torrent() noexcept;
+
 bool open_local_torrent_uri(const char *uri) noexcept
 {
     if (std::strncmp(uri, "torrent:", 8))
         return false;
     const char *path = uri + 8;
-    if (!std::strncmp(path, "browse:", 7))
+    const bool video = !std::strncmp(path, "video:", 6);
+    if (video)
+        path += 6;
+    else if (!std::strncmp(path, "browse:", 7))
         path += 7;
     const char *ext = std::strrchr(path, '.');
     if ((std::strncmp(path, "/app0/", 6) && std::strncmp(path, "/download0/", 11)) ||
@@ -582,7 +587,26 @@ bool open_local_torrent_uri(const char *uri) noexcept
         screen::notify("Expected a local .torrent under /app0 or /download0");
         return false;
     }
-    return open_torrent_descriptor(path);
+    if (g_torrent_job.busy || !open_torrent_descriptor(path))
+        return false;
+    if (!video)
+        return true;
+    int best = -1;
+    const auto &m = g_torrent_metadata;
+    for (int i = 0; i < m.count; ++i)
+    {
+        const auto kind = player::classify(m.files[i].path);
+        if ((kind == player::Kind::ffmpeg || kind == player::Kind::mpeg1) &&
+            m.files[i].size && (best < 0 || m.files[i].size > m.files[best].size))
+            best = i;
+    }
+    if (best < 0)
+    {
+        screen::notify("No supported video in this torrent");
+        return false;
+    }
+    g_torrent_selected = best;
+    return play_selected_torrent();
 }
 
 bool play_path(const char *path, const char *title, bool from_start,
@@ -2462,6 +2486,29 @@ void start_torrent_download(const char *peer, torrent::CacheProbe probe = torren
         screen::notify("Could not start peer download");
 }
 
+bool play_selected_torrent() noexcept
+{
+    const auto &file = g_torrent_metadata.files[g_torrent_selected];
+    char path[384];
+    if (g_torrent_job.stream.complete() && g_torrent_job.options.file_index == g_torrent_selected &&
+        !std::strcmp(g_torrent_job.descriptor, g_torrent_descriptor))
+        return play_path(g_torrent_job.path, file.path, true, &g_torrent_job.stream);
+    else if (!network::is_path(g_torrent_descriptor) &&
+        (torrent::local_path(g_torrent_descriptor, file, path) ||
+         (g_torrent_metadata.count == 1 && g_torrent_metadata.direct_peer && torrent::cached_path(g_torrent_descriptor, path))))
+        return play_path(path, file.path, false);
+    else if (g_torrent_metadata.direct_peer && settings::get().torrent_trackers)
+    {
+        start_torrent_download("");
+        return g_torrent_job.busy;
+    }
+    else if (g_torrent_metadata.direct_peer)
+        screen::notify("Local media unavailable. Press Square to enter a peer.");
+    else
+        screen::notify("Local media unavailable. This torrent needs swarm streaming.");
+    return false;
+}
+
 // The optional loopback descriptor exercises the normal tracker worker and
 // player. Never change the user's cache or tracker settings for this test.
 std::uint64_t diagnostics_deadline = 0;
@@ -2530,6 +2577,20 @@ bool is_list_fixture(const char *path) noexcept
 
 void start_seeded_playback_test() noexcept
 {
+    if (auto *file = std::fopen(MOVIAN_APP0 "/movian-video-test.torrent", "rb"))
+    {
+        std::fclose(file);
+        if (!settings::get().remote_diagnostics && diagnostics::enable(true))
+            diagnostics_deadline = screen::now_ms() + 12000;
+        const bool opened = open_local_torrent_uri("torrent:video:" MOVIAN_APP0 "/movian-video-test.torrent");
+        const auto &m = g_torrent_metadata;
+        const bool match = opened && m.count == 3 && g_torrent_selected == 1 &&
+            !std::strcmp(m.files[1].path, "shared/seeded.mp4") && m.files[1].size == 2640741 &&
+            g_torrent_job.busy && g_torrent_job.options.file_index == 1;
+        append_log(match ? "torrent:video: started shared/seeded.mp4 row 2 of 3" :
+                           "torrent:video: fixture mismatch");
+        return;
+    }
     for (const auto &fixture : list_fixtures)
     {
         auto *file = std::fopen(fixture.path, "rb");
@@ -2934,21 +2995,7 @@ void update_torrents(unsigned pressed) noexcept
         }
         if (!g_torrent_job.busy && (pressed & pad::cross))
         {
-            const auto &file = g_torrent_metadata.files[g_torrent_selected];
-            char path[384];
-            if (g_torrent_job.stream.complete() && g_torrent_job.options.file_index == g_torrent_selected &&
-                !std::strcmp(g_torrent_job.descriptor, g_torrent_descriptor))
-                play_path(g_torrent_job.path, file.path, true, &g_torrent_job.stream);
-            else if (!network::is_path(g_torrent_descriptor) &&
-                (torrent::local_path(g_torrent_descriptor, file, path) ||
-                 (g_torrent_metadata.count == 1 && g_torrent_metadata.direct_peer && torrent::cached_path(g_torrent_descriptor, path))))
-                play_path(path, file.path, false);
-            else if (g_torrent_metadata.direct_peer && settings::get().torrent_trackers)
-                start_torrent_download("");
-            else if (g_torrent_metadata.direct_peer)
-                screen::notify("Local media unavailable. Press Square to enter a peer.");
-            else
-                screen::notify("Local media unavailable. This torrent needs swarm streaming.");
+            play_selected_torrent();
         }
         return;
     }
