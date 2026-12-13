@@ -490,12 +490,27 @@ bool tracker_peers(const char *data, std::size_t size, Endpoints &result) noexce
     if (!data || !size || size > 64 * 1024) return false;
     Reader reader{data, data + size};
     bool found = false;
+    int seeders = -1, leechers = -1;
     if (!reader.take('d')) return false;
     while (!reader.take('e'))
     {
         Slice key;
         if (!reader.text(key)) return false;
         if (key.equals("failure reason")) return false;
+        if ((key.equals("complete") || key.equals("incomplete")) && reader.peek() == 'i')
+        {
+            std::uint64_t count;
+            Reader field = reader;
+            if (!field.integer(count))
+            {
+                if (!reader.skip()) return false;
+                continue;
+            }
+            reader.at = field.at;
+            if (count <= INT32_MAX)
+                (key.equals("complete") ? seeders : leechers) = static_cast<int>(count);
+            continue;
+        }
         if (!key.equals("peers") || reader.peek() == 'l')
         {
             if (!reader.skip()) return false;
@@ -506,6 +521,8 @@ bool tracker_peers(const char *data, std::size_t size, Endpoints &result) noexce
         found = true;
         compact_tracker_peers(reinterpret_cast<const unsigned char *>(peers.data), peers.size, result);
     }
+    result.seeders = seeders;
+    result.leechers = leechers;
     return found && reader.at == reader.end && result.count > 0;
 }
 

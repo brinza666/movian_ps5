@@ -4,6 +4,58 @@
 
 PS5 blocks Remote Play video output for media-player scenes, so a black Remote Play screen during playback is expected and is not a Movian video-rendering bug. Verify video and audio playback with on-console logs, decoder/renderer stats (hardware frames, PCM frames, drops) or an HDMI capture card with HDCP disabled, rather than treating a black Remote Play frame as a failure.
 
+## 2026-12-13 - Two-peer torrent statistics passed on PPSA99456
+
+SPEC section 2, test/native-playback from 65ec8ac. In app/src/torrent.cpp,
+torrent.hpp, torrent_peer.cpp and torrent_stream.cpp, rolling-cache diagnostics
+report the latest successful tracker's swarm counts (-1 if unavailable),
+known endpoints, sessions active after unchoke, resident verified bytes and
+verified payload bits/s. Periodic rates cover the reporting window. The
+final rate includes discovery and worker shutdown. This checks HTTP and
+the final rate only. UDP swarm counts and UI presentation remain unverified.
+See [TorrServer MatriX.151 server/go.mod and tsynik/torrent v1.2.34
+tracker/http.go and peer_protocol/handshake.go](PORT_LOG.md#2026-12-12--controlled-http-tracker).
+
+Built tests/console_http_tracker.c with cc and prospero-clang using
+-O2 -Wall -Wextra -Werror -DMOVIAN_CACHE_PEERS. python3 -B
+tests/console_playback.py --peers verified complementary pieces and rejection
+of wrong parity for ef264bd06c6a735e6f6a4e112e810ab94bb29cb3.
+tests/torrent_multi_peer.cpp checks absent counts and explicit zero with
+counts on either side of peers. Full self-check+build passed 07:51:08 local
+exit 0. ZIP integrity passed without a packaged request. SHA-256 follows.
+
+- Prior eboot ca38ea4fcedc87540381b01b77c5ef674a5cb0c89dbde74a116da19d0cc8bf71
+- Prior ZIP 608c304e349d9bd4ee359033c0e4242f4f5a6a1c0a46ddf479565e02fe4362b4
+- Tested eboot c80a112423e5860795493475da5315bf1b023f01e1f8fc46013b8134b0acc935
+- Tested ZIP 105af3e516280722d128d1bed4eae14e713f905102752655a9b756babf197534
+- Peer fade495c40188e921a735bdb99fc5f78ed1b1983ca605ed46483e51d9bb765f9
+
+Eboot job done (8421111 bytes, CRC32 2965621051). Uploaded the generated
+movian-playback-test.request as movian-cache-peers-test.request. Initial
+refusal despite matching CRC32, retry done (357 bytes, CRC32 3427277584).
+Peer PID 106, title PID 107 focus 24599, DNS ntoa=0, access disabled.
+TCP bind errno 13 selected file diagnostics. HTTP 200 returned 7 complete
+and 3 incomplete with two compact endpoints. Both supplied 262144 bytes
+each into eight RAM slots of 262144 bytes each.
+
+    3411506 [cache] capacity=2097152 piece=262144 slots=8 ahead=8 preload=2
+    3411507 [peer] unchoked active=1
+    3411507 [peer] unchoked active=2
+    3411509 [peer] verified piece=0 peer=127.0.0.1:48642 bytes=262144
+    3411510 [peer] verified piece=1 peer=127.0.0.1:48643 bytes=262144
+    3411557 [torrent] seeders=7 leechers=3 known=2 active=0 cached_bytes=524288
+    3411557 [torrent] verified_bytes=524288 elapsed_ms=51 bitrate_bps=82241254
+    3411557 [cache] cache peers offset=262143 bytes=2 match=1
+    3411573 [cache] unmap bytes=2097152 rc=0
+
+Integer division of 524288 * 8000 by 51 matches 82241254 bps. This is
+a short loopback session, unsuitable for estimating sustained throughput.
+E:\ps5-tools\logs\stats-cycle5 holds binaries, request, log tails, empty
+klog, syslog with EXEC and frame metadata. Remote Play session 23 frame
+0.9 was black at 144 ms age. Confirmed request ENOENT after removal.
+Normal relaunch PID 108 focus 32791 skipped the fixture at 1797144761.
+Next check category-specific torrent diagnostics including disk I/O.
+
 ## 2026-12-13 - Shared-piece playback and copy passed on PPSA99456
 
 SPEC section 2, test/native-playback from e8c9839. In app/src/torrent.cpp,

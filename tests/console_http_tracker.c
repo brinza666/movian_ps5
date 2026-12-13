@@ -542,16 +542,13 @@ int main(int argc, char **argv)
 #ifdef MOVIAN_CACHE_PEERS
     if (video)
     {
-        // "d5:peers12:" is 11 bytes, followed by two compact peers and e.
-        static const unsigned char body[24] = {
-            'd', '5', ':', 'p', 'e', 'e', 'r', 's', '1', '2', ':',
-            0x7f, 0x00, 0x00, 0x01, 0xbe, 0x02,
-            0x7f, 0x00, 0x00, 0x01, 0xbe, 0x03,
-            'e'};
+        static const char body[] = "d8:completei7e10:incompletei3e5:peers12:"
+                                   "\x7f\0\0\1\xbe\x02\x7f\0\0\1\xbe\x03" "e";
+        _Static_assert(sizeof body - 1 == 53, "tracker response length");
         static const char header[] =
-            "HTTP/1.1 200 OK\r\nConnection: close\r\nContent-Length: 24\r\n\r\n";
+            "HTTP/1.1 200 OK\r\nConnection: close\r\nContent-Length: 53\r\n\r\n";
         if (send(fd, header, sizeof header - 1, 0) != (ssize_t)(sizeof header - 1) ||
-            send(fd, body, sizeof body, 0) != (ssize_t)sizeof body)
+            send(fd, body, sizeof body - 1, 0) != (ssize_t)sizeof body - 1)
             return 5;
         close(fd);
         return serve_complement(peer, odd, request);

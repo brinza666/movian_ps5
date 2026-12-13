@@ -49,7 +49,10 @@ int movian::plugins::http_request(const char *url, bool post, const Header *, in
     std::memcpy(reply + 23, reply + 11, 6);
     movian::torrent::Endpoints parsed;
     assert(movian::torrent::tracker_peers(reinterpret_cast<const char *>(reply), sizeof reply, parsed));
-    assert(parsed.count == 2);
+    assert(parsed.count == 2 && parsed.seeders == -1 && parsed.leechers == -1);
+    constexpr char counts[] = "d8:completei0e5:peers6:\x7f\0\0\1\xbe\x02" "10:incompletei9ee";
+    assert(movian::torrent::tracker_peers(counts, sizeof counts - 1, parsed));
+    assert(parsed.count == 1 && parsed.seeders == 0 && parsed.leechers == 9);
     std::memcpy(body, reply, sizeof reply);
     response.length = sizeof reply;
     response.status = 200;

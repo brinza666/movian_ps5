@@ -77,6 +77,7 @@ struct PeerInfo
 struct Endpoints
 {
     static constexpr int capacity = 24;
+    int seeders = -1, leechers = -1; // Unknown when omitted by the tracker.
     char values[capacity][24]{};
     int count = 0;
 };
@@ -130,6 +131,7 @@ public:
     bool can_start_mkv() const noexcept;
     ReadResult read(std::uint64_t offset, void *buffer, std::size_t capacity,
                     std::size_t &count) const noexcept;
+    std::uint64_t cached_bytes() const noexcept;
     // ram is the flexible mapping. Otherwise bytes is the open cache file size.
     bool payload_location(bool &ram, long long &bytes) const noexcept;
 private:

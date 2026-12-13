@@ -489,6 +489,17 @@ unsigned char *VerifiedFile::piece_buffer(std::uint32_t piece) noexcept
     return result;
 }
 
+std::uint64_t VerifiedFile::cached_bytes() const noexcept
+{
+    std::uint64_t bytes = 0;
+    pthread_mutex_lock(&lock_);
+    for (unsigned i = 0; i < slots_active_; ++i)
+        if (slots_[i].state == SlotState::verified)
+            bytes += std::min<std::uint64_t>(piece_size_, total_ - std::uint64_t(slots_[i].piece) * piece_size_);
+    pthread_mutex_unlock(&lock_);
+    return bytes;
+}
+
 bool VerifiedFile::publish_piece(std::uint32_t piece, const void *data, std::size_t size) noexcept
 {
     if (!uses_cache() || !data) return false;

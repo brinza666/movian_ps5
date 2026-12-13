@@ -805,6 +805,7 @@ struct CacheSession
     CacheProbe probe;
     char id[21]{};
     std::atomic<bool> stop{false};
+    std::atomic<unsigned> active_peers{0};
     std::atomic<unsigned> received{0};
     std::atomic<std::uint64_t> received_bytes{0};
 };
@@ -911,6 +912,13 @@ const char *serve_cache(CacheSession &job, const char *address, unsigned request
         return connection_error;
     connected = true;
     if (!unchoke(peer, message)) return "waiting for unchoke";
+    struct ActivePeer
+    {
+        std::atomic<unsigned> &count;
+        ~ActivePeer() { --count; }
+    } active{job.active_peers};
+    const auto connected_count = ++job.active_peers;
+    diagnostics::record("peer", "unchoked active=%u", connected_count);
     const auto span = job.info.piece_length;
     while (!job.stop)
     {
@@ -1104,7 +1112,17 @@ bool stream_cache(const PeerInfo &info, const unsigned char (&hash)[20], const c
     constexpr unsigned preload_idle_ms = 90000;
     auto startup_limit = now_ms() + preload_idle_ms;
     unsigned preload_verified = 0;
-    auto report_at = now_ms() + 2000;
+    const auto started_at = now_ms();
+    auto report_at = started_at + 2000;
+    int seeders = -1, leechers = -1;
+    auto report_stats = [&](std::uint64_t bytes, std::uint64_t ms) {
+        diagnostics::record("torrent", "seeders=%d leechers=%d known=%u active=%u cached_bytes=%llu",
+                            seeders, leechers, candidate_count + (address[0] ? 1u : 0u),
+                            job.active_peers.load(), static_cast<unsigned long long>(stream.cached_bytes()));
+        diagnostics::record("torrent", "verified_bytes=%llu elapsed_ms=%llu bitrate_bps=%llu",
+                            static_cast<unsigned long long>(bytes), static_cast<unsigned long long>(ms),
+                            static_cast<unsigned long long>(ms ? bytes * 8000 / ms : 0));
+    };
     std::uint64_t observed_bytes = 0, reported_bytes = 0;
     bool ready = false;
     while (!cancel)
@@ -1171,6 +1189,7 @@ bool stream_cache(const PeerInfo &info, const unsigned char (&hash)[20], const c
                                 running, job.received.load(), static_cast<unsigned long long>(bytes),
                                 static_cast<unsigned long long>(bytes - reported_bytes),
                                 static_cast<unsigned long long>(now - (report_at - 2000)));
+            report_stats(bytes - reported_bytes, now - (report_at - 2000));
             reported_bytes = bytes;
             report_at = now + 2000;
         }
@@ -1183,8 +1202,12 @@ bool stream_cache(const PeerInfo &info, const unsigned char (&hash)[20], const c
             if (stalled && !refill)
                 diagnostics::record("tracker", "announce while peers are stalled workers=%u", running);
             if (announce_tracker(info, next_tracker++, hash, job.id, body.get(), found, cancel))
+            {
+                seeders = found.seeders;
+                leechers = found.leechers;
                 for (int i = 0; i < found.count; ++i)
                     queue(found.values[i]);
+            }
             next_stalled_announce = now_ms() + 2000;
             continue;
         }
@@ -1205,6 +1228,7 @@ bool stream_cache(const PeerInfo &info, const unsigned char (&hash)[20], const c
 #endif
     for (unsigned i = 0; i < connections; ++i)
         if (active[i]) pthread_join(threads[i], nullptr);
+    report_stats(job.received_bytes.load(), now_ms() - started_at);
     if (auto *log = std::fopen(MOVIAN_LOG_PATH, "a"))
     {
         std::fprintf(log, "v52 piece cache workers=%u verified=%u\n", started, job.received.load());

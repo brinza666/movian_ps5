@@ -147,7 +147,7 @@ def check_upload(clip, span, digest, corrupt=False):
 
 
 def peer_records(body):
-    marker = b"d5:peers12:"
+    marker = b"d8:completei7e10:incompletei3e5:peers12:"
     assert body.startswith(marker) and body.endswith(b"e") and len(body) == len(marker) + 12 + 1
     compact = body[len(marker):-1]
     return [struct.unpack("!4sH", compact[i:i + 6]) for i in (0, 6)]
