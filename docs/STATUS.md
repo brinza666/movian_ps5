@@ -4,6 +4,42 @@
 
 PS5 blocks Remote Play video output for media-player scenes, so a black Remote Play screen during playback is expected and is not a Movian video-rendering bug. Verify video and audio playback with on-console logs, decoder/renderer stats (hardware frames, PCM frames, drops) or an HDMI capture card with HDCP disabled, rather than treating a black Remote Play frame as a failure.
 
+## 2026-12-13 - STPP independent boolean pushes passed on PPSA99456
+
+SPEC section 3, test/native-playback from 3400ba6. Following the
+[M7 settings observation](REMOTE_CONTROL_STPP.md), app/src/ui.cpp and
+app/src/stpp.{cpp,hpp} support a second session to the same endpoint
+only when the one-shot bridge request ends with an extra dual line
+(LF terminated). The default remains one connection. tests/stpp_server.cpp
+checks that the observer survives writer disconnect. Full self-check+build
+passed at 13:08:46 local, exit 0. ZIP integrity passed.
+
+- Prior ZIP SHA-256 bb42d0c54a759e32f71b9c457c4635ef3b1fbb5b9179402f7a5029c704650208
+- Tested ZIP SHA-256 a71096d9040cb8687b139b5d0d9c31e00408e250623c8eef44509cfc1eee4711
+- Prior and tested eboot SHA-256 38aea76e0a3511baf5273e6762b2d5623bcf63403f6c7bf348e885e8666737c7
+
+Title already stopped. Upload df84f55d-fda6-40df-a33f-ca33c7a3d496
+completed with readback, size 8427143 and CRC32 4174958905 matched.
+Both launches returned HTTP 502. Klog recorded PID 92 EXEC /app0/eboot.bin,
+focus 23. DNS ntoa=0, access disabled, listener bind errno 13.
+FTP 2121 staged the one-shot request in /download0. movian-dns.txt
+recorded two outbound connections to 192.168.10.115:42111 and settings:general.
+
+MOVIAN_STPP_MODE=bool-dual tests/stpp_outbound.py checked matching v3
+instance IDs on separate WebSockets. Both subscribed to Show filename
+extensions (refs 4 and 21). Only client 1 wrote. Both received 1, 0, 1
+without resubscribing. Independent FTP reads of settings.txt matched
+the expected file with only show_extensions changed and then the original
+SHA-256 after restore and restart. Stopped PID 92 and confirmed exit.
+PID 93 had focus 8215, fresh logs, no pending request and no redial
+during the five-second observation. Client printed PASS and RELEASE.
+
+Remote Play session 31 frame 0.11 was black at 147 ms age, leaving visual
+confirmation open. Stream stopped. E:\ps5-tools\logs\stpp-dual-verified
+contains final.log, eboot.bin, klog.txt, dns92.txt, client.log, verify.py,
+verification.log, restart.log and frame.png. Next check both numeric
+bounds through the shared settings backend.
+
 ## 2026-12-13 - STPP individual plugin OpenURL and Back passed on PPSA99456
 
 SPEC section 3, test/native-playback from 7112707. Following the

@@ -15,6 +15,7 @@ MOVIAN_STPP_MODE=logs tests live log entries and reconnect directly on the backh
 MOVIAN_STPP_MODE=properties follows page exports and checks selection pushes.
 MOVIAN_STPP_MODE=plugin opens the offline stpp-nav fixture from Plugins and returns.
 MOVIAN_STPP_MODE=nav proves OpenURL movian:plugins and Back to page:home.
+MOVIAN_STPP_MODE=bool-dual adds an independent subscriber (append dual LF to the request).
 MOVIAN_STPP_MODE=bool flips the Show filename extensions toggle over the live
 settings model, holds it until MOVIAN_STPP_RESTORE appears (or 90 s elapse),
 then restores it so settings.txt matches the pre-flip file.
@@ -478,103 +479,52 @@ def prove_nav(reader):
     print("PASS outbound page page:home movian:plugins page:home", flush=True)
 
 
-def prove_bool(reader):
-    ws_send(reader.sock, b"\x00\x03\x00")
-    hello = reader.frame(10)
-    if len(hello) != 19 or hello[:2] != b"\x00\x03" or hello[18] != 0:
-        raise Fail(f"hello {hello[:24]!r}")
-    instance = hello[2:18]
-    if instance == bytes(16):
-        raise Fail("zero instance id")
-    print("INSTANCE " + hashlib.sha256(instance).hexdigest(), flush=True)
-    ws_send(reader.sock, subscribe_message(1, 0, ["navigators", "current", "currentpage", "url"]))
-    # PID 103's first push was movian:files, not page:home. Open settings from
-    # whichever page is current. OpenURL is a no-op when that page is already open.
-    page = current_page(reader)
-    print(f"PAGE {page}", flush=True)
-    if page != "settings:general":
-        ws_send(reader.sock, open_url_message("settings:general"))
-        wait_page(reader, "settings:general")
-    # The category rows arrive as a reference vector under the page model.
-    ws_send(reader.sock, subscribe_message(2, 0, ["navigators", "current", "currentpage", "model", "nodes"]))
-    directory = False
-    children = []
-    deadline = time.monotonic() + 15
-    while time.monotonic() < deadline and not (directory and children):
-        event = decode_notification(reader.frame(deadline - time.monotonic()))
-        if event.get("subscription") != 2:
-            continue
-        if event["kind"] == 5:
-            directory = True
-        elif event["kind"] == 6:
-            children = event.get("refs") or []
-    if not directory or not children:
-        raise Fail("settings nodes were not pushed")
-    # Identify the Show filename extensions row by its metadata title.
-    rows = {}
-    sid = 3
-    for ref in children:
-        ws_send(reader.sock, subscribe_message(sid, ref, ["metadata", "title"]))
-        rows[sid] = ref
-        sid += 1
-    titles = {}
-    target = None
-    deadline = time.monotonic() + 15
-    while len(titles) < len(children) and time.monotonic() < deadline:
-        event = decode_notification(reader.frame(deadline - time.monotonic()))
-        sub = event.get("subscription")
-        if sub not in rows or event["kind"] != 3:
-            continue
-        titles[sub] = event["value"]
-        if event["value"] == "Show filename extensions":
-            target = rows[sub]
-    if target is None:
-        raise Fail("missing Show filename extensions row")
-    # The row's value is the live toggle; flip it, hold, then restore it.
-    value_sid = sid
-    ws_send(reader.sock, subscribe_message(value_sid, target, ["value"]))
-    first = None
+def bool_value(reader, sid):
     deadline = time.monotonic() + 8
-    while first is None and time.monotonic() < deadline:
+    while time.monotonic() < deadline:
         event = decode_notification(reader.frame(deadline - time.monotonic()))
-        if event.get("subscription") == value_sid and event["kind"] == 1:
-            first = event["value"]
-    if first not in (0, 1):
-        raise Fail(f"value {first!r}")
+        if event["subscription"] == sid:
+            if event["kind"] != 1 or event["value"] not in (0, 1):
+                raise Fail("invalid boolean notification")
+            return event["value"]
+    raise Fail("missing boolean push")
+
+
+def prove_bool(reader, observer=None):
+    clients = []
+    for client in (reader, observer):
+        if client is None:
+            continue
+        ref, sid, instance = settings_row(client, "settings:general", "Show filename extensions")
+        ws_send(client.sock, subscribe_message(sid, ref, ["value"]))
+        initial = bool_value(client, sid)
+        if not clients:
+            target, first, server = ref, initial, instance
+        elif instance != server:
+            raise Fail("different STPP instances")
+        elif initial != first:
+            raise Fail("different initial settings")
+        clients.append((client, sid))
+        print("SUBSCRIBED", len(clients), ref, initial, flush=True)
+
+    def expect(value):
+        for index, (client, sid) in enumerate(clients, 1):
+            if bool_value(client, sid) != value:
+                raise Fail(f"wrong push to client {index}")
+            print("PUSH", index, value, flush=True)
+
     other = 1 - first
-    ws_send(reader.sock, set_int_message(target, ["value"], other))
-    flipped = None
-    deadline = time.monotonic() + 8
-    while flipped is None and time.monotonic() < deadline:
-        try:
-            event = decode_notification(reader.frame(deadline - time.monotonic()))
-        except TimeoutError:
-            break
-        if (event.get("subscription") == value_sid and event["kind"] == 1
-                and event["value"] == other):
-            flipped = other
-    if flipped is None:
-        raise Fail(f"value stayed {first}")
-    print(f"FLIP show_extensions {first} {other}", flush=True)
-    # Hold the flipped value while the operator captures settings.txt. The 90 s
-    # gate is the restore path: even without the signal file the toggle flips back.
-    restore = os.environ.get("MOVIAN_STPP_RESTORE", "")
-    deadline = time.monotonic() + 90
-    while time.monotonic() < deadline and not (restore and os.path.exists(restore)):
-        time.sleep(0.2)
-    ws_send(reader.sock, set_int_message(target, ["value"], first))
-    restored = None
-    deadline = time.monotonic() + 8
-    while restored is None and time.monotonic() < deadline:
-        try:
-            event = decode_notification(reader.frame(deadline - time.monotonic()))
-        except TimeoutError:
-            break
-        if (event.get("subscription") == value_sid and event["kind"] == 1
-                and event["value"] == first):
-            restored = first
-    if restored is None:
-        raise Fail(f"restore stayed {other}")
+    try:
+        ws_send(reader.sock, set_int_message(target, ["value"], other))
+        expect(other)
+        print(f"FLIP show_extensions {first} {other}", flush=True)
+        restore = os.environ.get("MOVIAN_STPP_RESTORE", "")
+        deadline = time.monotonic() + 90
+        while time.monotonic() < deadline and not (restore and os.path.exists(restore)):
+            time.sleep(0.2)
+    finally:
+        ws_send(reader.sock, set_int_message(target, ["value"], first))
+        expect(first)
     print(f"PASS outbound bool show_extensions {first} {other} {first}", flush=True)
 
 
@@ -733,7 +683,7 @@ def settings_row(reader, url, title):
             target = rows[sub]
     if target is None:
         raise Fail(f"missing {title} row")
-    return target, sid
+    return target, sid, instance
 
 
 def prove_playback(reader):
@@ -782,7 +732,7 @@ def prove_playback(reader):
 
 def prove_dropdown(reader):
     """Drive the local Time format menu and compare its draft and committed properties."""
-    target, sid = settings_row(reader, "settings:languages", "Time format")
+    target, sid, _ = settings_row(reader, "settings:languages", "Time format")
     pending = {}
 
     def subscribe(offset, path):
@@ -852,7 +802,7 @@ def prove_dropdown(reader):
 
 def prove_text(reader):
     """Prove UTF-8 system_name write, rejection, and restore."""
-    target, sid = settings_row(reader, "settings:network", "System name")
+    target, sid, _ = settings_row(reader, "settings:network", "System name")
     value_sid = sid
     ws_send(reader.sock, subscribe_message(value_sid, target, ["value"]))
     origin = None
@@ -1110,7 +1060,7 @@ def hold_open(extras):
             print("FAIL hold timeout", flush=True)
             return 1
     if EXPECT_PEER in extras:
-        print("FAIL second console connection", flush=True)
+        print("FAIL unexpected console connection", flush=True)
         return 2
     return 0
 
@@ -1124,6 +1074,15 @@ def main():
         if os.environ['MOVIAN_STPP_MODE'] == 'lifecycle':
             return prove_lifecycle(backhaul, wait_s)
         return prove_logs(backhaul, wait_s)
+    if os.environ.get("MOVIAN_STPP_MODE") == "bool-dual":
+        port = backhaul.getsockname()[1]
+        print(f"BACKHAUL {address}:{port}", flush=True)
+        with accept_console(backhaul, wait_s) as writer, accept_console(backhaul, 8) as observer:
+            prove_bool(Frames(*ws_upgrade(writer, port)), Frames(*ws_upgrade(observer, port)))
+            extras = []
+            threading.Thread(target=watch_extra, args=(backhaul, extras, threading.Event()),
+                             daemon=True).start()
+            return hold_open(extras)
     control = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
     control.bind(("127.0.0.1", 0))
     control.listen(1)

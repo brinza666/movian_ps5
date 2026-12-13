@@ -4087,6 +4087,7 @@ void advance_quit() noexcept
 #include "ui_stpp.inc"
 
 struct BridgeEndpoint {
+    bool dual = false;
     bool set = false;
     char ip[16]{};
     std::uint16_t port = 0;
@@ -4183,8 +4184,10 @@ void consider_bridge_request() noexcept
     if (sized) data = input::read_bounded(path, 64, size);
     char ip[16]{};
     std::uint16_t port = 0;
+    // Only the one-shot bridge file can request a second client.
+    const bool dual = data && size >= 5 && std::memcmp(data + size - 5, "dual\n", 5) == 0;
     const bool match = data && size == static_cast<std::size_t>(st.st_size) &&
-                       bridge_request(data, size, ip, port);
+                       bridge_request(data, size - (dual ? 5 : 0), ip, port);
     std::free(data);
     if (!match) {
         reject_bridge_request();
@@ -4193,6 +4196,7 @@ void consider_bridge_request() noexcept
     if (unlink(path) != 0) return;
     std::snprintf(endpoint.ip, sizeof endpoint.ip, "%s", ip);
     endpoint.port = port;
+    endpoint.dual = dual;
     endpoint.set = true;
 }
 
@@ -4202,7 +4206,7 @@ void start_property_server() noexcept
     const auto &bridge = bridge_endpoint();
     if (bridge.set) {
         (void)network::initialize_native();
-        g_property_server.connect_peer(bridge.ip, bridge.port);
+        g_property_server.connect_peer(bridge.ip, bridge.port, bridge.dual);
         return;
     }
     const auto previous = g_property_server.error();
@@ -4874,7 +4878,7 @@ bool update() noexcept
             if (screen::now_ms() - retry > 5000 && !g_property_server.port()) {
                 retry = screen::now_ms();
                 (void)network::initialize_native();
-                g_property_server.connect_peer(bridge.ip, bridge.port);
+                g_property_server.connect_peer(bridge.ip, bridge.port, bridge.dual);
             }
         } else if (screen::now_ms() - retry > 5000) {
             retry = screen::now_ms();

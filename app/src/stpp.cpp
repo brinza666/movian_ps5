@@ -401,6 +401,26 @@ struct Server::Impl {
     pthread_t worker{};
     bool worker_created = false;
     int listener = -1;
+    static int dial(sockaddr_in sa, std::string &failure) {
+        const int fd = socket(AF_INET, SOCK_STREAM, 0);
+        if (fd < 0) failure = "STPP socket: " + std::to_string(errno);
+        else {
+            if (!nonblock(fd)) failure = "STPP nonblock: " + std::to_string(errno);
+            else {
+#ifdef SO_NOSIGPIPE
+                int one = 1;
+                setsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, &one, sizeof(one));
+#endif
+                if (connect(fd, reinterpret_cast<sockaddr *>(&sa), sizeof(sa)) < 0 &&
+                    errno != EINPROGRESS && errno != EWOULDBLOCK)
+                    failure = "STPP connect: " + std::to_string(errno);
+            }
+            if (!failure.empty()) close(fd);
+        }
+        return failure.empty() ? fd : -1;
+    }
+    bool second_pending = false;
+    sockaddr_in endpoint{};
     int outbound_fd = -1;
     bool outbound = false;
     uint16_t outbound_port = 0;
@@ -590,13 +610,25 @@ struct Server::Impl {
                 if (!soerr) {
                     bound_port = outbound_port;
                     note_outbound(true, 0);
-                    if (!clients.empty()) close(fd);
-                    else { Connection born; born.fd = fd; clients.push_back(std::move(born)); }
+                    Connection born;
+                    born.fd = fd;
+                    clients.push_back(std::move(born));
+                    if (second_pending) {
+                        second_pending = false;
+                        std::string error;
+                        outbound_fd = dial(endpoint, error);
+                        if (outbound_fd < 0) {
+                            Lock lock(mutex);
+                            failure = error;
+                        }
+                    }
                 } else {
                     note_outbound(false, soerr);
                     close(fd);
-                    bound_port = 0;
-                    break;
+                    if (clients.empty()) {
+                        bound_port = 0;
+                        break;
+                    }
                 }
             }
         }
@@ -667,7 +699,7 @@ bool Server::start(uint16_t port, const std::string &address) {
     }
     p.worker_created = true; return true;
 }
-bool Server::connect_peer(const std::string &ipv4, uint16_t port) {
+bool Server::connect_peer(const std::string &ipv4, uint16_t port, bool dual) {
     auto &p = *impl_;
     const auto peer = ipv4 + ":" + std::to_string(static_cast<unsigned>(port));
     // A redial to the same bridge is a new connection to the same server.
@@ -687,27 +719,15 @@ bool Server::connect_peer(const std::string &ipv4, uint16_t port) {
     else if (!redial && !entropy(p.instance.data(), p.instance.size()))
         failure = "STPP instance entropy unavailable";
     else {
-        const int fd = socket(AF_INET, SOCK_STREAM, 0);
-        if (fd < 0) failure = "STPP socket: " + std::to_string(errno);
-        else {
-            if (!nonblock(fd)) failure = "STPP nonblock: " + std::to_string(errno);
-            else {
-#ifdef SO_NOSIGPIPE
-                int one = 1;
-                setsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, &one, sizeof(one));
-#endif
-                if (connect(fd, reinterpret_cast<sockaddr *>(&sa), sizeof(sa)) < 0 &&
-                    errno != EINPROGRESS && errno != EWOULDBLOCK)
-                    failure = "STPP connect: " + std::to_string(errno);
-            }
-            if (!failure.empty()) close(fd);
-            else {
-                p.listener = -1;
-                p.outbound_fd = fd;
-                p.outbound = true;
-                p.outbound_port = port;
-                p.outbound_peer = peer;
-            }
+        const int fd = Impl::dial(sa, failure);
+        if (fd >= 0) {
+            p.listener = -1;
+            p.outbound_fd = fd;
+            p.outbound = true;
+            p.outbound_port = port;
+            p.outbound_peer = peer;
+            p.endpoint = sa;
+            p.second_pending = dual;
         }
     }
     { Lock lock(p.mutex); p.failure = failure; }
