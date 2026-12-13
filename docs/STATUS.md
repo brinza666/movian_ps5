@@ -1,5 +1,44 @@
 # Status
 
+## 2026-12-13 - torrent:browse: file list passed on PPSA99456
+
+SPEC section 2, test/native-playback from 0a0c8f0. In app/src/ui.cpp the
+local URI handler accepts the browse prefix before applying the existing
+descriptor path checks. The separate startup fixture exercised that handler
+directly with `torrent:browse:/app0/movian-browse-test.torrent`. M7 7.0.273
+strings confirm the scheme only. Plugin invocation and /download0 remain
+untested here. Next test the `torrent:video:` action separately.
+
+Host peer check `python3 -B tests/console_shared.py` passed with info hash
+2c78cbda5d3ed7020a73de701b549d792a45db6a. Use build/movian-shared-test.request
+as the separately uploaded browse fixture. Same MatriX.151 server/go.mod
+and tsynik/torrent v1.2.34 [references](PORT_LOG.md#2026-12-12--controlled-http-tracker).
+Full self-check+build passed at 13:57:04 local, exit 0. ZIP integrity passed
+and archived and staged binaries matched the built eboot. SHA-256 values follow.
+
+- Prior eboot 03a7ea0fb1c7ac450a2af25d0caf2c47d4f895c4b8e424bbcef4d7bf331c6e08
+- Prior ZIP 16b0ec78a6a9411c1026317259d97744468bffb40cb3fbd5d89e68830978ab15
+- Tested eboot d163d5e8c909334248b284f1082d7fc699f3e28d26701c92594fc499b4be043e
+- Tested ZIP b233cbc91320a2402646fb048d4cfa9d13b28cbf3facbfc3ce2d1dbdf23079ff
+
+Both upload jobs finished with readback. Console lengths and CRC32 matched
+the eboot (8433063 bytes, 1021965197) and fixture (442 bytes, 1215869284).
+Stop and launch calls returned 502. Process checks confirmed both exits.
+CLI klog lacked launch lines. Syslog confirmed createApp PPSA99456 and
+EXEC /app0/eboot.bin for PID 113 (focus 40983) and PID 114 (focus 49175).
+
+At 1797166665 movian-ps5.log reported `torrent:browse: list matched 3 rows, selected=1`.
+The probe checked the descriptor path, BitTorrent view, shared title and ordered
+shared/a.txt (37), shared/seeded.mp4 (2640741), shared/z.txt (19).
+Down, Down, Down, Up selected 2, 3, 1, 3 with matching sizes at 1797166679-80.
+Remote Play session 40 frame 0.3 was black at 155 ms age. Visible highlight
+remains unverified. DNS ntoa=0, access disabled, existing STPP bind error 13.
+Stopped the stream, removed only the browse fixture, verified absence and
+confirmed normal startup without the probe at 1797166706.
+Evidence under E:\ps5-tools\logs\torrent-browse-c10 includes build log,
+binary, fixture, selection.txt, dns.txt, launch-lines.txt, frame.png,
+meta.txt and control.txt.
+
 ## 2026-12-13 - Plain torrent URI list on PPSA99456
 
 SPEC section 2, test/native-playback from e5f3928. app/src/ui.cpp now routes
