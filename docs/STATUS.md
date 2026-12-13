@@ -4,6 +4,51 @@
 
 PS5 blocks Remote Play video output for media-player scenes, so a black Remote Play screen during playback is expected and is not a Movian video-rendering bug. Verify video and audio playback with on-console logs, decoder/renderer stats (hardware frames, PCM frames, drops) or an HDMI capture card with HDCP disabled, rather than treating a black Remote Play frame as a failure.
 
+## 2026-12-13 - Controlled STPP discovery and selection passed on PPSA99456
+
+SPEC section 3, test/native-playback from 05967dc. app/src/stpp.{hpp,cpp}
+and ui.cpp implement a five-second nonblocking scan for the first enabled
+v3 peer. Based on [M7 7.0.273 captures](REMOTE_CONTROL_STPP.md#discovery-and-transport)
+and [receiver analysis](STPP_ARTIFACT_FINDINGS.md#discovery). Local network
+Triangle sends an 88-byte request to 239.255.255.250 UDP 42000. Cross selects
+the sender IPv4 address with the advertised big-endian HTTP port. Selection
+is in memory only. Non-ASCII name bytes display as question marks.
+
+Full self-check+build passed at 08:12:28 local, exit 0. tests/stpp_server.cpp
+checks URL assembly, a full 32-byte name and rejection of short/long packets,
+bad magic/version, self ID, disabled service and port zero. ZIP integrity
+passed. SHA-256 follows.
+
+- Prior eboot a55652df84424c636be6c5c0b6275bfc5f547cbcba6193db3d745a0d88903a52
+- Prior ZIP 66d78d21af862f756683c10b1a017a70493b084b62143cfa3724032d5959f92f
+- Tested eboot b136c638614a4f9f48cd97e42bc77a697db6f5f1c7306de3b4cdb5d838dda5ed
+- Tested ZIP 18ac41c5d14d4a57eba4173532640d32a92842acb476321d25bb6e006dc38869
+
+Stopped PID 114. First upload reported refusal despite matching checksum.
+Retry 4fd9866b-dfdd-4995-abb6-8af90f068b57 completed, 8426167 bytes,
+CRC32 1707814393 matched. CLI klog was empty. Syslog recorded createApp
+PPSA99456 and PID 115 EXEC /app0/eboot.bin, focus 16407. DNS ntoa=0,
+title access disabled, direct STPP listener bind still errno 13.
+
+Remote Play session 27 sent Right, Cross, Triangle, then Cross. The Windows
+fixture received an 88-byte v3 request from UDP 62504 with flags 1 and
+sent an 88-byte unicast reply from UDP 42000 with flags 2, name Cycle Eight
+and port bytes AD A8. Repeated Triangle after the peer exited. Excerpts
+from /mnt/sandbox/PPSA99456_000/download0/movian-ps5.log follow.
+
+    1797145985 movian-ps5 playlist start
+    1797146017 STPP discovery sent
+    1797146017 STPP discovery received 88 bytes v3
+    1797146025 STPP Local network selected port=44456
+    1797146035 STPP discovery sent
+    1797146040 No Movian peer found. Triangle to retry
+
+E:\ps5-tools\logs\discovery-cycle8 holds the binary, peer.ps1, peer.txt
+and CLI logs. Frame 0.17 was black at 146 ms old. UI appearance and live
+IP text remain visually unverified. Sent Circle and stopped the stream.
+Next test the native WSL and modern WebSocket v3 clients against the same
+server and compare instance identity. Discovery alone opens no TCP session.
+
 ## 2026-12-13 - 19.1 GB Matroska hardware playback and two seeks passed on PPSA99456
 
 SPEC section 2, test/native-playback from e10079a. In app/src/paths.hpp

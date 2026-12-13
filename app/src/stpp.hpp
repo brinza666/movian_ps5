@@ -6,6 +6,27 @@
 #include <vector>
 
 namespace movian::stpp {
+struct Peer {
+    char name[33]{}, url[48]{};
+    uint16_t port = 0;
+};
+bool decode_peer(const uint8_t *packet, std::size_t length, const uint8_t *self,
+                 uint32_t ipv4_host_order, Peer &peer);
+class Discovery {
+    int fd = -1;
+    uint8_t id[16]{};
+    uint64_t deadline = 0;
+public:
+    Discovery() = default;
+    Discovery(const Discovery &) = delete;
+    Discovery &operator=(const Discovery &) = delete;
+    ~Discovery() { cancel(); }
+    bool start();
+    void cancel();
+    enum class Result { pending, found, timeout, error };
+    Result poll(Peer &peer);
+};
+
 enum class Type { Void, Integer, Float, String, Directory };
 struct Node {
     uint32_t id = 0;

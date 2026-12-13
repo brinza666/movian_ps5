@@ -323,6 +323,73 @@ void update(Connection &c, const Snapshot &s) {
 }
 }
 
+// M7 7.0.273 wire layout in docs/REMOTE_CONTROL_STPP.md.
+bool decode_peer(const uint8_t *p, std::size_t length, const uint8_t *self,
+                 uint32_t ip, Peer &peer) {
+    if (length != 88 || memcmp(p, "STPP", 4) || !memcmp(p+4, self, 16) ||
+        p[20] != 3 || !(p[21] & 2)) return false;
+    const uint16_t port = (p[22] << 8) | p[23];
+    if (!port) return false;
+    peer = {};
+    peer.port = port;
+    for (unsigned i=0; i<32 && p[24+i]; ++i) {
+        const auto ch = p[24+i];
+        peer.name[i] = ch >= 32 && ch < 127 ? char(ch) : '?';
+    }
+    snprintf(peer.url, sizeof peer.url, "stpp://%u.%u.%u.%u:%u",
+             ip>>24, (ip>>16)&255, (ip>>8)&255, ip&255, unsigned(port));
+    return true;
+}
+
+void Discovery::cancel() {
+    if (fd >= 0) close(fd);
+    fd = -1;
+}
+
+bool Discovery::start() {
+    cancel();
+    if (!entropy(id, sizeof id)) return false;
+    uint8_t request[88] = {'S','T','P','P'};
+    memcpy(request+4, id, sizeof id);
+    request[20] = 3;
+    request[21] = 1; // Request replies without offering a listener.
+    memcpy(request+24, "Movian PS5", 10);
+    sockaddr_in dest{};
+#if defined(__PROSPERO__)
+    dest.sin_len = sizeof dest;
+#endif
+    dest.sin_family = AF_INET;
+    dest.sin_port = htons(42000);
+    dest.sin_addr.s_addr = htonl(0xeffffffa);
+    fd = socket(AF_INET, SOCK_DGRAM, 0);
+    if (fd < 0 || !nonblock(fd) ||
+        sendto(fd, request, sizeof request, 0, reinterpret_cast<sockaddr *>(&dest),
+               sizeof dest) != 88) {
+        cancel();
+        return false;
+    }
+    deadline = millis() + 5000;
+    return true;
+}
+
+Discovery::Result Discovery::poll(Peer &peer) {
+    if (fd < 0) return Result::pending;
+    if (millis() >= deadline) { cancel(); return Result::timeout; }
+    uint8_t packet[89]; // Detect oversized datagrams even when truncated.
+    sockaddr_in from{};
+    socklen_t len = sizeof from;
+    const auto n = recvfrom(fd, packet, sizeof packet, 0,
+                            reinterpret_cast<sockaddr *>(&from), &len);
+    if (n < 0) {
+        if (errno == EAGAIN || errno == EWOULDBLOCK || errno == EINTR) return Result::pending;
+        cancel();
+        return Result::error;
+    }
+    if (!decode_peer(packet, n, id, ntohl(from.sin_addr.s_addr), peer)) return Result::pending;
+    cancel();
+    return Result::found;
+}
+
 struct Server::Impl {
     mutable pthread_mutex_t mutex = PTHREAD_MUTEX_INITIALIZER;
     Snapshot snapshot;

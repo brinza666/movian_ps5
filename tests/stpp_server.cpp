@@ -140,6 +140,20 @@ static void prove_outbound() {
     assert(!server.port());
 }
 int main() {
+    {
+        uint8_t packet[89] = {'S','T','P','P',1}, self[16]{};
+        packet[20]=3; packet[21]=3; packet[22]=0xad; packet[23]=0xa8;
+        memset(packet+24,'X',32);
+        Peer peer;
+        auto decode = [&](size_t n) { return decode_peer(packet,n,self,0xc0000201,peer); };
+        assert(decode(88) && strlen(peer.name)==32 && peer.port==44456);
+        assert(!strcmp(peer.url,"stpp://192.0.2.1:44456"));
+        assert(!decode(87) && !decode(89));
+        for (int i : {0,4,20,21}) {
+            auto saved=packet[i]; packet[i]=0; assert(!decode(88)); packet[i]=saved;
+        }
+        packet[22]=packet[23]=0; assert(!decode(88));
+    }
     Server server; auto g=fixture(); assert(server.publish(g)); assert(server.start(0)); assert(server.port());
     const std::string request = "GET /api/stpp HTTP/1.1\r\nConnection: Upgrade\r\n"
                                 "Upgrade: websocket\r\nSec-WebSocket-Key: 1\r\n\r\n";

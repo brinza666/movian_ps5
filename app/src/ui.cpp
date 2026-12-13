@@ -1677,6 +1677,10 @@ void draw_home(screen::Canvas &c) noexcept
     }
 }
 
+stpp::Discovery g_scan;
+stpp::Peer g_peer, g_selected_peer;
+const char *g_scan_status = "Triangle to find a Movian peer";
+
 const char *network_rows[] = {"Address", "Username", "Password", "Domain", "Open", "Remove saved server"};
 void draw_home_network(screen::Canvas &c) noexcept
 {
@@ -1695,6 +1699,12 @@ void draw_home_network(screen::Canvas &c) noexcept
         char shown[150];
         c.text(770.f,float(y+37),fit(value,720,shown,sizeof shown,font::regular,23),font::regular,23,Color::accent);
     }
+    if (g_network_row == 6) c.round_rect(395,722,1130,56,8,Color::hover);
+    if (g_peer.port) {
+        snprintf(label,sizeof label,"%s  %s  %s",g_selected_peer.port ? "Selected" : "Cross to select",
+                 g_peer.name,g_peer.url);
+    }
+    c.text(420.f,759.f,g_peer.port ? label : g_scan_status,font::regular,23,Color::accent);
     c.text(410.f,797.f,"smb2://server/share   or   ftp://server:port/folder",font::regular,22,Color::muted);
     c.text(410.f,831.f,"Cross edit / open    Circle back    Login details are saved on this title",font::regular,21,Color::muted);
 }
@@ -4333,11 +4343,32 @@ bool handle_overlay(unsigned pressed) noexcept
     }
     if (g_overlay == Overlay::home_network)
     {
-        if(pressed & (pad::circle|pad::options)) g_overlay=Overlay::none;
+        if(pressed & (pad::circle|pad::options)) {
+            g_scan.cancel();
+            g_peer = {};
+            g_network_row = 0;
+            g_scan_status = "Triangle to find a Movian peer";
+            g_overlay=Overlay::none;
+        } else if (pressed & pad::triangle) {
+            g_network_row = 6;
+            g_peer = g_selected_peer = {};
+            const bool sent = g_scan.start();
+            g_scan_status = sent ? "Searching for Movian..." : "Discovery failed. Triangle to retry";
+            append_log(sent ? "STPP discovery sent" : "STPP discovery send failed");
+        }
         else if(pressed & (pad::left|pad::right))
             g_network_slot=(g_network_slot+(pressed&pad::left?network::max_connections-1:1))%network::max_connections;
         else if(pressed & pad::up) g_network_row=std::max(0,g_network_row-1);
-        else if(pressed & pad::down) g_network_row=std::min(5,g_network_row+1);
+        else if(pressed & pad::down) g_network_row=std::min(6,g_network_row+1);
+        else if ((pressed & pad::cross) && g_network_row == 6) {
+            if (g_peer.port) {
+                g_selected_peer = g_peer;
+                char event[96];
+                snprintf(event,sizeof event,"STPP Local network selected port=%u",unsigned(g_selected_peer.port));
+                append_log(event);
+                screen::notify(g_selected_peer.url);
+            }
+        }
         else if(pressed & pad::cross) {
             auto &c=network::config().connections[g_network_slot];
             if(g_network_row<4) {
@@ -4680,6 +4711,19 @@ bool update_local() noexcept
 
     if (g_overlay != Overlay::none)
     {
+        if (g_overlay == Overlay::home_network) {
+            const auto result = g_scan.poll(g_peer);
+            if (result != stpp::Discovery::Result::pending) {
+                dirty = true;
+                if (result == stpp::Discovery::Result::found)
+                    append_log("STPP discovery received 88 bytes v3");
+                else {
+                    g_scan_status = result == stpp::Discovery::Result::timeout ?
+                        "No Movian peer found. Triangle to retry" : "Discovery failed. Triangle to retry";
+                    append_log(g_scan_status);
+                }
+            }
+        }
         if (pressed) handle_overlay(pressed);
         return (player::active() && player::tick()) || dirty;
     }
