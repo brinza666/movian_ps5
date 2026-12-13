@@ -569,6 +569,8 @@ bool open_torrent_descriptor(const char *path) noexcept
 
 bool play_selected_torrent() noexcept;
 
+bool open_torrent_action(const char *path, bool video) noexcept;
+
 bool open_local_torrent_uri(const char *uri) noexcept
 {
     if (std::strncmp(uri, "torrent:", 8))
@@ -587,6 +589,11 @@ bool open_local_torrent_uri(const char *uri) noexcept
         screen::notify("Expected a local .torrent under /app0 or /download0");
         return false;
     }
+    return open_torrent_action(path, video);
+}
+
+bool open_torrent_action(const char *path, bool video) noexcept
+{
     if (g_torrent_job.busy || !open_torrent_descriptor(path))
         return false;
     if (!video)
@@ -1799,6 +1806,7 @@ const char *remote_torrent_url(const char *uri) noexcept
     if (std::strncmp(uri, "torrent:", 8)) return nullptr;
     auto *url = uri + 8;
     if (!std::strncmp(url, "browse:", 7)) url += 7;
+    else if (!std::strncmp(url, "video:", 6)) url += 6;
     return !std::strncmp(url, "https://", 8) || !std::strncmp(url, "http://", 7) ? url : nullptr;
 }
 
@@ -1808,7 +1816,8 @@ void *load_plugin_page(void *userdata) noexcept
     switch (job.action)
     {
     case PluginJob::Action::torrent:
-        job.success = plugins::fetch_torrent(job.plugin, job.url);
+        job.success = remote_torrent_url(job.url) &&
+                      plugins::fetch_torrent(job.plugin, remote_torrent_url(job.url));
         if (!job.success) copy_text(job.error, sizeof job.error, "Could not fetch torrent descriptor");
         break;
     case PluginJob::Action::page:
@@ -1845,13 +1854,18 @@ void *load_plugin_page(void *userdata) noexcept
 }
 
 void open_plugin_job(PluginJob::Action action, const char *url, bool replace = false,
-                     unsigned offset = 0) noexcept
+                     unsigned offset = 0, const plugins::Plugin *source = nullptr) noexcept
 {
     auto &job = g_plugin_job;
+    if (action == PluginJob::Action::torrent && g_torrent_job.busy)
+    {
+        screen::notify("Wait for the current torrent to finish");
+        return;
+    }
     const int target = g_plugin_depth - (replace ? 1 : 0);
     if (job.busy || target < 0 || target >= plugin_page_limit)
         return;
-    job.plugin = action == PluginJob::Action::remove ? g_detail_plugin : g_installed_plugins[g_active_plugin];
+    job.plugin = source ? *source : action == PluginJob::Action::remove ? g_detail_plugin : g_installed_plugins[g_active_plugin];
     job.action = action;
     job.dismissed = false;
     job.offset = offset;
@@ -1960,8 +1974,14 @@ bool finish_plugin_page() noexcept
     else if (job.action == PluginJob::Action::torrent)
     {
         char path[384];
-        if (plugins::torrent_path(job.plugin, path, sizeof path))
-            open_torrent_descriptor(path);
+        if (!g_torrent_job.busy && plugins::torrent_path(job.plugin, path, sizeof path))
+        {
+            // The plugin reuses a descriptor path across different releases.
+            if (!std::strcmp(g_torrent_job.descriptor, path)) g_torrent_job.descriptor[0] = 0;
+            const bool video = !std::strncmp(job.url, "torrent:video:", 14);
+            if (open_torrent_action(path, video) && video)
+                append_log("Plugin remote torrent:video: started");
+        }
     }
     else if (job.action == PluginJob::Action::login)
     {
@@ -2340,8 +2360,8 @@ void update_plugins(unsigned pressed) noexcept
                  prefix && !std::strncmp(item.url, g_installed_plugins[g_active_plugin].id, prefix) &&
                  !std::strncmp(item.url + prefix, ":torrent:", 9))
             open_plugin_page(item.url);
-        else if (const auto *url = remote_torrent_url(item.url))
-            open_plugin_job(PluginJob::Action::torrent, url, true);
+        else if (remote_torrent_url(item.url))
+            open_plugin_job(PluginJob::Action::torrent, item.url, true);
         else if (!std::strncmp(item.url, "torrent:", 8))
             open_local_torrent_uri(item.url);
         else if (!std::strcmp(item.type, "directory") || !std::strcmp(item.type, "movie") ||
@@ -2649,6 +2669,15 @@ bool probe_metainfo_plugin(const char *archive, const char *id) noexcept
     if (page.count != (paged ? 2 : 1) || (paged && std::strcmp(page.items[0].url, "folder:30")))
         return false;
     const auto &item = page.items[page.count - 1];
+    if (!std::strcmp(id, "movian-remote-video-test"))
+    {
+        if (std::strcmp(item.url, "torrent:video:http://192.168.10.115:48645/shared.torrent"))
+            return false;
+        if (!settings::get().remote_diagnostics && diagnostics::enable(true))
+            diagnostics_deadline = screen::now_ms() + 12000;
+        open_plugin_job(PluginJob::Action::torrent, item.url, false, 0, &plugin);
+        return g_plugin_job.busy;
+    }
     if (!std::strcmp(id, "movian-remote-test"))
     {
         const auto *url = remote_torrent_url(item.url);
@@ -2690,7 +2719,7 @@ void start_seeded_playback_test() noexcept
             "magnet fixture mismatch");
         return;
     }
-    for (const char *id : {"movian-paged-test", "movian-remote-test", "movian-inline-test", "movian-fetch-test"})
+    for (const char *id : {"movian-remote-video-test", "movian-paged-test", "movian-remote-test", "movian-inline-test", "movian-fetch-test"})
     {
         char archive[128];
         std::snprintf(archive, sizeof archive, MOVIAN_APP0 "/%s.zip", id);
@@ -2700,7 +2729,8 @@ void start_seeded_playback_test() noexcept
             char message[128];
             std::snprintf(message, sizeof message, "%s plugin %s", id,
                           probe_metainfo_plugin(archive, id) ?
-                          "route imported 3 rows, shared/seeded.mp4" : "fixture mismatch");
+                          (!std::strcmp(id, "movian-remote-video-test") ? "queued video fetch" :
+                           "route imported 3 rows, shared/seeded.mp4") : "fixture mismatch");
             append_log(message);
             return;
         }

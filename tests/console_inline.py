@@ -10,6 +10,7 @@ descriptor = Path("build/movian-shared-test.request").read_bytes()
 parser = argparse.ArgumentParser(description=__doc__)
 mode = parser.add_mutually_exclusive_group()
 mode.add_argument("--paged", action="store_true", help="put the descriptor after 31 folders")
+mode.add_argument("--remote-video", action="store_true", help="play a remote torrent item")
 mode.add_argument("--remote", action="store_true", help="emit a remote torrent browse item")
 mode.add_argument("--fetch", action="store_true", help="generate HTTP plugin instead")
 parser.add_argument("readback", nargs="?", type=Path)
@@ -32,7 +33,10 @@ if not args.readback:
     else:
         kind = "inline"
         source = "var encoded = '%s';" % base64.b64encode(descriptor).decode("ascii")
-    if args.remote:
+    if args.remote_video:
+        kind = "remote-video"
+        source = "page.appendItem('torrent:video:http://192.168.10.115:48645/shared.torrent', 'video', {title:'Shared'});"
+    elif args.remote:
         kind = "remote"
         source = "page.appendItem('torrent:browse:http://192.168.10.115:48645/shared.torrent', 'directory', {title:'Shared'});"
     else:

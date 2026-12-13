@@ -1,5 +1,52 @@
 # Status
 
+## 2026-12-13 - Remote torrent:video: plugin playback on PPSA99456
+
+Phase 3/4, SPEC section 2, test/native-playback from 759d624.
+app/src/ui.cpp preserves the URI through the plugin worker, fetches the
+HTTP(S) descriptor and shares the local video selector. A replaced
+plugin descriptor invalidates completed stream reuse at that path.
+
+WSL showtime 7.0.273, profile and cache backed up before launch.
+~/.cache/movian/log/movian-0.log recorded RuTor.org:start at 23:22:08.
+On a separate direct open of torrent:video:http://127.0.0.1:48645/shared.torrent
+at 23:22:23, M7 sent GET and initialized media settings at 23:22:24 for
+torrentfile://2c78cbda5d3ed7020a73de701b549d792a45db6a/seeded.mp4.
+Desktop closed. This establishes selection with one video among text files.
+
+Host peer check python3 -B tests/console_shared.py passed with that hash.
+python3 -B tests/console_inline.py --remote-video generated the temporary
+API v2 plugin. Full self-check+build exit 0 at 23:23:35 local, ZIP tested.
+SHA-256 values follow.
+
+- Prior eboot b81eee9a10f883160dafd516feeb26c5d5a84d46481f4dfdbef175ad544b078d
+- Prior ZIP 532eff56de898c525d81d5aaa205af06ac48445ef49c886619a5bcafab795764
+- Tested eboot 868f1e96644c72c6c24a18cd20e93244bba3bdba0af74cd1625c88e00cc253c5
+- Tested ZIP 11d9e4011bd2df81061252b66aa1988d24a85ef83913c946af6477756d5c829e
+- Plugin fc4a387756294ef2aa7b383d7b113926a45cf630bd3b3e909360acbc109f2d20
+
+Both uploads done, CRC32 3732433417 and 1324214104 matched. Used the
+same tracker-shared.elf as the local video test and a one-shot server
+at 192.168.10.115:48645 (GET /shared.torrent 200, 442 bytes). Focus
+40983, syslog createApp PPSA99456 and PID 124 EXEC /app0/eboot.bin.
+CLI klog inconclusive. DNS ntoa=0. /download0/movian-ps5.log at
+1797200666 showed the plugin queued video fetch, tracker 200, one peer,
+playing shared/seeded.mp4 and playback before download completion.
+Diagnostics TCP bind error 13, /download0/remote-diagnostics.log recorded
+
+    24672448 [peer] verified pieces=1 bytes=262107
+    24672699 [decoder] first hardware frame codec=hevc a=1920 b=1080 frames=1
+    24673169 [peer] verified pieces=11 bytes=2640741
+    24673734 [decoder] torrent picture after seek codec=hevc a=3 b=0 frames=33
+    24678060 [decoder] hardware drain codec=hevc a=-541478725 b=0 frames=212
+    24679047 [audio] drain submitted=254079 nonzero=254016 dropped=34689 result=0
+
+RP frame 0.5 black, age 61 ms. Audio drops remain. Stopped stream and
+title, removed temporary ZIP, verified absence and relaunched PID 125
+app 49175 at 1797200701 without probe. Startup injected the plugin item
+into the asynchronous job. Next verify actual RuTor category and release
+selection via controller. Live site playback, HTTPS and login remain open.
+
 ## 2026-12-13 - Paged plugin release lists on PPSA99456
 
 Phase 3/4, SPEC section 2, test/native-playback from 09e6f82. In
