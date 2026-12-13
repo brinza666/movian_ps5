@@ -1,5 +1,67 @@
 # Status
 
+## 2026-12-14 - RuTor category through hardware playback on a LAN fixture
+
+Phase 3/4, SPEC sections 2 and 3, test/native-playback from f985a02.
+Unmodified RuTor.org 0.3.3.5 ran its real routes on PPSA99456. The site,
+tracker and peer were controlled. Public-site playback still needs a
+cleared release. No login, DHT, manual seek or uncached seek claim.
+
+WSL showtime 7.0.273, profile and cache backup /tmp/m7-c10-ref.
+~/.cache/movian/log/movian-0.log at 00:05:55.274 recorded opening
+RuTor.org:category:/top:Top, HTTP-4 GET /top at .359 and 200 at .404.
+Desktop closed. No desktop playback observed. Installed rutorm.zip
+RuTor.org.js lines 292-399, 484-537, 772-798 and 832-876 explain
+the two Top requests and category release fields. Earlier attempts
+missed the second GET and hit a null regex match on incomplete details.
+No torrent protocol changes. Existing reference TorrServer MatriX.151
+server/go.mod and tsynik/torrent v1.2.34 connection.go, tracker/http.go.
+
+On Windows run python -B tests/console_rutor.py --prepare from a staging
+directory with the absolute script path. Upload movian-picker-test.request
+to the title folder separately. Run again without --prepare on 192.168.10.115.
+Use RuTor domain0 http://192.168.10.115:48645 and test tosaccepted=1.
+app/src/ui.cpp checks the exact staged descriptor, plugin cache path,
+file count and selected clip before starting timed diagnostics on Cross.
+The route and media selection use the controller.
+
+Offline plugin_rows.js passed 20 releases, console_shared.py passed.
+Full self-check+build exit 0 at 00:07:19. ZIP integrity and archived
+eboot verified. SHA-256 values follow.
+
+- Prior eboot 72d1ec3c9769fd052313626fc14396d9b14512e8dbd1dac78e1af78a0bba141f
+- Prior ZIP 7f54ed63d61a15d452c859436ec5a963c2f283a16d5284cd1ed8647415d1ed35
+- Tested eboot 9126b4e9219751bb667a745928008ff2aa5398338f828f98485d0745715a4ad1
+- Tested ZIP 81fa782220dfd655246c42a4e64cf53ea6657f91c7dbe3b65b546e1a065c7a36
+- RuTor ZIP 4b511db85aba3f81933d59270c16ea912134c4e764b739f2efd21dd91521a531
+
+Five uploads finished, CRC32 matched for eboot 8447815 bytes 3922292146,
+request 4179940924, plugin 1363014311, domain0 455293122 and tosaccepted
+2212294583. Copied temporary plugin and settings into plugins-v23.
+Focus 16407, klog EXEC /app0/eboot.bin, DNS ntoa=0. RP 16 from Home
+L1 Up Up R3, Down Cross, Cross, Cross, Down Cross. Under sandbox
+PPSA99456_015/download0 movian-ps5.log showed depth 1/2/3 rows 16/16/1,
+one remote torrent at 1797203418, three files and largest row 2 at
+1797203423, tracker 200 one peer and playing shared/seeded.mp4 at
+1797203430. E:\ps5-tools\logs\c10-peer.out recorded /top twice,
+ /release/0, /download/0 (447 bytes), verified announce for
+2c78cbda5d3ed7020a73de701b549d792a45db6a and 162 distinct blocks.
+Fresh remote-diagnostics.log events follow.
+
+    27436763 first hardware frame codec=hevc a=1920 b=1080 frames=1
+    27436763 torrent complete at first frame codec=hevc a=0 b=0 frames=1
+    27436777 verified pieces=11 bytes=2640741
+    27437797 torrent picture after seek codec=hevc a=3 b=0 frames=33
+    27437807 stereo PCM codec=hevc a=1 b=48000 frames=1024
+    27442075 hardware drain codec=hevc a=-541478725 b=0 frames=212
+    27443077 drain submitted=251519 nonzero=251458 dropped=37249 result=0
+
+First frame preceded completion by 14 ms. Automatic seek after completion.
+RP frame 0.44 black, 55 ms old. No visual or audible confirmation.
+Diagnostics disabled at 1797203441. Stopped RP, removed staged files
+and temporary plugin, descriptor and settings, checked both directories.
+Normal relaunch focus 24599, _016 playlist start 1797203457. STPP bind 13 persists.
+
 ## 2026-12-14 - Plugin magnet picker to hardware playback and seek
 
 Phase 3, SPEC section 2, test/native-playback from d6211b8.

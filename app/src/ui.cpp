@@ -2588,6 +2588,25 @@ bool diagnostics_seek_sent = false;
 bool magnet_probe_pending = false;
 bool feature_return_sent = false;
 
+// Require a separately staged copy of the exact LAN descriptor. A plugin
+// alone must never be able to enable diagnostics or seek on the user's behalf.
+bool plugin_picker_probe() noexcept
+{
+    if (g_torrent_selected != 1 || g_torrent_metadata.count != 3 ||
+        std::strcmp(g_torrent_metadata.files[1].path, "shared/seeded.mp4") ||
+        std::strcmp(g_torrent_descriptor, MOVIAN_DOWNLOAD0 "/plugins-v23/RuTor.org.torrent"))
+        return false;
+    std::size_t expected_size = 0, actual_size = 0;
+    auto *expected = input::read_bounded(MOVIAN_APP0 "/movian-picker-test.request", 1024, expected_size);
+    if (!expected) return false;
+    auto *actual = input::read_bounded(g_torrent_descriptor, 1024, actual_size);
+    const bool match = actual && expected_size && actual_size == expected_size &&
+                       !std::memcmp(expected, actual, actual_size);
+    std::free(expected);
+    std::free(actual);
+    return match;
+}
+
 void update_seeded_diagnostics() noexcept
 {
     if (!diagnostics_deadline) return;
@@ -3180,8 +3199,8 @@ void update_torrents(unsigned pressed) noexcept
         if (!g_torrent_job.busy && (pressed & pad::cross))
         {
             // Start the timed seek probe on Cross so picker dwell time is excluded.
-            if (magnet_probe_pending && !std::strcmp(g_torrent_descriptor,
-                    MOVIAN_DOWNLOAD0 "/plugins-v23/movian-magnet-test.torrent"))
+            if ((magnet_probe_pending && !std::strcmp(g_torrent_descriptor,
+                    MOVIAN_DOWNLOAD0 "/plugins-v23/movian-magnet-test.torrent")) || plugin_picker_probe())
             {
                 magnet_probe_pending = false;
                 if (!settings::get().remote_diagnostics && diagnostics::capture_file())
