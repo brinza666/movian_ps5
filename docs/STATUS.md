@@ -4,6 +4,44 @@
 
 PS5 blocks Remote Play video output for media-player scenes, so a black Remote Play screen during playback is expected and is not a Movian video-rendering bug. Verify video and audio playback with on-console logs, decoder/renderer stats (hardware frames, PCM frames, drops) or an HDMI capture card with HDCP disabled, rather than treating a black Remote Play frame as a failure.
 
+## 2026-12-13 - STPP individual plugin OpenURL and Back passed on PPSA99456
+
+SPEC section 3, test/native-playback from 7112707. Following the
+[M7 navigation observation](REMOTE_CONTROL_STPP.md), app/src/ui_stpp.inc
+now publishes a loaded plugin's service URL and route title separately
+from the catalog. Nested routes retain the service ID to keep private
+item URLs out of page logs. tests/ui_stpp.cpp checked the loaded child,
+both Back actions and the local log. scripts/test-ui-stpp.sh and the
+08:31:19 local full self-check+build exited 0. ZIP integrity passed.
+
+- Prior eboot SHA-256 c0a96f69177cc91bb6be2d4e406386e9fc38d3eefb362100df6fc641f27f2aae
+- Prior ZIP SHA-256 acae325ba0152c934c3ad30797e4d6923f427d26e6017252ddc579a5ad498d8e
+- Tested eboot SHA-256 95745831a42ed7435bcb0ac758ff9f7df6b4c1cc750396f7c3537ba69508234c
+- Tested ZIP SHA-256 f04bd04bb7309765eb8e8a111f7d98ba1ec9a5901f2bf55df996698b0d2c51d8
+
+Stopped PID 119. Upload 8dcc921d-4c33-4bc1-a8ce-5db7ead82083 completed
+with readback. Installed size 8426855 and CRC32 3991500727 matched.
+CLI klog was empty. Syslog confirmed createApp PPSA99456 and PID 120
+EXEC /app0/eboot.bin, focus 57367. DNS ntoa=0, title access disabled,
+listener bind errno 13. FTP 2121 staged the offline API v2 stpp-nav.zip
+in /download0/plugins-v23 and the one-shot bridge request in /download0.
+
+MOVIAN_STPP_MODE=plugin tests/stpp_outbound.py accepted the title on
+192.168.10.115:42111. It checked installed=1 before OpenURL. The remote
+model title and movian-ps5.log both read STPP Navigation. The existing
+currentpage/url subscription and movian-dns.txt agreed in order on
+page:home, movian:plugins, movian:plugin:stpp-nav, movian:plugins,
+page:home. Client exited 0 after release. Session 30 frame 0.4 was
+black at 149 ms age, leaving visual confirmation open. Stopped the
+stream, byte-checked and removed only the fixture ZIP, verified the
+original directory listing and relaunched. PID 121 had focus 23 with
+no outbound connection or pending request.
+
+Evidence in E:\ps5-tools\logs\stpp-cycle11 includes the fixture, binary,
+host.log, build.log, launch.txt, klog.txt, client.log, both title logs
+and frame.png. Next check boolean pushes with an independent subscriber
+during a change and restore.
+
 ## 2026-12-13 - STPP live page references and selection pushes passed on PPSA99456
 
 SPEC section 3, test/native-playback from a238e02. Added MOVIAN_STPP_MODE=properties

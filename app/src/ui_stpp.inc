@@ -149,6 +149,10 @@ std::string current_page_url() {
     if(settings_page)
         return g_settings_in_category ? std::string("settings:")+category_uri[g_settings_category] : std::string("settings:");
     if(g_place==Place::home) return "page:home";
+    // Only identify loaded services. Never log potentially private item URLs.
+    if(g_place==Place::plugins && g_plugin_depth>0 && !g_plugin_page_repo[g_plugin_depth-1] &&
+       g_active_plugin>=0 && g_active_plugin<g_installed_count)
+        return std::string("movian:plugin:")+g_installed_plugins[g_active_plugin].id;
     const char *key=g_place==Place::plugins ? "plugins" : g_place==Place::videos ? "files" : "torrents";
     return std::string("movian:")+key;
 }
@@ -212,10 +216,11 @@ bool publish_properties() {
     const bool settings_page=g_overlay==Overlay::settings || g_overlay==Overlay::setting_detail;
     std::string pagekey=settings_page ? (g_settings_in_category ? std::string("settings/")+category_uri[g_settings_category] : "settings") :
         g_place==Place::home ? "home" : g_place==Place::plugins ? "plugins" : g_place==Place::videos ? "files" : "torrents";
+    const std::string url=current_page_url();
+    if(url.starts_with("movian:plugin:")) pagekey=url;
     auto page=b.dir("page/"+pagekey,"",pages); b.at(pages).selected=page;
     b.at(b.add("currentpage","currentpage",stpp::Type::Void,nav)).link=page;
     b.at(b.add("page/event/"+pagekey,"eventSink",stpp::Type::Void,page)).binding="nav";
-    const std::string url=current_page_url();
     b.str(page,"page/url/"+pagekey,"url",url.c_str());
     auto model=b.dir("model/"+pagekey,"model",page);
     b.str(model,"model/type/"+pagekey,"type",settings_page ? "settings" : g_place==Place::home ? "home" : "directory");
@@ -223,6 +228,7 @@ bool publish_properties() {
     auto md=b.dir("model/md/"+pagekey,"metadata",model);
     const char *title=settings_page ? (g_settings_in_category ? settings_menu::categories[g_settings_category].title : "Settings") :
         g_place==Place::videos ? g_stack[g_depth].title : place_name[static_cast<int>(g_place)];
+    if(url.starts_with("movian:plugin:")) title=g_plugin_pages[g_plugin_depth-1].title;
     b.str(md,"model/title/"+pagekey,"title",title);
     auto nodes=b.dir("model/nodes/"+pagekey,"nodes",model);
     if(settings_page) {

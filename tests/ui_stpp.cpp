@@ -495,6 +495,11 @@ int main(int argc,char **argv) {
     assert(wire.text(nav_url)=="page:home");
     wire.open("movian:plugins");
     assert(wire.text(nav_url)=="movian:plugins");
+    wire.open("movian:plugin:keep-fixture");
+    assert(wire.text(nav_url)=="movian:plugin:keep-fixture");
+    assert(g_plugin_depth==1&&g_plugin_pages[0].count==1);
+    wire.action(0,"Back",true);
+    assert(wire.text(nav_url)=="movian:plugins");
     assert(g_place==Place::plugins&&g_plugin_depth==0&&g_overlay==Overlay::none);
     wire.action(0,"Back",true);
     assert(wire.text(nav_url)=="page:home");
@@ -506,12 +511,14 @@ int main(int argc,char **argv) {
         const std::string page_prefix="[movian-stpp] page url=";
         while(std::getline(page_log,page_line))
             if(page_line.rfind(page_prefix,0)==0) page_urls.push_back(page_line.substr(page_prefix.size()));
-        assert(page_urls.size()>=3);
-        assert(page_urls[page_urls.size()-3]=="page:home");
+        assert(page_urls.size()>=5);
+        assert(page_urls[page_urls.size()-5]=="page:home");
+        assert(page_urls[page_urls.size()-4]=="movian:plugins");
+        assert(page_urls[page_urls.size()-3]=="movian:plugin:keep-fixture");
         assert(page_urls[page_urls.size()-2]=="movian:plugins");
         assert(page_urls.back()=="page:home");
     }
-    puts("Remote plugins page OpenURL and Back restored page:home");
+    puts("Remote plugin OpenURL and Back restored catalog then page:home");
 
     run_sidebar_action({MenuAction::exit,"Exit"});pump(50);
     assert(host_exits==5&&g_quit==QuitState::idle);

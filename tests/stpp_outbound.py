@@ -13,6 +13,7 @@ MOVIAN_STPP_MODE=artwork checks the packaged PNG and request cancellation.
 MOVIAN_STPP_MODE=lifecycle reconnects during cycle3-dual.mp4 and checks stale exports.
 MOVIAN_STPP_MODE=logs tests live log entries and reconnect directly on the backhaul.
 MOVIAN_STPP_MODE=properties follows page exports and checks selection pushes.
+MOVIAN_STPP_MODE=plugin opens the offline stpp-nav fixture from Plugins and returns.
 MOVIAN_STPP_MODE=nav proves OpenURL movian:plugins and Back to page:home.
 MOVIAN_STPP_MODE=bool flips the Show filename extensions toggle over the live
 settings model, holds it until MOVIAN_STPP_RESTORE appears (or 90 s elapse),
@@ -434,6 +435,35 @@ def prove_properties(reader):
             raise Fail(f"wrong selection after {name}")
         print("PUSH", name, ref, flush=True)
     print("PASS live page exports and selection pushes", flush=True)
+
+
+def prove_plugin(reader):
+    subscribe_home(reader)
+    nav = ["navigators", "current"]
+    ws_send(reader.sock, open_url_message("movian:plugins"))
+    wait_page(reader, "movian:plugins")
+
+    def expect(sid, path, kind, value):
+        ws_send(reader.sock, subscribe_message(sid, 0, path))
+        deadline = time.monotonic() + 10
+        while time.monotonic() < deadline:
+            event = decode_notification(reader.frame(deadline - time.monotonic()))
+            if event["subscription"] == sid and event["kind"] == kind:
+                if event["value"] != value:
+                    raise Fail(f"unexpected {path}")
+                print("PLUGIN", value, flush=True)
+                return
+        raise Fail(f"missing {path}")
+
+    expect(2, ["plugins", "nodes", "stpp-nav", "status", "installed"], 1, 1)
+    uri = "movian:plugin:stpp-nav"
+    ws_send(reader.sock, open_url_message(uri))
+    wait_page(reader, uri)
+    expect(3, nav + ["currentpage", "model", "metadata", "title"], 3, "STPP Navigation")
+    for page in ("movian:plugins", "page:home"):
+        ws_send(reader.sock, action_message(0, nav + ["eventSink"], ["Back"]))
+        wait_page(reader, page)
+    print("PASS page:home movian:plugins", uri, "movian:plugins page:home", flush=True)
 
 
 def prove_nav(reader):
@@ -1128,6 +1158,8 @@ def main():
             prove_artwork(Frames(client, leftover))
         elif mode == "properties":
             prove_properties(Frames(client, leftover))
+        elif mode == "plugin":
+            prove_plugin(Frames(client, leftover))
         elif mode == "nav":
             prove_nav(Frames(client, leftover))
         elif mode == "bool":
