@@ -2628,9 +2628,27 @@ bool probe_metainfo_plugin(const char *archive, const char *id) noexcept
     char route[64];
     std::snprintf(route, sizeof route, "%s:open", id);
     if (!plugins::inspect_package(archive, plugin) || std::strcmp(plugin.id, id) ||
-        !plugins::open(plugin, route, page, error, sizeof error) || page.count != 1)
+        !plugins::open(plugin, route, page, error, sizeof error))
         return false;
-    const auto &item = page.items[0];
+    const bool paged = !std::strcmp(id, "movian-paged-test");
+    if (paged)
+    {
+        for (int window = 0; window < 2; ++window)
+        {
+            if (page.count != 16 || std::strcmp(page.items[15].type, "next")) return false;
+            for (int row = 0; row < 15; ++row)
+            {
+                char expected[32];
+                std::snprintf(expected, sizeof expected, "folder:%d", window * 15 + row);
+                if (std::strcmp(page.items[row].url, expected)) return false;
+            }
+            copy_text(route, sizeof route, page.items[15].url);
+            if (!plugins::open(plugin, route, page, error, sizeof error)) return false;
+        }
+    }
+    if (page.count != (paged ? 2 : 1) || (paged && std::strcmp(page.items[0].url, "folder:30")))
+        return false;
+    const auto &item = page.items[page.count - 1];
     if (!std::strcmp(id, "movian-remote-test"))
     {
         const auto *url = remote_torrent_url(item.url);
@@ -2672,7 +2690,7 @@ void start_seeded_playback_test() noexcept
             "magnet fixture mismatch");
         return;
     }
-    for (const char *id : {"movian-remote-test", "movian-inline-test", "movian-fetch-test"})
+    for (const char *id : {"movian-paged-test", "movian-remote-test", "movian-inline-test", "movian-fetch-test"})
     {
         char archive[128];
         std::snprintf(archive, sizeof archive, MOVIAN_APP0 "/%s.zip", id);

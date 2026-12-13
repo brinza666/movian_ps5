@@ -415,6 +415,11 @@
             if (!destination || destination[0] === '#') throw new Error('Plugin item action has no route');
             url = destination;
         }
+        // Replay a route in a fresh VM, retaining just one window and a lookahead row.
+        var windowMatch = /^#rows:([1-9][0-9]{0,5}):([\s\S]+)$/.exec(url);
+        var offset = windowMatch ? Number(windowMatch[1]) : 0;
+        if (windowMatch) url = windowMatch[2];
+        var currentRoute = url;
         var next = /^#page:([1-3]):([\s\S]+)$/.exec(url);
         var pageNumber = next ? Number(next[1]) : 0;
         if (next) url = next[2];
@@ -423,7 +428,11 @@
             if (!match)
                 continue;
             var items = [];
-            var more = false;
+            var more = false, skip = pageNumber ? 0 : offset;
+            var appendRow = function (row) {
+                if (skip) --skip;
+                else if (items.length < 17) items.push(row);
+            };
             var page = {
                 type: 'directory',
                 model: {},
@@ -433,14 +442,16 @@
                         var key = String(url) + '\0' + String(id), hash = 5381;
                         for (var j = 0; j < key.length; ++j)
                             hash = ((hash << 5) + hash) ^ key.charCodeAt(j);
-                        multiOption('page-' + (hash >>> 0).toString(16), title, choices, changed, items, 'page-option');
+                        var option = [];
+                        multiOption('page-' + (hash >>> 0).toString(16), title, choices, changed, option, 'page-option');
+                        if (option.length) appendRow(option[0]);
                     }
                 },
                 error: function (text) { if (!notice) notice = String(text); },
                 haveMore: function (available) { more = !!available; },
                 appendItem: function (uri, type, metadata) {
-                    if (items.length < 16) {
-                        items.push({url: String(uri), type: String(type),
+                    if (items.length < 17) {
+                        appendRow({url: String(uri), type: String(type),
                                     title: richText(metadata && metadata.title || uri),
                                     icon: String(metadata && metadata.icon || ''),
                                     detail: richText(metadata && (metadata.description || metadata.synopsis) || '')});
@@ -448,8 +459,8 @@
                 },
                 appendPassiveItem: function (type, data, metadata) {
                     var title = metadata && metadata.title || data;
-                    if (typeof title === 'string' && items.length < 16)
-                        items.push({url: '', type: 'notice', title: title});
+                    if (typeof title === 'string')
+                        appendRow({url: '', type: 'notice', title: title});
                 },
                 redirect: function (uri) { page.redirected = String(uri); }
             };
@@ -459,24 +470,28 @@
                     throw new Error('Plugin page no longer available');
                 items.length = 0;
                 more = false;
+                skip = index + 1 === pageNumber ? offset : 0;
                 page.asyncPaginator();
             }
-            if (more && pageNumber < 3 && typeof page.asyncPaginator === 'function') {
-                if (items.length === 16) items.pop();
-                items.push({url: '#page:' + (pageNumber + 1) + ':' + url, type: 'next',
-                            title: 'Next page'});
-            }
-            if (consent) items.unshift({url: 'tosaccepted=1', type: 'consent', title: 'Accept plugin terms'});
-            if (page.redirected) {
+            if (consent && !offset) items.unshift({url: 'tosaccepted=1', type: 'consent', title: 'Accept plugin terms'});
+            if (page.redirected && items.length >= 16) {
+                items.push({}); // Defer descriptor import until its row is visible.
+            } else if (page.redirected) {
                 var embedded = 'torrent:browse:data:application/x-bittorrent;base64,';
                 if (page.redirected.indexOf(embedded) === 0 && nativeImportTorrent) {
                     var title = nativeImportTorrent(page.redirected.slice(embedded.length));
-                    if (items.length === 16) items.pop();
-                    items.push({url: '#torrent-file', type: 'torrent-file', title: title});
+                    appendRow({url: '#torrent-file', type: 'torrent-file', title: title});
                 } else {
-                    items.push({url: page.redirected, type: 'link', title: 'Open link'});
+                    appendRow({url: page.redirected, type: 'link', title: 'Open link'});
                 }
             }
+            var nextRoute = more && pageNumber < 3 && typeof page.asyncPaginator === 'function'
+                ? '#page:' + (pageNumber + 1) + ':' + url : '';
+            if (items.length > 16 || (items.length === 16 && nextRoute)) {
+                items.length = 15;
+                nextRoute = '#rows:' + (offset + (consent && !offset ? 14 : 15)) + ':' + currentRoute;
+            }
+            if (nextRoute) items.push({url: nextRoute, type: 'next', title: 'Next page'});
             return finishPage({title: String(page.metadata.title), items: items, notice: notice});
         }
         throw new Error('Plugin route not found');

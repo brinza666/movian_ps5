@@ -69,8 +69,10 @@ if [[ -n ${MOVIAN_HOST_FFMPEG_DIR:-} && -n ${MOVIAN_MATROSKA_FIXTURE:-} ]]; then
 fi
 if command -v node >/dev/null; then
     node --check app/assets/plugins/host.js
+    node tests/plugin_rows.js
 else
     node.exe --check app/assets/plugins/host.js
+    node.exe tests/plugin_rows.js
 fi
 bash -n app/build.sh
 

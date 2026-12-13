@@ -1,5 +1,54 @@
 # Status
 
+## 2026-12-13 - Paged plugin release lists on PPSA99456
+
+Phase 3/4, SPEC section 2, test/native-playback from 09e6f82. In
+app/assets/plugins/host.js a route emitting over 16 rows now gets a
+Next page link. Replaying the route skips previously shown rows and
+retains a bounded window. An async paginator follows the last window.
+Replay can repeat HTTP requests and assumes stable ordering.
+
+WSL showtime 7.0.273, backed up ~/.hts and ~/.cache/movian beforehand.
+The navigator in ~/.cache/movian/log/movian-0.log opened RuTor.org:start
+at 23:15:56. Desktop closed. No desktop release selection observed.
+Installed rutorm.zip 0.3.3.5, RuTor.org.js lines 292-399, 604-646 and
+801-829 append categories, release folders and torrent:browse: links.
+The 16-row limit is specific to our native host.
+
+Run node tests/plugin_rows.js ~/.hts/showtime/installedplugins/rutorm.zip
+for offline replay with isolated settings and generated HTML. The real
+plugin emitted 36 rows including 20 distinct release folders. Opening
+the last one produced the expected torrent:browse: download link.
+scripts/self-check.sh runs the standalone boundary and async cases.
+Full self-check+build exit 0 at 23:19:03 local, ZIP integrity passed.
+
+SHA-256 before and after the build
+
+- Prior eboot a6788c037d1f827831277b0707e874677a48a73d3af78cbc39926e38c2d3d250
+- Prior ZIP 85b726d67f0e6d12854ba482dab3ddc7cdfa7c4f7e8e35bd8d5764b893a02a3b
+- Tested eboot b81eee9a10f883160dafd516feeb26c5d5a84d46481f4dfdbef175ad544b078d
+- Tested ZIP 61e4b698e8e0b2e7400f30961211d96c657c062714711d871d9599e4351b187a
+- host.js 2356e0b7122eb689fdf3a469ed1b99c53ff6b51cd0b6524a8b457e397dc4747b
+- Fixture 383c0ab76763c6c34b8117624af387dd8f04b31ec17ac3a2e1a18587f890d013
+
+With the shared fixture present, python3 -B tests/console_inline.py --paged
+produces build/movian-paged-test.zip. Uploaded eboot, assets/plugins/host.js
+and this temporary ZIP to the test title. All three jobs done, CRC32
+309068094, 1817090394 and 191075808 respectively matched local files.
+Focus app 24599, syslog createApp PPSA99456 and PID 121 EXEC /app0/eboot.bin.
+CLI klog inconclusive. DNS ntoa=0, access disabled. The app/src/ui.cpp
+startup probe verified 31 folder URLs in order across two continuations
+and imported the inline descriptor. /download0/movian-ps5.log recorded
+
+    1797200377 v59 opened torrent file list
+    1797200377 movian-paged-test plugin route imported 3 rows, shared/seeded.mp4
+
+Remote Play frame 0.3 black, 57 ms old. Stopped stream and title,
+removed fixture ZIP, verified absence and relaunched PID 122 app 32791
+at 1797200408 without probe. Next verify live RuTor navigation via
+controller, release selection, descriptor fetch and playback. The
+offline plugin test and console fixture do not establish that flow.
+
 ## 2026-12-13 - Remote plugin torrent browse fixture passed on PPSA99456
 
 SPEC section 2, phase 3, test/native-playback from 04c9a05. Existing

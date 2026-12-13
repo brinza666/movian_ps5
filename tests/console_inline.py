@@ -9,6 +9,7 @@ import zipfile
 descriptor = Path("build/movian-shared-test.request").read_bytes()
 parser = argparse.ArgumentParser(description=__doc__)
 mode = parser.add_mutually_exclusive_group()
+mode.add_argument("--paged", action="store_true", help="put the descriptor after 31 folders")
 mode.add_argument("--remote", action="store_true", help="emit a remote torrent browse item")
 mode.add_argument("--fetch", action="store_true", help="generate HTTP plugin instead")
 parser.add_argument("readback", nargs="?", type=Path)
@@ -36,6 +37,12 @@ if not args.readback:
         source = "page.appendItem('torrent:browse:http://192.168.10.115:48645/shared.torrent', 'directory', {title:'Shared'});"
     else:
         source += "\n    page.redirect('torrent:browse:data:application/x-bittorrent;base64,' + encoded);"
+    if args.paged:
+        kind = "paged"
+        source = """
+    for (var i = 0; i < 31; ++i)
+        page.appendItem('folder:' + i, 'directory', {title: 'Folder ' + i});
+    """ + source
     plugin = f"movian-{kind}-test"
     with zipfile.ZipFile(f"build/{plugin}.zip", "w") as archive:
         archive.writestr(zipfile.ZipInfo("plugin.json"), """
