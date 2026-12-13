@@ -12,6 +12,7 @@ MOVIAN_STPP_RELEASE keep the backhaul listening for the control relaunch.
 MOVIAN_STPP_MODE=artwork checks the packaged PNG and request cancellation.
 MOVIAN_STPP_MODE=lifecycle reconnects during cycle3-dual.mp4 and checks stale exports.
 MOVIAN_STPP_MODE=logs tests live log entries and reconnect directly on the backhaul.
+MOVIAN_STPP_MODE=properties follows page exports and checks selection pushes.
 MOVIAN_STPP_MODE=nav proves OpenURL movian:plugins and Back to page:home.
 MOVIAN_STPP_MODE=bool flips the Show filename extensions toggle over the live
 settings model, holds it until MOVIAN_STPP_RESTORE appears (or 90 s elapse),
@@ -374,7 +375,7 @@ def current_page(reader):
     raise Fail("missing page")
 
 
-def prove_nav(reader):
+def subscribe_home(reader):
     ws_send(reader.sock, b"\x00\x03\x00")
     hello = reader.frame(10)
     if len(hello) != 19 or hello[:2] != b"\x00\x03" or hello[18] != 0:
@@ -385,6 +386,58 @@ def prove_nav(reader):
     print("INSTANCE " + hashlib.sha256(instance).hexdigest(), flush=True)
     ws_send(reader.sock, subscribe_message(1, 0, ["navigators", "current", "currentpage", "url"]))
     wait_page(reader, "page:home")
+
+
+def prove_properties(reader):
+    """Follow page and row exports once, then observe selection changes."""
+    subscribe_home(reader)
+    nav = ["navigators", "current"]
+
+    def receive(sid, kind):
+        deadline = time.monotonic() + 8
+        while time.monotonic() < deadline:
+            event = decode_notification(reader.frame(deadline - time.monotonic()))
+            if event["subscription"] == sid and event["kind"] == kind:
+                return event.get("refs", event.get("value"))
+        raise Fail(f"missing notification {sid}/{kind}")
+
+    def directory(sid, base, path):
+        ws_send(reader.sock, subscribe_message(sid, base, path))
+        receive(sid, 5)
+        refs = receive(sid, 6)
+        if not refs or 0 in refs or len(set(refs)) != len(refs):
+            raise Fail("invalid exported children")
+        if receive(sid, 10) != refs[:1]:
+            raise Fail("first child should be selected")
+        return refs
+
+    ws_send(reader.sock, open_url_message("settings:languages"))
+    wait_page(reader, "settings:languages")
+    pages = directory(2, 0, nav + ["pages"])
+    page = pages[0]
+    ws_send(reader.sock, subscribe_message(3, page, ["url"]))
+    if receive(3, 3) != "settings:languages":
+        raise Fail("selected page disagrees with currentpage")
+    rows = directory(4, page, ["model", "nodes"])
+    if len(rows) < 2:
+        raise Fail("missing language rows")
+    for sid, ref in enumerate(rows[:2], 5):
+        ws_send(reader.sock, subscribe_message(sid, ref, ["metadata", "title"]))
+        title = receive(sid, 3)
+        if not title or (sid == 6 and title != "Time format"):
+            raise Fail("unexpected row metadata")
+        print("ROW", page, ref, title, flush=True)
+
+    for name, ref in (("Down", rows[1]), ("Up", rows[0])):
+        ws_send(reader.sock, action_message(0, nav + ["eventSink"], [name]))
+        if receive(4, 10) != [ref]:
+            raise Fail(f"wrong selection after {name}")
+        print("PUSH", name, ref, flush=True)
+    print("PASS live page exports and selection pushes", flush=True)
+
+
+def prove_nav(reader):
+    subscribe_home(reader)
     ws_send(reader.sock, open_url_message("movian:plugins"))
     wait_page(reader, "movian:plugins")
     # Hold the plugins page long enough for a Remote Play frame.
@@ -1073,6 +1126,8 @@ def main():
         mode = os.environ.get("MOVIAN_STPP_MODE", "")
         if mode == "artwork":
             prove_artwork(Frames(client, leftover))
+        elif mode == "properties":
+            prove_properties(Frames(client, leftover))
         elif mode == "nav":
             prove_nav(Frames(client, leftover))
         elif mode == "bool":

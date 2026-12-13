@@ -4,6 +4,39 @@
 
 PS5 blocks Remote Play video output for media-player scenes, so a black Remote Play screen during playback is expected and is not a Movian video-rendering bug. Verify video and audio playback with on-console logs, decoder/renderer stats (hardware frames, PCM frames, drops) or an HDMI capture card with HDCP disabled, rather than treating a black Remote Play frame as a failure.
 
+## 2026-12-13 - STPP live page references and selection pushes passed on PPSA99456
+
+SPEC section 3, test/native-playback from a238e02. Added MOVIAN_STPP_MODE=properties
+to tests/stpp_outbound.py using the existing title and the page model in
+[the M7 observations](REMOTE_CONTROL_STPP.md). Full self-check+build passed
+at 08:24:42 local, exit 0. ZIP integrity passed. SHA-256 follows.
+
+- Prior ZIP 0584d92684069003cc6bb12e8075f83d1231dc2d4ec72cd8cc89e51c3c4c3bf6
+- Tested ZIP 2c4212f9329c2617ecc204efb2f5a5b0fb00f5c3755428a97d14e63112c8728c
+- Prior and tested eboot c0a96f69177cc91bb6be2d4e406386e9fc38d3eefb362100df6fc641f27f2aae
+
+Stopped PID 117. After one refused transfer, upload 031fd14f-eed3-4d96-a285-ef2ca29605da
+completed with readback. Size 8426519 and CRC32 4194859521 matched.
+CLI klog was empty. Syslog confirmed createApp PPSA99456 and PID 118
+EXEC /app0/eboot.bin, focus 40983. DNS ntoa=0, title access disabled,
+listener bind errno 13. FTP 2121 supplied the one-shot bridge request
+in /download0. The title consumed it and connected to 192.168.10.115:42111.
+
+movian-dns.txt and currentpage/url both reported page:home then
+settings:languages. The selected navigators/current/pages export (1)
+resolved to the same URL. Its model/nodes exported Language (2) and
+Time format (3) by metadata/title. Subscription 4 initially selected 2.
+Down pushed 3 and Up pushed 2 on that same subscription without polling,
+resubscribing or activating a setting. Client exited 0 after release.
+
+Evidence in E:\ps5-tools\logs\stpp-cycle10 includes client.log, dns118.txt,
+launch.txt, klog.txt, eboot.bin and frame.png. After MCP 429 the HTTP
+Remote Play frame (session 29, 0.7, age 153 ms) was black. Screen output
+remains unverified. Stopped the stream. Despite launch HTTP 502, control
+PID 119 had focus 49175 and fresh logs with no outbound connection.
+Next verify OpenURL and Back for an individual plugin against the local
+page log. The earlier navigation test opened the plugin catalog.
+
 ## 2026-12-13 - STPP v3 identity across live bridge reconnects passed on PPSA99456
 
 SPEC section 3, test/native-playback from b6d066e. The [file test](PORT_LOG.md#2026-12-12--stpp-v3-handshakes)
