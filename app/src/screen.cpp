@@ -862,7 +862,8 @@ static void probe_http_ranges() noexcept
     std::size_t length = 0;
     auto *marker = input::read_bounded("/app0/movian-range-test.request", 10, length);
     const bool enabled = marker && length == 10 && !std::memcmp(marker, "PPSA99456\n", 10);
-    const bool tls = marker && length == 6 && !std::memcmp(marker, "HTTPS\n", 6);
+    const bool extended = marker && length == 8 && !std::memcmp(marker, "HTTPS+8\n", 8);
+    const bool tls = extended || (marker && length == 6 && !std::memcmp(marker, "HTTPS\n", 6));
     std::free(marker);
     if (!enabled && !tls) return;
     const char *range_url = tls ? plugins::test_range_https : test_range_http;
@@ -899,9 +900,24 @@ static void probe_http_ranges() noexcept
             return;
         }
     }
+    const long local_size = extended && !fseek(clip, 0, SEEK_END) ? ftell(clip) : -1;
     fclose(clip);
     const network::RangeSource source{total, tls ? read_http_clip<plugins::test_range_https>
                                                  : read_http_clip<test_range_http>};
+    if (extended) {
+        // The fixture appends an empty MP4 free box outside the packaged clip.
+        constexpr unsigned char box[] = {0, 0, 0, 8, 'f', 'r', 'e', 'e'};
+        unsigned char tail[sizeof box];
+        const bool match = local_size >= 0 && total - local_size == 8 &&
+            source.read_at(total, local_size, tail, sizeof tail) == 8 &&
+            !std::memcmp(tail, box, sizeof box);
+        if (FILE *log = fopen("/download0/movian-dns.txt", "a")) {
+            fprintf(log, "[movian-tail] local=%ld remote=%lld free_match=%d\n",
+                    local_size, static_cast<long long>(total), match);
+            fclose(log);
+        }
+        if (!match) return;
+    }
     probe_seek_picture("/app0/assets/hevc-test.mp4", nullptr);
     probe_seek_picture(range_url, &source);
 }

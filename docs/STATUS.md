@@ -4,6 +4,44 @@
 
 PS5 blocks Remote Play video output for media-player scenes, so a black Remote Play screen during playback is expected and is not a Movian video-rendering bug. Verify video and audio playback with on-console logs, decoder/renderer stats (hardware frames, PCM frames, drops) or an HDMI capture card with HDCP disabled, rather than treating a black Remote Play frame as a failure.
 
+## 2026-12-13 - HTTPS remote size and seek on PPSA99456
+
+SPEC section 3, test/native-playback from cae8b66. Run
+`tests/console_http_range.py --append-free hevc-test.mp4 server.pem server.key`
+with the packaged clip and a certificate for IP SAN 192.168.10.115.
+The server appends an empty MP4 free box in memory. Supply the public CA
+as /app0/movian-range-ca.pem and exactly `HTTPS+8` plus LF as
+/app0/movian-range-test.request. In app/src/screen.cpp this marker adds
+a required eight-byte comparison beyond local EOF before hardware seek.
+The existing HTTP and HTTPS markers skip this additional check.
+
+Full self-check+build passed at 13:43:49 local, exit 0. ZIP integrity and
+eboot equality passed. SHA-256 for build/app/PPSA99456/eboot.bin and ZIP
+
+- Prior eboot c85e5e7b2157f71aa631fae6d39be1211b17f2249366c4190703af5386227b8c
+- Prior ZIP e63356bfe5d751c71648bff4009a8bcdddf163edb3d32d25bd3662344c837ec3
+- Tested eboot 768cbab7b825d0a9487897aeb40c5f11b3a386f7c1842894d7b0356f9413b82c
+- Tested ZIP 96762aec9fea337e5831ebaf0593124872ae21f9edad75331849eb08705f84a8
+
+First upload reported ava1_refused_0 despite matching CRC. Retry
+c9f5492d-efa0-4321-8ab4-4cac71351338 completed with readback, 8431431
+bytes and console CRC32 2834516485. Focus PID 107 app 57367. CLI klog
+lacked launch lines. Syslog confirmed createApp PPSA99456 and PID 107 EXEC.
+Remote Play session 37 frame 0.3 was black at 150 ms age. Stream stopped.
+
+All 45 HTTPS requests returned 206. Three 4096-byte slices matched.
+The probe logged local=2640741 remote=2640749 free_match=1. Requests
+4 and 6 both fetched 2640741-2640748, first for comparison and again
+through AVIO. Local and HTTPS hardware seeks each decoded 167 frames
+at 1920x1080 and returned hash 04e71679 at 3000000 us. Removed marker
+and CA, verified listing and relaunched PID 108 app 23. Control logged
+ntoa=0 with access disabled and no range, tail or seek entries.
+
+Evidence in E:\ps5-tools\logs\size-tls-c7 includes eboot.bin, movian-build.log,
+server.log, movian-dns.txt, hevc-test-decode.log, movian-ps5.log, launch.txt,
+klog.txt, frame.png and control.txt. UI URL playback, audio and HDMI remain
+unverified by this probe. Next check the outstanding native torrent tests.
+
 ## 2026-12-13 - HTTP remote size discovery on PPSA99456
 
 SPEC section 3, test/native-playback from 07bf3f4. app/src/plugin_http.cpp

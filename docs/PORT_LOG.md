@@ -1,5 +1,9 @@
 # Playback worktree port log
 
+## 2026-12-13 - HTTPS remote size discovery
+
+[HTTPS size and seek](STATUS.md#2026-12-13---https-remote-size-and-seek-on-ppsa99456) verified the extra MP4 box beyond local EOF on PPSA99456. The three-second hardware frame matched the local decode.
+
 ## 2026-12-13 - HTTP remote size discovery
 
 [Console evidence](STATUS.md#2026-12-13---http-remote-size-discovery-on-ppsa99456)

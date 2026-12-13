@@ -2,6 +2,7 @@
 """Serve the packaged HEVC clip to the PPSA99456 range probe only."""
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
+import argparse
 import re
 import ssl
 import sys
@@ -34,14 +35,23 @@ class Server(HTTPServer):
 
 
 if __name__ == "__main__":
-    clip = Path(sys.argv[1]).read_bytes()
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("clip", type=Path)
+    parser.add_argument("cert", nargs="?")
+    parser.add_argument("key", nargs="?")
+    parser.add_argument("--append-free", action="store_true",
+                        help="append an empty MP4 free box beyond the packaged EOF")
+    args = parser.parse_args()
+    if bool(args.cert) != bool(args.key):
+        parser.error("provide both TLS certificate and key")
+    clip = args.clip.read_bytes()
+    if args.append_free:
+        clip += bytes.fromhex("0000000866726565")
     with Server(("192.168.10.115", 48645), Fixture) as server:
-        if len(sys.argv) == 4:
+        if args.cert:
             context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
-            context.load_cert_chain(sys.argv[2], sys.argv[3])
+            context.load_cert_chain(args.cert, args.key)
             server.socket = context.wrap_socket(server.socket, server_side=True, do_handshake_on_connect=False)
-        elif len(sys.argv) != 2:
-            sys.exit("usage: console_http_range.py clip [cert.pem key]")
         server.timeout = 1
         deadline = time.monotonic() + 180
         while time.monotonic() < deadline:

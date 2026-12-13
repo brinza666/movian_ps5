@@ -192,7 +192,7 @@ exists.
 
 | Scheme | Role |
 | --- | --- |
-| `http://` `https://` | Progressive, with Range. [PS5 HTTP size and seek probe](STATUS.md#2026-12-13---http-remote-size-discovery-on-ppsa99456) |
+| `http://` `https://` | Progressive, with Range. [PS5 HTTP size and seek probe](STATUS.md#2026-12-13---http-remote-size-discovery-on-ppsa99456) and [HTTPS size and seek](STATUS.md#2026-12-13---https-remote-size-and-seek-on-ppsa99456) |
 | `hls:` `hlsv:` | HLS TS **and** fMP4 (v4); live + VOD; master playlist auto-detect |
 | `fmp4://` | Built-in `movian/mp4dash` — DASH→HLS on the fly (clear) |
 | `icecast:` | Radio |
