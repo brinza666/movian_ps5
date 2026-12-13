@@ -2575,8 +2575,32 @@ bool is_list_fixture(const char *path) noexcept
     return false;
 }
 
+bool probe_inline_plugin(const char *archive) noexcept
+{
+    plugins::Plugin plugin{};
+    plugins::Page page{};
+    char error[160]{}, path[384];
+    return plugins::inspect_package(archive, plugin) &&
+           !std::strcmp(plugin.id, "movian-inline-test") &&
+           plugins::open(plugin, "movian-inline-test:open", page, error, sizeof error) &&
+           page.count == 1 && !std::strcmp(page.items[0].type, "torrent-file") &&
+           !std::strcmp(page.items[0].url, "#torrent-file") &&
+           plugins::torrent_path(plugin, path, sizeof path) &&
+           open_torrent_descriptor(path) && g_torrent_metadata.count == 3 &&
+           !std::strcmp(g_torrent_metadata.files[1].path, "shared/seeded.mp4");
+}
+
 void start_seeded_playback_test() noexcept
 {
+    constexpr char inline_archive[] = MOVIAN_APP0 "/movian-inline-test.zip";
+    if (auto *file = std::fopen(inline_archive, "rb"))
+    {
+        std::fclose(file);
+        append_log(probe_inline_plugin(inline_archive) ?
+                   "inline plugin route imported 3 rows, shared/seeded.mp4" :
+                   "inline plugin fixture mismatch");
+        return;
+    }
     if (auto *file = std::fopen(MOVIAN_APP0 "/movian-video-test.torrent", "rb"))
     {
         std::fclose(file);

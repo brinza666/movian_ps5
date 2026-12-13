@@ -1,5 +1,42 @@
 # Status
 
+## 2026-12-13 - Inline plugin metainfo passed on PPSA99456
+
+SPEC section 2, test/native-playback from 711dc8c. In app/src/ui.cpp
+the optional /app0/movian-inline-test.zip runs the API v2 plugin route
+movian-inline-test:open without installing the plugin. The existing
+host.js handles its torrent:browse:data:application/x-bittorrent;base64,
+redirect. The probe checks the torrent-file item and opens the cached list.
+This tests route execution directly, without controller navigation.
+Next test fetched plugin metainfo separately.
+
+Ran python3 -B tests/console_shared.py (loopback peer passed), then
+python3 -B tests/console_inline.py to generate the separate ZIP.
+Full self-check+build exit 0 at 14:05:51 local. ZIP integrity and
+archived eboot checked. SHA-256 values for this cycle follow.
+
+- Prior eboot 0d36eb6e71837e1fad550b7e4313e7159028268129bd4e68c3e340e2b0aed447
+- Prior ZIP 928eecd8b97eaa88b578b3a25d56d5fcbf4ba8737bd3a9adb34ec6817a019884
+- Tested eboot 722c7a85d0332ea33249b96b553f36bdc4a46e7c164d3caddd98ee3f7973db23
+- Tested ZIP 953d3b212b8faf0cd7c6ce9e688a0939ec34798b7f0e5b69523232aaf163e2ba
+- Plugin ZIP b78d732c9f28d6f2b221a0366a67007062e7c8fbce049002ccc498a4c2be2b17
+
+Both jobs done. Remote sizes and CRC32 matched for eboot (8434823,
+3243928728) and plugin (1197, 267498565). Empty CLI klog. Syslog showed
+createApp PPSA99456 and EXEC /app0/eboot.bin PID 118, focus 8215.
+DNS ntoa=0, access disabled. In /download0/movian-ps5.log the entry was
+
+    1797167189 inline plugin route imported 3 rows, shared/seeded.mp4
+
+Cache absent before launch, mtime 1797167189 after. Reconstructed
+/download0/plugins-v23/movian-inline-test.torrent from helper xxd.
+python3 -B tests/console_inline.py build/inline-118.torrent matched
+all 442 bytes and info SHA-1 2c78cbda5d3ed7020a73de701b549d792a45db6a.
+Remote Play 42 frame 0.11 was black at 124 ms, UI appearance unverified.
+Stopped stream and removed the separate ZIP. Helper refused sandbox
+deletion so the 442-byte cache remains. Despite a launch HTTP 502,
+PID 119 started at 1797167239 without the probe, focus 16407.
+
 ## 2026-12-13 - Local torrent:video: playback passed on PPSA99456
 
 SPEC section 2, test/native-playback from 2eb78b2. In app/src/ui.cpp
