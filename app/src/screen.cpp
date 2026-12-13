@@ -807,6 +807,46 @@ struct HandshakeTest {
 
 // The separate test request is itself a tiny private .torrent. Keep the
 // synchronous startup test out of the rolling cache and public discovery.
+static void probe_http_ranges() noexcept
+{
+    std::size_t length = 0;
+    auto *marker = input::read_bounded("/app0/movian-range-test.request", 10, length);
+    const bool enabled = marker && length == 10 && !std::memcmp(marker, "PPSA99456\n", 10);
+    std::free(marker);
+    if (!enabled) return;
+
+    FILE *clip = fopen("/app0/assets/hevc-test.mp4", "rb");
+    if (!clip || fseek(clip, 0, SEEK_END) != 0) {
+        if (clip) fclose(clip);
+        diagnostics::record("range", "local clip unavailable");
+        return;
+    }
+    const long total = ftell(clip);
+    char body[4096], reference[4096];
+    for (long offset : {0L, 2097152L, 65536L}) {
+        const long end = offset + 4095;
+        char value[64], expected[96];
+        snprintf(value, sizeof value, "bytes=%ld-%ld", offset, end);
+        snprintf(expected, sizeof expected, "\r\nContent-Range: bytes %ld-%ld/%ld\r\n",
+                 offset, end, total);
+        const plugins::Header range{"Range", value};
+        plugins::HttpResponse response;
+        const int rc = plugins::http_request("http://192.168.10.115:48645/hevc-test.mp4",
+            false, &range, 1, nullptr, 0, body, sizeof body, response);
+        const bool header = std::strstr(response.headers, expected) != nullptr;
+        const bool match = response.length == sizeof body && !fseek(clip, offset, SEEK_SET) &&
+            fread(reference, 1, sizeof reference, clip) == sizeof reference &&
+            !std::memcmp(body, reference, sizeof body);
+        if (FILE *log = fopen("/download0/movian-dns.txt", "a")) {
+            fprintf(log, "[movian-range] offset=%ld rc=%d status=%d bytes=%zu header=%d match=%d\n",
+                    offset, rc, response.status, response.length, header, match);
+            fclose(log);
+        }
+        if (rc || response.status != 206 || !header || !match) break;
+    }
+    fclose(clip);
+}
+
 static void probe_http_tracker() noexcept
 {
     constexpr char request[] = "/app0/movian-tracker-test.request";
@@ -955,6 +995,7 @@ static void probe_http_tracker() noexcept
         fflush(stderr);
     }
 
+    probe_http_ranges();
     probe_http_tracker();
     HandshakeTest handshake;
 

@@ -4,6 +4,41 @@
 
 PS5 blocks Remote Play video output for media-player scenes, so a black Remote Play screen during playback is expected and is not a Movian video-rendering bug. Verify video and audio playback with on-console logs, decoder/renderer stats (hardware frames, PCM frames, drops) or an HDMI capture card with HDCP disabled, rather than treating a black Remote Play frame as a failure.
 
+## 2026-12-13 - Native HTTP range reads passed on PPSA99456
+
+SPEC section 3, HTTP transport portion of progressive reads, branch
+test/native-playback from ae569e0. Run tests/console_http_range.py with
+the built assets/hevc-test.mp4 path on 192.168.10.115. Supply exactly
+`PPSA99456\n` (LF) in /app0/movian-range-test.request separately.
+After first flip, app/src/screen.cpp compares three native GETs against
+the bundled file, including the fixture's exact Content-Range header.
+This synchronous probe runs only with the marker.
+
+Full self-check+build passed at 13:18:24 local, exit 0. ZIP integrity passed.
+
+- Prior eboot SHA-256 38aea76e0a3511baf5273e6762b2d5623bcf63403f6c7bf348e885e8666737c7
+- Prior ZIP SHA-256 4a6383c86e94a856a072cfdc2d5b7d7db70b70be45ad7cf704f64fb5da50067f
+- Tested eboot SHA-256 e2613dc387ef3c3ab7d3e9a2261c28f02f8d6e206fc824b5674f0840b0c27b26
+- Tested ZIP SHA-256 6a906abaac81c719fbfa0ca7ad30384e418ec02ce93c1c285648fa40f5302568
+
+Stop returned 502 but PID 95 exited and focus returned to the shell.
+Upload b5ec2725-8e91-4147-ae24-9e806404ef81 completed with readback.
+Both copies measured 8428135 bytes, CRC32 3482670335. Marker job
+876bdf66-79bd-4d4e-aabb-ce83d6924098 reported ava1_refused_0 despite
+an exact 10-byte console readback. PID 96 focused as app 32791.
+The server logged bytes 0-4095, 2097152-2101247 and 65536-69631
+in order. All three movian-dns.txt records showed
+`rc=0 status=206 bytes=4096 header=1 match=1`. After marker removal
+and restart, PID 97 focused as app 40983 with no range entries.
+Both runs showed ntoa=0, access disabled and STPP bind errno 13.
+
+CLI klog was empty. Syslog showed createApp PPSA99456 and EXEC /app0/eboot.bin.
+Remote Play session 33 frame 0.6 was black at 108 ms age. Stream stopped.
+Evidence in E:\ps5-tools\logs\http-range-c3 includes build.log, eboot.bin,
+server.log, probe.txt, control.txt, launch.txt, klog.txt and frame.png.
+Next connect ranged reads to player AVIO and compare the frame after a
+seek against local playback. HTTPS media reads also remain unverified.
+
 ## 2026-12-13 - STPP numeric endpoints passed on PPSA99456
 
 SPEC section 3, test/native-playback from f081cc4. The December 12 test
