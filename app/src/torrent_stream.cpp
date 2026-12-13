@@ -296,6 +296,34 @@ bool probe_cache_budget() noexcept
     return true;
 }
 
+bool probe_seek_priority() noexcept
+{
+    VerifiedFile file;
+    constexpr unsigned size = 262144;
+    constexpr unsigned offset = 8 * size + 37;
+    std::uint32_t first = 0, second = 0, third = 0;
+    if (!file.open_cache(2640741, size) ||
+        !file.claim_piece(nullptr, 0, first) || first != 0) return false;
+    auto *start = file.piece_buffer(first);
+    if (!start) return false;
+    std::memset(start, 0, size);
+    if (!file.publish_piece(first, start, size)) return false;
+
+    // All pieces remain available. Demand must displace the old window and
+    // come before both later pieces even while the target is still in flight.
+    unsigned char byte = 0;
+    std::size_t count = 1;
+    const bool waiting = file.read(offset, &byte, 1, count) == VerifiedFile::ReadResult::waiting && !count;
+    const bool claimed = file.claim_piece(nullptr, 0, first) &&
+                         file.claim_piece(nullptr, 0, second) &&
+                         file.claim_piece(nullptr, 0, third);
+#if defined(__PROSPERO__)
+    diagnostics::record("cache", "seek offset=%u waiting=%d claimed=%d order=%u,%u,%u",
+                        offset, int(waiting), int(claimed), first, second, third);
+#endif
+    return waiting && claimed && first == 8 && second == 9 && third == 10;
+}
+
 bool probe_clear_cache() noexcept
 {
     // Never truncate or remove an existing file, even after an interrupted probe.

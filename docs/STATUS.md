@@ -4,6 +4,42 @@
 
 PS5 blocks Remote Play video output for media-player scenes, so a black Remote Play screen during playback is expected and is not a Movian video-rendering bug. Verify video and audio playback with on-console logs, decoder/renderer stats (hardware frames, PCM frames, drops) or an HDMI capture card with HDCP disabled, rather than treating a black Remote Play frame as a failure.
 
+## 2026-12-13 - Uncached seek priority passed on PPSA99456
+
+SPEC section 2, test/native-playback from a244ff5. The earlier seek and
+eviction test observed peer requests 0, 1, 8, 0. This test isolates
+VerifiedFile scheduling when all pieces are available. After publishing
+synthetic piece 0, the reader seeks 37 bytes into piece 8. The scheduler
+must reserve 8 before either later piece without waiting for 8 to finish.
+This checks claim order only. It does not measure network delivery time
+or preemption of outstanding requests. No engine or settings changes.
+
+app/src/torrent.hpp and torrent_stream.cpp share the check between
+tests/torrent_piece_cache.cpp and app/src/ui.cpp. Supply the private
+seeded.mp4 loopback descriptor as movian-seek-priority-test.request.
+Full self-check and build passed at 07:37:23 local, exit 0. Host order
+was 8, 9, 10. ZIP integrity passed with no packaged request. SHA-256 follows.
+
+- Previous eboot b3f8dce3fd33a1a0cbd1f6fb63a6f1a25b7ece3cd9b7d4a91698ab95d2351e0f
+- Previous ZIP 0cb3da390f1b2c5914b4d061839148677aa73f2aec037133c8ab891b5e8d419e
+- Tested eboot ac1d74eb317b0dcf035c8318f34a8e712362560ffa47840e1de8751300c2c337
+- Tested ZIP 7d1242398a015d7837faa9cd9245f70ed4ce97b75f2c9189f94ce8123ca0a08e
+
+Both uploads completed with matching CRC32 (8417927 bytes 716140767,
+357 bytes 3427277584). PID 99, focus 49175, DNS ntoa=0, access disabled.
+TCP bind error 13 left diagnostics on file. The eight-slot RAM cache
+released 2097152 bytes with rc=0 immediately after the claims.
+
+    2564223 [cache] seek offset=2097189 waiting=1 claimed=1 order=8,9,10
+    1797143873 seek priority probe passed
+
+E:\ps5-tools\logs\priority-cycle3 holds the binary, descriptor, sandbox
+log tails, empty klog, syslog createApp and EXEC excerpt and black frame
+0.4 (session 20, age 157 ms) from the HTTP frame endpoint after MCP 429.
+Removed the request, confirmed errno 2 and verified ordinary startup at
+1797143939 on PID 100, focus 57367, without a new probe.
+Next check multi-file playback and copy across a shared first piece.
+
 ## 2026-12-13 - Clear cache fixture passed on PPSA99456
 
 SPEC section 2, test/native-playback from 7f4127a. The M7 7.0.273

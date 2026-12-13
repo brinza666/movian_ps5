@@ -115,6 +115,8 @@ int main()
     assert(cache.can_start_mkv() && !cache.claim_piece(nullptr, 0, index));
     std::puts("Custom cache: configured budget, startup preload, read-ahead range and retained history passed");
     assert(movian::torrent::probe_cache_budget());
+    assert(movian::torrent::probe_seek_priority());
+    std::puts("Uncached seek claimed piece 8 before read-ahead pieces 9 and 10");
     assert(movian::torrent::probe_clear_cache());
     assert(std::filesystem::is_empty("download0"));
     std::puts("Clear cache: payload released, reopened empty and unrelated file preserved");

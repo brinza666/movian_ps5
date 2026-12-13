@@ -2461,6 +2461,13 @@ void start_seeded_playback_test() noexcept
         data = input::read_bounded(request, 1024, length);
         if (data) tracker_list_probe = true;
     }
+    bool priority_probe = false;
+    if (!data)
+    {
+        request = MOVIAN_APP0 "/movian-seek-priority-test.request";
+        data = input::read_bounded(request, 1024, length);
+        priority_probe = data != nullptr;
+    }
     bool clear_probe = false;
     if (!data)
     {
@@ -2605,6 +2612,13 @@ void start_seeded_playback_test() noexcept
     {
         append_log(torrent::probe_default_trackers() ? "default tracker probe passed" :
                                                         "default tracker probe failed");
+        diagnostics_deadline = 0;
+        diagnostics::enable(false);
+        return;
+    }
+    if (priority_probe)
+    {
+        append_log(torrent::probe_seek_priority() ? "seek priority probe passed" : "seek priority probe failed");
         diagnostics_deadline = 0;
         diagnostics::enable(false);
         return;
