@@ -1,5 +1,59 @@
 # Status
 
+## 2026-12-13 - RuTor controller pagination and LAN playback start
+
+Phase 3/4, SPEC section 2, test/native-playback from dcd1c91.
+app/src/ui.cpp resets selection on successful route replacement and
+keeps it on same-route refresh. Page logs now give depth, count and
+one-based row instead of plugin-supplied titles.
+
+WSL M7 7.0.273, profile and cache backed up, RuTor.org:start opened
+at 23:26:37 in ~/.cache/movian/log/movian-0.log, desktop closed.
+RuTor.org.js 0.3.3.5 lines 292-399, 484-522, 604-646 and 801-829
+define these routes. The focus rule addresses our native row limit.
+Desktop focus after pagination was not observed.
+
+Host checks passed with node tests/plugin_rows.js against installed
+rutorm.zip, python3 -B tests/console_shared.py and unzip -tq.
+Full self-check+build exit 0 at 23:27:55 local. SHA-256 values follow.
+
+- Prior eboot 868f1e96644c72c6c24a18cd20e93244bba3bdba0af74cd1625c88e00cc253c5
+- Prior ZIP 59449d510fc3a2671b90e96460f97c33797c97751391b857eecb3d8e7f0cd6fa
+- Tested eboot 7e65ca9e4a8c4c793324aeabeea7ff202a6277f68dae3b8a4cdf132e3dd7f316
+- Tested ZIP d18cd2d9c1d4210fb0381697198dd8db3d3a3db0f79719f93f841809b2023738
+- Unmodified rutorm.zip 4b511db85aba3f81933d59270c16ea912134c4e764b739f2efd21dd91521a531
+
+PPSA99456 PID 126 app 57367. Four uploads done with matching CRC32
+(eboot 8444231 bytes 4132505057, ZIP 1363014311, temporary domain0
+455293122 and tosaccepted 2212294583). Staged in title folder, copied
+plugin and test-only settings to /download0/plugins-v23 via helper.
+No existing RuTor installation. LAN fixture and requests.log retained
+in E:\ps5-tools\logs\rutor-dcd1c91. Generated 40 releases at /top,
+served details and the shared descriptor from 192.168.10.115:48645.
+
+RP session 4 from Home, L1, Up twice, R3 opened RuTor. Down Cross
+opened Top (depth 2, 16 rows). Circle, Up twice, Cross opened the
+next start page (15 rows after native separator filtering). Down Cross
+requested /release/1. Circle, Up twice, Cross advanced from row 15.
+Previously row 15 would still be in bounds. /download0/movian-ps5.log
+recorded 1797200993 Plugin page depth=1 rows=16 selected=1. Cross
+requested /release/14 (261 bytes, depth 2, five rows). Cross fetched
+/download/14 (442 bytes) and opened the file list at 1797200999.
+After processes_list, sent the previous tracker-shared.elf via PS5Upload.
+Down Cross produced the following at 1797201007.
+
+    v52 tracker=1 status=200 rc=0 peers=1
+    playing shared/seeded.mp4
+    v59 peer playback started before download completed
+    v59 direct peer verified download
+
+DNS ntoa=0, access disabled, CLI klog inconclusive. RP frames black,
+later captures HTTP 429. Decoder diagnostics were stale. No frame,
+audio or seek claim. Stopped RP, removed all temporary RuTor files
+and verified both directories clean. Relaunch PID 128 app 23 at
+1797201046. Next test live-site category to release playback with
+fresh decoder diagnostics. Magnet and authenticated HTTPS remain open.
+
 ## 2026-12-13 - Remote torrent:video: plugin playback on PPSA99456
 
 Phase 3/4, SPEC section 2, test/native-playback from 759d624.

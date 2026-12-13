@@ -1990,7 +1990,9 @@ bool finish_plugin_page() noexcept
     }
     else
     {
-        if (job.target >= g_plugin_depth)
+        if (job.target >= g_plugin_depth ||
+            (job.action == PluginJob::Action::page &&
+             std::strcmp(job.url, g_plugin_page_urls[job.target])))
             g_plugin_selection[job.target] = 0;
         g_plugin_pages[job.target] = job.page;
         g_plugin_page_repo[job.target] = job.action == PluginJob::Action::repository ||
@@ -2000,7 +2002,10 @@ bool finish_plugin_page() noexcept
         g_plugin_depth = job.target + 1;
         if (g_plugin_selection[job.target] >= job.page.count)
             g_plugin_selection[job.target] = 0;
-        append_log(job.page.title);
+        char event[96];
+        snprintf(event, sizeof event, "Plugin page depth=%d rows=%d selected=%d",
+                 g_plugin_depth, job.page.count, job.page.count ? g_plugin_selection[job.target] + 1 : 0);
+        append_log(event);
         if (job.action == PluginJob::Action::repository ||
             job.action == PluginJob::Action::repository_refresh)
             append_log("v59 repository page ready");
