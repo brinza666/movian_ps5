@@ -1,5 +1,53 @@
 # Status
 
+## 2026-12-13 - Magnet HTTP tracker discovery on PPSA99456
+
+Phase 3, SPEC section 2, test/native-playback from 7e9ce90.
+In app/src/torrent.cpp, torrent.hpp and torrent_peer.cpp an empty peer
+address selects magnet tr parameters. Decode each once, reuse descriptor
+tracker validation and try up to three trackers and four peers total.
+Only SHA-1 verified metainfo reaches the parser. app/src/ui.cpp exercises
+this through the separate movian-magnet-test.request. Plugin selection
+still shows the hash. Next hand verified metadata to the asynchronous
+plugin file list and retain a usable descriptor for playback. Magnet DHT,
+UDP/HTTPS magnet announces, real plugin playback and seeking remain open.
+
+WSL showtime 7.0.273, profile and cache backed up, desktop closed.
+Opened the synthetic three-piece magnet with a percent-encoded loopback
+HTTP tracker. ~/.cache/movian/log/movian-0.log recorded MAGNET opening.
+The local listener in /tmp/m7-cycle7.2pGNMW/observe.py recorded left=16384,
+compact=1 and event=started in result before metadata was available.
+No desktop peer transfer observed. Existing protocol references are
+TorrServer MatriX.151 server/go.mod and tsynik/torrent v1.2.34
+tracker/http.go, peer_protocol/handshake.go and connection.go.
+
+Full self-check+build PASS exit 0 at 23:50:22 local, including
+tests/torrent_multi_peer.cpp encoded query, duplicate, malformed and
+fragment cases. Installed rutorm.zip offline rows passed (20 releases).
+ZIP integrity and archived eboot verified, no request packaged. SHA-256
+
+- Prior eboot 304ceae83615f75abc3adc9bcceb67910866e2569f98eac9567887e7e0d4e331
+- Prior ZIP 7723b8a8e191976d2a93d2ff6947349cc243c517b62984984b576d144e3eadad
+- Tested eboot 0832b78d81beb586ef30bf8aeb7d2169c8a7ba9d4ed6b8fe5f0ff3277bcd45d5
+- Tested ZIP f4e754f95c3c0685aa03b7390b9af0a8e98630e5a5888d5f6cda7d72f8918383
+
+Both jobs done, eboot 8446871 bytes CRC32 4278394126, request CRC32
+178315405. PID 136, /mnt/sandbox/PPSA99456_005/download0/movian-ps5.log
+at 1797202263 passed both direct tests, then recorded
+
+    v52 tracker=1 status=200 rc=0 peers=2
+    1797202263 magnet tracker discovery and verified file list passed
+
+tests/console_magnet.py with build/movian-shared-test.request recorded
+the expected binary hash and M7 announce fields, then two 33169-byte
+exchanges in E:\ps5-tools\logs\c7-peer.out. Port 48647 served a damaged
+tail, 48648 served a5563dc336978e0e2195a4ee313a7e6259b4df75. Title checked
+three files with shared/seeded.mp4 in row 2 (2640741 bytes). DNS ntoa=0,
+klog createApp PPSA99456 and EXEC /app0/eboot.bin. CLI listed title,
+focus_app_id 23. RP session 11 frame 0.7 black, 72 ms old, stream stopped.
+Removed request, confirmed errno 2 and normal relaunch in _006 at
+1797202294, PID 137 app 8215, without another magnet test.
+
 ## 2026-12-13 - Multi-piece magnet metadata on PPSA99456
 
 Phase 3, SPEC section 2, test/native-playback from 57cc2f7.

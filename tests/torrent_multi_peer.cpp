@@ -63,6 +63,13 @@ int main(int argc, char **argv)
 {
     using namespace std::chrono_literals;
     using Result = movian::torrent::VerifiedFile::ReadResult;
+    movian::torrent::PeerInfo magnet{};
+    movian::torrent::magnet_trackers("magnet:?tr=http%3a%2f%2fa%2fb%3fx%3d1%26y%3d2"
+        "&tr=http://bad%00&tr=http://bad%2&tr=http://bad%gg&tr=udp://b:80"
+        "&tr=udp://b:80#&tr=http://ignored", magnet);
+    assert(magnet.tracker_count == 2);
+    assert(!std::strcmp(magnet.trackers[0], "http://a/b?x=1&y=2"));
+    assert(!std::strcmp(magnet.trackers[1], "udp://b:80"));
     assert(argc == 3 || argc == 4 || argc == 5);
     ports[0] = std::atoi(argv[1]);
     ports[1] = std::atoi(argv[2]);

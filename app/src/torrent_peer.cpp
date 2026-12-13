@@ -1314,21 +1314,15 @@ bool cached_path(const char *descriptor, char (&result)[384]) noexcept
 #endif
 }
 
-bool resolve_magnet(const char *uri, const char *address, Metadata &result) noexcept
-{
 #if defined(MOVIAN_HAVE_FFMPEG) || defined(MOVIAN_TORRENT_TEST)
-    char hex[41];
-    if (!magnet_hash(uri, hex)) return false;
-    unsigned char expected[20], actual[20];
-    for (unsigned i = 0; i < 20; ++i)
-    {
-        unsigned value;
-        if (std::sscanf(hex + 2 * i, "%2x", &value) != 1) return false;
-        expected[i] = static_cast<unsigned char>(value);
-    }
-    std::atomic<bool> cancel{false};
+static constexpr char magnet_id[] = "-MV0001-000000000001";
+
+static bool resolve_from_peer(const unsigned char (&expected)[20], const char *address,
+                              Metadata &result, std::atomic<bool> &cancel) noexcept
+{
+    unsigned char actual[20];
     Peer peer{-1, cancel};
-    if (!open_peer(peer, address, expected, "-MV0001-000000000001", nullptr, 0, true)) return false;
+    if (!open_peer(peer, address, expected, magnet_id, nullptr, 0, true)) return false;
     const auto deadline = now_ms() + io_timeout_ms;
     unsigned char packet[block_size + 512];
     auto send_extension = [&](unsigned char id, const char *body) {
@@ -1382,6 +1376,50 @@ bool resolve_magnet(const char *uri, const char *address, Metadata &result) noex
             return inspect_bytes(descriptor.get(), bytes + 8, result);
         }
     }
+    return false;
+}
+#endif
+
+bool resolve_magnet(const char *uri, const char *address, Metadata &result) noexcept
+{
+#if defined(MOVIAN_HAVE_FFMPEG) || defined(MOVIAN_TORRENT_TEST)
+    char hex[41];
+    if (!magnet_hash(uri, hex)) return false;
+    unsigned char expected[20];
+    for (unsigned i = 0; i < 20; ++i)
+    {
+        unsigned value;
+        if (std::sscanf(hex + 2 * i, "%2x", &value) != 1) return false;
+        expected[i] = static_cast<unsigned char>(value);
+    }
+    std::atomic<bool> cancel{false};
+#if !defined(MOVIAN_TORRENT_TEST) || defined(MOVIAN_TORRENT_TEST_TRACKER)
+    if (!address[0])
+    {
+        PeerInfo info{};
+        magnet_trackers(uri, info);
+        if (!info.tracker_count) return false;
+        // M7 announces one block remaining until it knows the actual size.
+        info.total_size = metadata_piece_size;
+        std::unique_ptr<char, decltype(&std::free)> body(
+            static_cast<char *>(std::malloc(64 * 1024)), std::free);
+        if (!body) return false;
+        int attempts = 0;
+        for (int i = 0; i < info.tracker_count && i < 3 && attempts < 4; ++i)
+        {
+            Endpoints endpoints;
+            if (!announce_tracker(info, i, expected, magnet_id, body.get(), endpoints, cancel)) continue;
+            for (int j = 0; j < endpoints.count && attempts < 4; ++j)
+            {
+                ++attempts;
+                if (resolve_from_peer(expected, endpoints.values[j], result, cancel))
+                    return true;
+            }
+        }
+        return false;
+    }
+#endif
+    return resolve_from_peer(expected, address, result, cancel);
 #else
     (void)uri; (void)address; (void)result;
 #endif

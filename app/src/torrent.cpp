@@ -691,6 +691,37 @@ bool metadata_payload(const char *data, std::size_t size, std::size_t bytes, uns
     return type && piece && total && r.at == r.end;
 }
 
+void magnet_trackers(const char *uri, PeerInfo &info) noexcept
+{
+    if (std::strncmp(uri, "magnet:?", 8)) return;
+    Metadata metadata{};
+    for (auto *part = uri + 8; *part && *part != '#'; )
+    {
+        const auto *end = part + std::strcspn(part, "&#");
+        if (end - part > 3 && !std::strncmp(part, "tr=", 3))
+        {
+            char url[sizeof info.trackers[0]];
+            std::size_t n = 0;
+            auto *p = part + 3;
+            while (p < end && n < sizeof url)
+            {
+                if (*p != '%')
+                {
+                    url[n++] = *p++;
+                    continue;
+                }
+                constexpr auto digits = "0123456789abcdefABCDEF";
+                if (end - p < 3 || !std::strchr(digits, p[1]) || !std::strchr(digits, p[2])) break;
+                char code[] = {p[1], p[2], 0};
+                url[n++] = static_cast<char>(std::strtoul(code, nullptr, 16));
+                p += 3;
+            }
+            if (p == end) add_tracker({url, n}, metadata, &info);
+        }
+        part = end + (*end == '&');
+    }
+}
+
 bool magnet_hash(const char *uri, char (&hash)[41]) noexcept
 {
     constexpr char prefix[] = "xt=urn:btih:";

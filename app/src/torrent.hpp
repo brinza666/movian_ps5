@@ -91,6 +91,7 @@ bool resolve_magnet(const char *uri, const char *address, Metadata &result) noex
 constexpr unsigned metadata_piece_size = 16384;
 bool metadata_offer(const char *data, std::size_t size, unsigned char &id, std::size_t &bytes) noexcept;
 bool metadata_payload(const char *data, std::size_t size, std::size_t bytes, unsigned index) noexcept;
+void magnet_trackers(const char *uri, PeerInfo &info) noexcept;
 bool magnet_hash(const char *uri, char (&hash)[41]) noexcept;
 bool peer_info(const char *data, std::size_t size, PeerInfo &result, int index = 0) noexcept;
 void configure_trackers(PeerInfo &info, const char *path, RetrackersMode mode) noexcept;

@@ -4,6 +4,7 @@ import hashlib
 from pathlib import Path
 import socket
 import sys
+from urllib.parse import unquote_to_bytes
 
 
 def read(sock, count):
@@ -50,7 +51,9 @@ if __name__ == "__main__":
     multi = hashlib.sha1(large).digest()
     assert multi.hex() == "a5563dc336978e0e2195a4ee313a7e6259b4df75"
     damaged = large[:-2] + b"ye"
-    with socket.create_server(("192.168.10.115", 48645)) as server:
+    host = "192.168.10.115"
+    with socket.create_server((host, 48645)) as server, socket.create_server((host, 48646)) as tracker, \
+            socket.create_server((host, 48647)) as bad, socket.create_server((host, 48648)) as good:
         server.settimeout(120)
         for digest, payload in ((digest, altered), (digest, info), (multi, damaged), (multi, large)):
             conn, remote = server.accept()
@@ -58,3 +61,25 @@ if __name__ == "__main__":
                 assert remote[0] == "192.168.10.238"
                 serve(conn, digest, payload)
                 print(remote, len(payload), hashlib.sha1(payload).hexdigest(), flush=True)
+
+        tracker.settimeout(30)
+        conn, remote = tracker.accept()
+        with conn:
+            assert remote[0] == "192.168.10.238"
+            conn.settimeout(5)
+            request = conn.makefile("rb").readline(4096)
+            assert request.startswith(b"GET /announce?")
+            query = dict(pair.split(b"=", 1) for pair in request.split(b"?")[1].split()[0].split(b"&"))
+            assert unquote_to_bytes(query[b"info_hash"]) == multi
+            assert query[b"left"] == b"16384" and query[b"compact"] == b"1" and query[b"event"] == b"started"
+            peers = b"".join(socket.inet_aton(host) + port.to_bytes(2, "big") for port in (48647, 48648))
+            body = b"d8:intervali600e5:peers12:" + peers + b"e"
+            conn.sendall(b"HTTP/1.1 200 OK\r\nConnection: close\r\nContent-Length: %d\r\n\r\n" % len(body) + body)
+            print("verified tracker announce, returned two peers", flush=True)
+        for server, payload in ((bad, damaged), (good, large)):
+            server.settimeout(20)
+            conn, remote = server.accept()
+            with conn:
+                assert remote[0] == "192.168.10.238"
+                serve(conn, multi, payload)
+                print(server.getsockname()[1], len(payload), hashlib.sha1(payload).hexdigest(), flush=True)

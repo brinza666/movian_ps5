@@ -2739,6 +2739,12 @@ void start_seeded_playback_test() noexcept
             !std::strcmp(files.files[1].path, "shared/seeded.mp4") && files.files[1].size == 2640741;
         append_log(corrupt && valid ? "magnet three-piece rejection and file list passed" :
                                       "magnet three-piece mismatch");
+        constexpr auto tracked = "magnet:?xt=urn:btih:a5563dc336978e0e2195a4ee313a7e6259b4df75"
+                                 "&tr=http%3A%2F%2F192.168.10.115%3A48646%2Fannounce";
+        const bool discovered = torrent::resolve_magnet(tracked, "", files) && files.count == 3 &&
+            !std::strcmp(files.files[1].path, "shared/seeded.mp4") && files.files[1].size == 2640741;
+        append_log(discovered ? "magnet tracker discovery and verified file list passed" :
+                                "magnet tracker discovery mismatch");
         return;
     }
     for (const char *id : {"movian-remote-video-test", "movian-paged-test", "movian-remote-test", "movian-inline-test", "movian-fetch-test"})
