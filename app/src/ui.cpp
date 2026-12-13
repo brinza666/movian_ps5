@@ -2585,6 +2585,7 @@ bool play_selected_torrent() noexcept
 // player. Never change the user's cache or tracker settings for this test.
 std::uint64_t diagnostics_deadline = 0;
 bool diagnostics_seek_sent = false;
+bool magnet_probe_pending = false;
 bool feature_return_sent = false;
 
 void update_seeded_diagnostics() noexcept
@@ -2682,6 +2683,7 @@ bool probe_metainfo_plugin(const char *archive, const char *id) noexcept
                                   "&tr=http%3A%2F%2F192.168.10.115%3A48646%2Fannounce"))
             return false;
         open_plugin_job(PluginJob::Action::torrent, item.url, false, 0, &plugin);
+        magnet_probe_pending = g_plugin_job.busy;
         return g_plugin_job.busy;
     }
     if (!std::strcmp(id, "movian-remote-video-test"))
@@ -3177,6 +3179,17 @@ void update_torrents(unsigned pressed) noexcept
         }
         if (!g_torrent_job.busy && (pressed & pad::cross))
         {
+            // Start the timed seek probe on Cross so picker dwell time is excluded.
+            if (magnet_probe_pending && !std::strcmp(g_torrent_descriptor,
+                    MOVIAN_DOWNLOAD0 "/plugins-v23/movian-magnet-test.torrent"))
+            {
+                magnet_probe_pending = false;
+                if (!settings::get().remote_diagnostics && diagnostics::capture_file())
+                {
+                    diagnostics_seek_sent = false;
+                    diagnostics_deadline = screen::now_ms() + 12000;
+                }
+            }
             play_selected_torrent();
         }
         return;

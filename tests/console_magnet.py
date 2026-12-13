@@ -4,7 +4,9 @@ import hashlib
 import zipfile
 from pathlib import Path
 import socket
+import struct
 import sys
+import time
 from urllib.parse import unquote_to_bytes
 
 
@@ -41,6 +43,47 @@ def serve(sock, digest, payload):
     assert sock.recv(1) == b""
 
 
+def seed(sock, digest, wire):
+    sock.settimeout(15)
+    hello = read(sock, 68)
+    assert hello[:20] == b"\x13BitTorrent protocol" and hello[28:48] == digest
+    sock.sendall(hello[:48] + b"-PY0001-000000000003")
+    assert read(sock, 5) == b"\0\0\0\1\2"
+    sock.sendall(b"\0\0\0\3\5\xff\xe0\0\0\0\1\1")
+    sent = set()
+    while len(sent) < (len(wire) + 16383) // 16384:
+        size, kind, index, begin, count = struct.unpack(">IBIII", read(sock, 17))
+        assert (size, kind) == (13, 6)
+        offset = index * 262144 + begin
+        assert begin < 262144 and begin % 16384 == 0
+        assert 0 < count == min(16384, len(wire) - offset)
+        sock.sendall(struct.pack(">IBII", count + 9, 7, index, begin) + wire[offset:offset+count])
+        if len(sent) == 31 and offset not in sent:
+            # Give the decoder time to start before serving the remaining blocks.
+            time.sleep(1)
+        sent.add(offset)
+        if begin == 0:
+            print("piece", index, flush=True)
+    print("served all blocks", len(sent), flush=True)
+
+
+def announce(tracker, digest, left, ports):
+    host = tracker.getsockname()[0]
+    conn, remote = tracker.accept()
+    with conn:
+        assert remote[0] == "192.168.10.238"
+        conn.settimeout(5)
+        request = conn.makefile("rb").readline(4096)
+        assert request.startswith(b"GET /announce?")
+        query = dict(pair.split(b"=", 1) for pair in request.split(b"?")[1].split()[0].split(b"&"))
+        assert unquote_to_bytes(query[b"info_hash"]) == digest
+        assert query[b"left"] == str(left).encode() and query[b"compact"] == b"1" and query[b"event"] == b"started"
+        peers = b"".join(socket.inet_aton(host) + port.to_bytes(2, "big") for port in ports)
+        body = b"d8:intervali600e5:peers%d:" % len(peers) + peers + b"e"
+        conn.sendall(b"HTTP/1.1 200 OK\r\nConnection: close\r\nContent-Length: %d\r\n\r\n" % len(body) + body)
+        print("verified tracker announce", left, ports, flush=True)
+
+
 if __name__ == "__main__":
     info = Path(sys.argv[1]).read_bytes().split(b"4:info", 1)[1][:-1]
     digest = hashlib.sha1(info).digest()
@@ -53,7 +96,7 @@ if __name__ == "__main__":
     assert multi.hex() == "a5563dc336978e0e2195a4ee313a7e6259b4df75"
     damaged = large[:-2] + b"ye"
     # Optional second argument generates the plugin ZIP instead of testing direct peers.
-    plugin = len(sys.argv) == 3
+    plugin = len(sys.argv) >= 3
     if plugin:
         with zipfile.ZipFile(sys.argv[2], "w") as archive:
             archive.writestr("plugin.json", '{"id":"movian-magnet-test","type":"javascript","apiversion":2,'
@@ -77,19 +120,7 @@ new page.Route('movian-magnet-test:open', function (page) {
                 print(remote, len(payload), hashlib.sha1(payload).hexdigest(), flush=True)
 
         tracker.settimeout(120 if plugin else 30)
-        conn, remote = tracker.accept()
-        with conn:
-            assert remote[0] == "192.168.10.238"
-            conn.settimeout(5)
-            request = conn.makefile("rb").readline(4096)
-            assert request.startswith(b"GET /announce?")
-            query = dict(pair.split(b"=", 1) for pair in request.split(b"?")[1].split()[0].split(b"&"))
-            assert unquote_to_bytes(query[b"info_hash"]) == multi
-            assert query[b"left"] == b"16384" and query[b"compact"] == b"1" and query[b"event"] == b"started"
-            peers = b"".join(socket.inet_aton(host) + port.to_bytes(2, "big") for port in (48647, 48648))
-            body = b"d8:intervali600e5:peers12:" + peers + b"e"
-            conn.sendall(b"HTTP/1.1 200 OK\r\nConnection: close\r\nContent-Length: %d\r\n\r\n" % len(body) + body)
-            print("verified tracker announce, returned two peers", flush=True)
+        announce(tracker, multi, 16384, (48647, 48648))
         for server, payload in ((bad, damaged), (good, large)):
             server.settimeout(20)
             conn, remote = server.accept()
@@ -97,3 +128,14 @@ new page.Route('movian-magnet-test:open', function (page) {
                 assert remote[0] == "192.168.10.238"
                 serve(conn, multi, payload)
                 print(server.getsockname()[1], len(payload), hashlib.sha1(payload).hexdigest(), flush=True)
+
+        # Pass app/assets/hevc-test.mp4 after the plugin ZIP to test picker playback.
+        if len(sys.argv) == 4:
+            wire = b"A" * 37 + Path(sys.argv[3]).read_bytes() + b"Z" * 19
+            hashes = b"".join(hashlib.sha1(wire[i:i+262144]).digest() for i in range(0, len(wire), 262144))
+            assert len(wire) == 2640797 and hashes in large
+            announce(tracker, multi, len(wire), (48648,))
+            conn, remote = good.accept()
+            with conn:
+                assert remote[0] == "192.168.10.238"
+                seed(conn, multi, wire)

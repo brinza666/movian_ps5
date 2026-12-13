@@ -1,5 +1,61 @@
 # Status
 
+## 2026-12-14 - Plugin magnet picker to hardware playback and seek
+
+Phase 3, SPEC section 2, test/native-playback from d6211b8.
+tests/console_magnet.py now accepts the packaged clip after the ZIP.
+It verifies the second announce against the same magnet hash, checks the
+shared file layout against the piece hashes and serves the blocks with a
+one-second pause after 32 blocks. In app/src/ui.cpp the exact opt-in
+magnet fixture arms file diagnostics and the existing automatic seek on
+Cross for its cached descriptor. Normal plugin playback is unchanged.
+
+WSL showtime 7.0.273, profile and cache backed up in /tmp/m7-c9.6SceYn,
+desktop closed. At 23:59:24.199 ~/.cache/movian/log/movian-0.log showed
+navigator and MAGNET opening the controlled URI. Local observer recorded
+no announce this run. No desktop playback claim. Installed rutorm.zip
+RuTor.org.js emits torrent:browse: links. Offline node tests/plugin_rows.js
+passed 20 releases. Reference remains TorrServer MatriX.151 server/go.mod,
+tsynik/torrent v1.2.34 connection.go and tracker/http.go.
+
+Host python3 -B tests/console_shared.py passed. On the Windows LAN host
+run tests/console_magnet.py build/movian-shared-test.request
+movian-magnet-test.zip app/assets/hevc-test.mp4 with checkout paths.
+Full self-check+build exit 0 at 00:01:14 and 00:03:11. Final unzip test
+passed and archived eboot matched. SHA-256 values follow.
+
+- Prior eboot 6f30299209dcb24ae5078d9f4e74f108540be25e62c1f230d3d2ed970c69bcad
+- Prior ZIP 659fcc38cb59d0d96804aa9d64ca8158b0b70acfa61aec2f7ebf6b16ca292df7
+- Tested eboot 72d1ec3c9769fd052313626fc14396d9b14512e8dbd1dac78e1af78a0bba141f
+- Tested ZIP 9a9fd3d9fe2f824a72989cd9ec5fd2794efe04c7bcbe7247b51eb4ec23d6feee
+
+PPSA99456 uploads done. Final eboot 8447399 bytes CRC32 3539129411,
+temporary plugin 692 bytes CRC32 3142469798 matched. Focus 40983,
+klog createApp PPSA99456 and EXEC /app0/eboot.bin, DNS ntoa=0.
+Under /mnt/sandbox/PPSA99456_010/download0 movian-ps5.log at 1797203010
+showed queued magnet, two peers and three files, largest row 2. RP 15
+Down Cross at 1797203024 led to tracker 200 one peer, RAM 2654208 bytes,
+playing shared/seeded.mp4 and verified download. E:\ps5-tools\logs\c9-peer.out
+shows damaged then valid a5563dc336978e0e2195a4ee313a7e6259b4df75,
+left 16384 then 2640797, 162 distinct blocks. remote-diagnostics.log
+
+    27031317 first hardware frame codec=hevc a=1920 b=1080 frames=1
+    27031317 torrent complete at first frame codec=hevc a=0 b=0 frames=1
+    27031342 verified pieces=11 bytes=2640741
+    27032360 torrent picture after seek codec=hevc a=3 b=0 frames=32
+    27036596 hardware drain codec=hevc a=-541478725 b=0 frames=211
+    27037588 audio drain submitted=249727 nonzero=249667 dropped=39041 result=0
+
+First frame preceded completion by 25 ms. Seek was automatic after
+completion. PCM was stereo 48 kHz with drops. RP frame 0.6 black,
+65 ms old. No visual or audible confirmation. Stopped RP, removed ZIP
+(errno 2), left synthetic descriptor cached. Normal relaunch focus 49175,
+_011 at 1797203051 without probe. STPP bind 13 persists.
+
+The test injected the route result. Next verify real-site controller
+selection through hardware output. Uncached seek priority, magnet DHT,
+UDP/HTTPS discovery and authenticated site playback remain open.
+
 ## 2026-12-13 - Plugin magnet to file list on PPSA99456
 
 Phase 3, SPEC section 2, test/native-playback from 26470c2. In
