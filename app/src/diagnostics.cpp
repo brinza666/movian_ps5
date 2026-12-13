@@ -227,8 +227,21 @@ void *serve(void *) noexcept
 }
 }
 
+static std::atomic<unsigned> torrent_categories{normal_categories};
+
+void set_torrent_categories(unsigned mask) noexcept
+{
+    torrent_categories.store(mask, std::memory_order_relaxed);
+}
+
 void record(const char *area, const char *format, ...) noexcept
 {
+    const unsigned mask = torrent_categories.load(std::memory_order_relaxed);
+    if ((!(mask & tracker) && !std::strcmp(area, "tracker")) ||
+        (!(mask & connection) && !std::strcmp(area, "connection")) ||
+        (!(mask & download) && !std::strcmp(area, "download")) ||
+        (!(mask & upload) && !std::strcmp(area, "upload")) ||
+        (!(mask & disk) && !std::strcmp(area, "disk"))) return;
     char message[line_size];
     va_list args;
     va_start(args, format);

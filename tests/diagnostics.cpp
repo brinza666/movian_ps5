@@ -172,4 +172,14 @@ int main()
     writer.join();
     assert(copy_entries(&before, 1) == 1);
     assert(std::strstr(before.text, "[concurrent] sequence-offset 3000"));
+    const char *areas[] = {"tracker", "connection", "download", "upload", "disk"};
+    for (unsigned i = 0; i < 5; ++i)
+    {
+        set_torrent_categories(1u << i);
+        const auto previous = before.sequence;
+        for (auto area : areas) record(area, "fixture");
+        assert(copy_entries(&before, 1) == 1 && before.sequence == previous + 1);
+        assert(std::strstr(before.text, areas[i]));
+    }
+    set_torrent_categories(normal_categories);
 }

@@ -4,6 +4,50 @@
 
 PS5 blocks Remote Play video output for media-player scenes, so a black Remote Play screen during playback is expected and is not a Movian video-rendering bug. Verify video and audio playback with on-console logs, decoder/renderer stats (hardware frames, PCM frames, drops) or an HDMI capture card with HDCP disabled, rather than treating a black Remote Play frame as a failure.
 
+## 2026-12-13 - Five torrent diagnostic categories passed on PPSA99456
+
+SPEC section 2, test/native-playback from 7c6711c. app/src/diagnostics.{hpp,cpp}
+filters categories independently. torrent_peer.cpp and torrent_stream.cpp
+report verified publication and completed file I/O. ui.cpp enables all five
+for the seeded upload fixture on internal storage for 12 seconds. Disk and
+download tracing default off. No saved profile change or category UI.
+See [TorrServer MatriX.151 and pinned peer reference](PORT_LOG.md#2026-12-12--controlled-http-tracker).
+
+tests/diagnostics.cpp checked each category in isolation. scripts/self-check.sh
+links diagnostics for the cache test. Reused the validated MOVIAN_UPLOAD peer.
+python3 -B tests/console_playback.py --upload accepted 65536 matching bytes
+and rejected a flipped byte. Full self-check+build exit 0 at 07:57:20 local.
+ZIP integrity passed with no packaged request. SHA-256 follows.
+
+- Prior eboot c80a112423e5860795493475da5315bf1b023f01e1f8fc46013b8134b0acc935
+- Prior ZIP d523ae19dd715f956ef5def89dbb5ba8b2afe855942fc830082db58bed4c4543
+- Tested eboot ed2c2b2df3fdc15df44c78dec0501ae8f61308eebf4a4b05559da95868e1805a
+- Tested ZIP 1eae5996fe0ca41cf9a0b80f335e88cfa19676009a7dc0c171bbb159a3bf47b5
+- upload.elf 551b8ce09261453e3714282da579137eded125aac637aeb1b0b73077ea92a1a9
+- movian-upload-test.request 00eacceb9f1d9bffa0da57505c618ac37ce52e005c9057e67f16d8903fa6cea7
+
+Eboot initially refused despite matching CRC32, retry done (8422807 bytes,
+CRC32 1152357701). Request deployed as movian-torrent-diagnostics.request
+(357 bytes, CRC32 3427277584). Syslog confirmed createApp PPSA99456,
+EXEC /app0/eboot.bin and peer PID 109 exit 0. Title PID 110 focus 40983,
+DNS ntoa=0, access disabled. TCP bind errno 13 selected file fallback.
+The private loopback run logged no tracker URL or credentials.
+
+    3769900 [tracker] announce=1 status=200 result=0 candidates=1
+    3769901 [connection] unchoked active=1
+    3769903 [disk] write offset=0 bytes=262144
+    3769903 [download] verified piece=0 bytes=262144
+    3769905 [disk] read offset=262143 bytes=1
+    3769905 [cache] piece=0 offset=262143 result=published waiting=0 read_bytes=1 match=1 ram=0 payload=262144
+    3772507 [upload] upload bytes=65536 elapsed_ms=2403 per_second=27272 blocks=4
+
+Diagnostics stopped at 1797145090. E:\ps5-tools\logs\diagnostics-cycle6
+holds staged files, log tails, klog, syslog excerpts and metadata for black
+Remote Play frame 0.4 (session 24, 131 ms). Removed request, confirmed
+ENOENT. Both launches and the cleanup stop returned 502. Confirmed exit
+via processes and normal restart PID 111 focus 49175 at 1797145112 without
+the fixture. Next test is the supplied 19.1 GB Matroska playback and seeks.
+
 ## 2026-12-13 - Two-peer torrent statistics passed on PPSA99456
 
 SPEC section 2, test/native-playback from 65ec8ac. In app/src/torrent.cpp,

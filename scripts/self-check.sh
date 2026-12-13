@@ -46,7 +46,7 @@ fi
 (mkdir -p "$scratch/settings-work" && cd "$scratch/settings-work" && ../torrent-settings)
 
 "${CXX:-c++}" -std=c++20 -Wall -Wextra -Werror -pthread -DMOVIAN_HOST_PREVIEW -Iapp/src \
-    app/src/torrent_stream.cpp tests/torrent_piece_cache.cpp -o "$scratch/piece-cache"
+    app/src/torrent_stream.cpp app/src/diagnostics.cpp tests/torrent_piece_cache.cpp -o "$scratch/piece-cache"
 (cd "$scratch" && ./piece-cache)
 "${CXX:-c++}" -std=c++20 -Wall -Wextra -Werror -pthread -DMOVIAN_HOST_PREVIEW \
     -DMOVIAN_TORRENT_TEST -DMOVIAN_TORRENT_TEST_TRACKER -DMOVIAN_TORRENT_DHT -Iapp/src app/src/torrent.cpp \

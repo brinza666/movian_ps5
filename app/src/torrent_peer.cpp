@@ -891,7 +891,7 @@ bool upload_verified(Peer &peer, const unsigned char *data, unsigned size)
     }
     const auto elapsed = now_ms() - started;
     const auto per_second = static_cast<unsigned long long>(elapsed ? 65536ull * 1000ull / elapsed : 0ull);
-    diagnostics::record("peer", "upload bytes=%u elapsed_ms=%llu per_second=%llu blocks=%u",
+    diagnostics::record("upload", "upload bytes=%u elapsed_ms=%llu per_second=%llu blocks=%u",
                         bytes, static_cast<unsigned long long>(elapsed), per_second, blocks);
     if (auto *log = std::fopen(MOVIAN_LOG_PATH, "a"))
     {
@@ -918,7 +918,7 @@ const char *serve_cache(CacheSession &job, const char *address, unsigned request
         ~ActivePeer() { --count; }
     } active{job.active_peers};
     const auto connected_count = ++job.active_peers;
-    diagnostics::record("peer", "unchoked active=%u", connected_count);
+    diagnostics::record("connection", "unchoked active=%u", connected_count);
     const auto span = job.info.piece_length;
     while (!job.stop)
     {
@@ -960,9 +960,10 @@ const char *serve_cache(CacheSession &job, const char *address, unsigned request
             problem = "piece hash";
         else if (!job.stream.publish_piece(index, piece, size))
             problem = "cache publish";
-        // A cache read changes scheduling. Only the isolated one-piece fixture
-        // may probe the wire mutation offset before release or teardown.
-        if (job.probe == CacheProbe::piece && index == 0)
+        else
+            diagnostics::record("download", "verified piece=%u bytes=%u", index, size);
+        // Reading changes scheduling. Restrict readback to single-piece probes.
+        if ((job.probe == CacheProbe::piece || (job.probe == CacheProbe::upload && !problem)) && index == 0)
         {
             unsigned char byte = 0;
             std::size_t count = 0;

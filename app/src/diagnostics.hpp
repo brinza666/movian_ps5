@@ -6,6 +6,14 @@
 namespace movian::diagnostics
 {
 inline constexpr unsigned port = 42001;
+// Per-piece and disk tracing are opt-in.
+enum TorrentCategory : unsigned
+{
+    tracker = 1, connection = 2, download = 4, upload = 8, disk = 16,
+    normal_categories = tracker | connection | upload,
+    all_categories = normal_categories | download | disk
+};
+void set_torrent_categories(unsigned mask) noexcept;
 struct Entry
 {
     uint64_t sequence;

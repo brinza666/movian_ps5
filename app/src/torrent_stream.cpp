@@ -144,6 +144,7 @@ bool VerifiedFile::write_bytes(std::size_t offset, const void *data, std::size_t
         return true;
     }
     if (::lseek(fd_, static_cast<off_t>(offset), SEEK_SET) < 0) return false;
+    const auto requested = size;
     while (size)
     {
         const auto got = ::write(fd_, data, size);
@@ -152,6 +153,7 @@ bool VerifiedFile::write_bytes(std::size_t offset, const void *data, std::size_t
         data = static_cast<const char *>(data) + got;
         size -= got;
     }
+    diagnostics::record("disk", "write offset=%zu bytes=%zu", offset, requested);
     return true;
 }
 
@@ -179,6 +181,7 @@ bool VerifiedFile::read_bytes(std::size_t offset, void *data, std::size_t size) 
         return true;
     }
     if (::lseek(fd_, static_cast<off_t>(offset), SEEK_SET) < 0) return false;
+    const auto requested = size;
     while (size)
     {
         const auto got = ::read(fd_, data, size);
@@ -187,6 +190,7 @@ bool VerifiedFile::read_bytes(std::size_t offset, void *data, std::size_t size) 
         data = static_cast<char *>(data) + got;
         size -= got;
     }
+    diagnostics::record("disk", "read offset=%zu bytes=%zu", offset, requested);
     return true;
 }
 

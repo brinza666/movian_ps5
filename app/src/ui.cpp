@@ -2445,6 +2445,7 @@ void update_seeded_diagnostics() noexcept
     if (settings::get().remote_diagnostics || screen::now_ms() >= diagnostics_deadline)
     {
         diagnostics_deadline = 0;
+        diagnostics::set_torrent_categories(diagnostics::normal_categories);
         // A user enabling diagnostics during the test takes ownership.
         if (settings::get().remote_diagnostics) return;
         diagnostics::enable(false);
@@ -2470,6 +2471,16 @@ void start_seeded_playback_test() noexcept
     auto *data = input::read_bounded(request, 1024, length);
     auto probe = data ? torrent::CacheProbe::upload : torrent::CacheProbe::none;
     int storage_override = -1;
+    if (!data)
+    {
+        request = MOVIAN_APP0 "/movian-torrent-diagnostics.request";
+        data = input::read_bounded(request, 1024, length);
+        if (data)
+        {
+            probe = torrent::CacheProbe::upload;
+            storage_override = 1;
+        }
+    }
     if (!data)
     {
         request = MOVIAN_APP0 "/movian-cache-ram-test.request";
@@ -2663,6 +2674,8 @@ void start_seeded_playback_test() noexcept
             append_log("Seeded diagnostics skipped: requires diagnostics off and available");
             return;
         }
+        if (probe == torrent::CacheProbe::upload && storage_override == 1)
+            diagnostics::set_torrent_categories(diagnostics::all_categories);
         diagnostics_deadline = screen::now_ms() + 12000;
         append_log(paired ? "Seeded diagnostics pairing requested" :
                    diagnostics::lan_enabled() ? "Seeded diagnostics LAN 42001" :
