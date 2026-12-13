@@ -4,6 +4,57 @@
 
 PS5 blocks Remote Play video output for media-player scenes, so a black Remote Play screen during playback is expected and is not a Movian video-rendering bug. Verify video and audio playback with on-console logs, decoder/renderer stats (hardware frames, PCM frames, drops) or an HDMI capture card with HDCP disabled, rather than treating a black Remote Play frame as a failure.
 
+## 2026-12-13 - USB cache location passed on a writable exfat
+
+SPEC section 2 USB cache location, test/native-playback from 9f9e2b7.
+No source edit. The host tracker line kept from host.txt is
+"Verified 2640741 bytes info hash ef264bd06c6a735e6f6a4e112e810ab94bb29cb3".
+Full self-check+build passed 01:16:27 local, exit 0, including
+"Storage cache: explicit internal and USB, unavailable USB and cleanup passed".
+The eboot SHA-256 still matched the staged binary, so
+/data/homebrew/PPSA99456/eboot.bin stayed in place: size 8407303,
+decimal CRC32 767965172. The zip hash change is packaging only.
+Evidence is in E:\ps5-tools\logs\usb-cache-cycle22. SHA-256
+
+- eboot.bin db37b6539b072fd529539487c4baeefa2242d1de42c8a40d9481144b5d3e8dd3
+- PPSA99456.zip b5c748f10562accf49b9908d4f7b81ba9cbd24ce31dbfb3aa25d4010d8cbb090
+- tracker.elf 6705a29a4a3121e38f7b7bfd2e2353445318ead6e32057beb313a4186f5f6b55
+- movian-cache-usb-test.request 00eacceb9f1d9bffa0da57505c618ac37ce52e005c9057e67f16d8903fa6cea7
+
+The request is 357 bytes, decimal CRC32 3427277584. The 67108864-byte
+image at /data/movian-usb-probe.exfat was mounted writable exfatfs at
+/mnt/usb0 before launch. DNS ntoa=0 and settings.txt kept
+torrent_cache_path=0.
+
+Passing launch pid 250, focus 16407 (0x4017), sandbox
+/mnt/sandbox/PPSA99456_089, Lapy daemon pid 246, tracker pid 249
+exit_value=0. Jail reported enabled=1 dropped=1 acknowledged=1
+data_open=1 status=5. USB held the file: start cache=2, storage mode=2
+path=/mnt/usb0/.movian-cache-18f0a850429891ab unlinked=0 errno=0, the
+same v52 torrent storage open line, piece=0 offset=262143
+result=published waiting=0 read_bytes=1 match=1 ram=0 payload=262144,
+workers_started=1 verified=1. files_stat of that path, before the probe
+unlinked it, was size 262144. download0 had no name starting with
+.movian-cache-. Syslog has createApp PPSA99456, rootPath
+/mnt/sandbox/PPSA99456_089, EXEC /app0/eboot.bin and pid=249
+exit_value=0. Playlist start 1797121313.
+
+The cycle 19 USB line was the consumed-marker launch (errno=2) and is
+not this pass. Cycle 24 stopped pid 245 after the marker was already
+gone and before the helper launch, and this run remounted the exfat
+first.
+
+The cache file, the USB request, the mount and the image were removed.
+The request stat is ENOENT. /mnt/usb0 is the placeholder again: mode
+0555, size 0, dev 2264989442. The control relaunch is left running as
+pid 251, focus 24599 (0x6017). Its playlist start 1797121407 is newer
+than the USB start. The only line after it is the STPP bind error 13.
+That line has no storage mode=2 and no piece=0. settings.txt still has
+torrent_cache_path=0.
+
+Next open check is the SPEC section 2 row "PS5 cache size, read-ahead
+and preload".
+
 ## 2026-12-13 - Cache location RAM and internal passed; USB mounts are 0555
 
 SPEC section 2 cache location, test/native-playback from e06713e.
