@@ -1,5 +1,10 @@
 # Playback worktree port log
 
+## 2026-12-13 - Plain torrent URI
+
+[Console evidence](STATUS.md#2026-12-13---plain-torrent-uri-list-on-ppsa99456)
+covers local descriptor routing and list navigation via the URI handler.
+
 ## 2026-12-13 - Local torrent file list
 
 [PPSA99456 evidence](STATUS.md#2026-12-13---local-torrent-list-and-controller-selection-passed-on-ppsa99456)

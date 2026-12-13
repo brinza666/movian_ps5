@@ -1,5 +1,45 @@
 # Status
 
+## 2026-12-13 - Plain torrent URI list on PPSA99456
+
+SPEC section 2, test/native-playback from e5f3928. app/src/ui.cpp now routes
+plain torrent: plugin links to local .torrent descriptors under /app0 or
+/download0. The opt-in probe calls the same handler directly with
+`torrent:/app0/movian-uri-test.torrent`. Only this URI was exercised.
+M7 7.0.273 strings establish the scheme only. Same MatriX.151 server/go.mod
+and tsynik/torrent v1.2.34 [fixture references](PORT_LOG.md#2026-12-12--controlled-http-tracker).
+Run `python3 -B tests/console_shared.py` (peer check passed, info hash
+2c78cbda5d3ed7020a73de701b549d792a45db6a) and upload
+build/movian-shared-test.request separately under the probe filename.
+
+Full self-check+build passed 13:53:11 local, exit 0. ZIP integrity and
+archived/staged eboot equality passed. SHA-256 values follow.
+
+- Prior eboot 78d8c7f9b172a5714b9071d14939eae9633d020ce1e0c94b8d0b81247aa806c5
+- Prior ZIP 51718f06546b14c54da6de9d561d26e3395cdc273fb59120a1f4a794ca4bbb52
+- Tested eboot 03a7ea0fb1c7ac450a2af25d0caf2c47d4f895c4b8e424bbcef4d7bf331c6e08
+- Tested ZIP f8b289b39beeeeb5d13a4da018a83f0e3452a944f8ad1f637d51a29618021c2f
+
+Both uploads completed with readback. Console CRC32 matched for eboot
+(8432807 bytes, 3946667936) and descriptor (442 bytes, 1215869284).
+Launch returned 502. Focus app 24599 and PID 111 confirmed launch.
+CLI klog lacked launch lines. Syslog showed createApp PPSA99456 and
+<111> EXEC /app0/eboot.bin. DNS ntoa=0, access disabled.
+
+At 1797166424 movian-ps5.log reported `torrent: list matched 3 rows, selected=1`
+after checking the descriptor path, BitTorrent view, shared title and ordered
+shared/a.txt (37), shared/seeded.mp4 (2640741), shared/z.txt (19).
+Down, Down, Down, Up selected 2, 3, 1, 3 with matching sizes at 1797166437-39.
+Remote Play session 39 frame 0.7 was black at 148 ms age. Visible highlight,
+plugin invocation and /download0 remain unverified. Stopped the stream,
+confirmed process exit after stop 502, removed only the fixture and verified
+its absence. Normal relaunch PID 112, focus 32791 at 1797166471 had no probe.
+Existing STPP bind error 13 unchanged.
+
+Evidence in E:\ps5-tools\logs\torrent-uri-c9 includes binary, fixture, build log,
+log.txt, dns.txt, syslog.txt, frame.png, meta.txt and control.txt.
+Next test `torrent:browse:` separately.
+
 ## Remote Play black screen during playback
 
 PS5 blocks Remote Play video output for media-player scenes, so a black Remote Play screen during playback is expected and is not a Movian video-rendering bug. Verify video and audio playback with on-console logs, decoder/renderer stats (hardware frames, PCM frames, drops) or an HDMI capture card with HDCP disabled, rather than treating a black Remote Play frame as a failure.

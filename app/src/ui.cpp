@@ -567,6 +567,22 @@ bool open_torrent_descriptor(const char *path) noexcept
     return true;
 }
 
+bool open_local_torrent_uri(const char *uri) noexcept
+{
+    if (std::strncmp(uri, "torrent:", 8))
+        return false;
+    const char *path = uri + 8;
+    const char *ext = std::strrchr(path, '.');
+    if ((std::strncmp(path, "/app0/", 6) && std::strncmp(path, "/download0/", 11)) ||
+        std::strstr(path, "/../") || std::strlen(path) >= sizeof g_torrent_descriptor ||
+        !ext || strcasecmp(ext, ".torrent"))
+    {
+        screen::notify("Expected a local .torrent under /app0 or /download0");
+        return false;
+    }
+    return open_torrent_descriptor(path);
+}
+
 bool play_path(const char *path, const char *title, bool from_start,
                const torrent::VerifiedFile *stream = nullptr) noexcept;
 
@@ -2281,7 +2297,7 @@ void update_plugins(unsigned pressed) noexcept
                  !std::strncmp(item.url + prefix, ":torrent:", 9))
             open_plugin_page(item.url);
         else if (!std::strncmp(item.url, "torrent:", 8))
-            screen::notify("This torrent link needs a local descriptor or an embedded plugin redirect");
+            open_local_torrent_uri(item.url);
         else if (!std::strcmp(item.type, "directory") || !std::strcmp(item.type, "movie") ||
                  !std::strcmp(item.type, "hook") ||
                  (!std::strcmp(item.type, "video") &&
@@ -2495,20 +2511,29 @@ bool bridge_request(const char *, std::size_t, char *, std::uint16_t &) noexcept
 
 constexpr auto list_fixture = MOVIAN_APP0 "/movian-list-test.torrent";
 
+constexpr auto uri_fixture = MOVIAN_APP0 "/movian-uri-test.torrent";
+
 void start_seeded_playback_test() noexcept
 {
-    if (auto *file = std::fopen(list_fixture, "rb"))
+    auto *uri_file = std::fopen(uri_fixture, "rb");
+    if (auto *file = uri_file ? uri_file : std::fopen(list_fixture, "rb"))
     {
+        const bool via_uri = uri_file != nullptr;
         std::fclose(file);
         const auto &m = g_torrent_metadata;
-        const bool match = play_path(list_fixture, "Local torrent", false) &&
+        const bool opened = via_uri ? open_local_torrent_uri("torrent:" MOVIAN_APP0 "/movian-uri-test.torrent")
+                                    : play_path(list_fixture, "Local torrent", false);
+        const bool match = opened && !std::strcmp(g_torrent_descriptor, via_uri ? uri_fixture : list_fixture) &&
             g_place == Place::bittorrent && g_torrent_selected == 0 && m.count == 3 &&
             !std::strcmp(m.title, "shared") &&
             !std::strcmp(m.files[0].path, "shared/a.txt") && m.files[0].size == 37 &&
             !std::strcmp(m.files[1].path, "shared/seeded.mp4") && m.files[1].size == 2640741 &&
             !std::strcmp(m.files[2].path, "shared/z.txt") && m.files[2].size == 19;
-        append_log(match ? "local torrent list matched 3 rows, selected=1" :
-                           "local torrent list mismatch");
+        if (via_uri)
+            append_log(match ? "torrent: list matched 3 rows, selected=1" : "torrent: list mismatch");
+        else
+            append_log(match ? "local torrent list matched 3 rows, selected=1" :
+                               "local torrent list mismatch");
         return;
     }
     if (auto *feature = std::fopen(MOVIAN_FEATURE_REQUEST, "rb"))
@@ -2852,7 +2877,8 @@ void update_torrents(unsigned pressed) noexcept
     if (g_torrent_descriptor[0])
     {
         move_plugin_selection(pressed, g_torrent_selected, g_torrent_metadata.count);
-        if ((pressed & (pad::up | pad::down)) && !std::strcmp(g_torrent_descriptor, list_fixture))
+        if ((pressed & (pad::up | pad::down)) &&
+            (!std::strcmp(g_torrent_descriptor, list_fixture) || !std::strcmp(g_torrent_descriptor, uri_fixture)))
         {
             char line[96];
             snprintf(line, sizeof line, "local torrent selected=%d bytes=%llu", g_torrent_selected + 1,
