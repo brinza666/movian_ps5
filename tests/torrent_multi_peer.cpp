@@ -155,6 +155,15 @@ int main(int argc, char **argv)
     assert(configured.tracker_count == 12);
     assert(!std::strcmp(configured.trackers[0], "http://retracker.local/announce"));
     assert(!std::strcmp(configured.trackers[11], "udp://explodie.org:6969/announce"));
+    int http_count = 0, udp_count = 0;
+    for (int i = 0; i < configured.tracker_count; ++i)
+    {
+        if (!std::strncmp(configured.trackers[i], "udp://", 6)) ++udp_count;
+        else if (!std::strncmp(configured.trackers[i], "http://", 7) ||
+                 !std::strncmp(configured.trackers[i], "https://", 8))
+            ++http_count;
+    }
+    assert(http_count == 8 && udp_count == 4);
     {
         movian::torrent::PeerInfo mixed{};
         mixed.private_torrent=true;
@@ -184,5 +193,7 @@ int main(int argc, char **argv)
     movian::torrent::configure_trackers(saturated, missing_file, RetrackersMode::add);
     assert(saturated.tracker_count == movian::torrent::PeerInfo::tracker_capacity);
     assert(!std::strcmp(saturated.trackers[saturated.tracker_count - 1], "udp://explodie.org:6969/announce"));
+    assert(movian::torrent::probe_default_trackers());
+    std::puts("Bundled default trackers: eight HTTP and four UDP loaded once; custom list takes precedence");
     std::puts("Two peers supplied complementary pieces for a distant seek");
 }

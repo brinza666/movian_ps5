@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "torrent.hpp"
 #include "paths.hpp"
+#include "diagnostics.hpp"
 #include "input_file.hpp"
 
 #include <cstdio>
@@ -317,6 +318,126 @@ void configure_trackers(PeerInfo &info, const char *path, RetrackersMode mode) n
         add_tracker({line, length}, metadata, &info, PeerInfo::tracker_capacity);
     }
     std::fclose(file);
+}
+
+bool probe_default_trackers() noexcept
+{
+    const auto schemes = [](const PeerInfo &info, int &http, int &udp) noexcept {
+        http = 0;
+        udp = 0;
+        for (int i = 0; i < info.tracker_count; ++i)
+        {
+            if (!std::strncmp(info.trackers[i], "udp://", 6)) ++udp;
+            else if (!std::strncmp(info.trackers[i], "http://", 7) ||
+                     !std::strncmp(info.trackers[i], "https://", 8))
+                ++http;
+        }
+    };
+    const auto bundled_shape = [&](const PeerInfo &info) noexcept {
+        int http = 0, udp = 0;
+        schemes(info, http, udp);
+        return info.tracker_count == 12 && http == 8 && udp == 4 &&
+            !std::strcmp(info.trackers[0], "http://retracker.local/announce") &&
+            !std::strcmp(info.trackers[11], "udp://explodie.org:6969/announce");
+    };
+
+    PeerInfo bundled{};
+    const char *const absent_path = MOVIAN_DOWNLOAD0 "/movian-trackers-absent.txt";
+    configure_trackers(bundled, absent_path, RetrackersMode::add);
+    int bundled_http = 0, bundled_udp = 0;
+    schemes(bundled, bundled_http, bundled_udp);
+    const int bundled_total = bundled.tracker_count;
+    const bool bundled_match = bundled_total == 12 && bundled_http == 8 && bundled_udp == 4 &&
+        bundled_shape(bundled);
+    configure_trackers(bundled, absent_path, RetrackersMode::add);
+    const bool bundled_once = bundled_match && bundled.tracker_count == 12 && bundled_shape(bundled);
+
+    const char *const production = MOVIAN_DATA_DIR "/trackers.txt";
+    bool production_open = false;
+    if (auto *existing = std::fopen(production, "rb"))
+    {
+        production_open = true;
+        std::fclose(existing);
+    }
+    [[maybe_unused]] const bool path_absent = !production_open;
+    bool path_match = false;
+    const char *custom_path = nullptr;
+    if (production_open)
+    {
+#if defined(__PROSPERO__)
+        path_match = false;
+#else
+        // Host tests already own data/movian/trackers.txt. Do not read or replace it.
+        path_match = true;
+        custom_path = MOVIAN_DATA_DIR "/movian-custom-trackers.txt";
+#endif
+    }
+    else
+    {
+        PeerInfo loaded{};
+        configure_trackers(loaded, production, RetrackersMode::add);
+        const bool first = bundled_shape(loaded);
+        configure_trackers(loaded, production, RetrackersMode::add);
+        path_match = first && loaded.tracker_count == 12 && bundled_shape(loaded);
+        custom_path = production;
+    }
+
+    int custom_total = 0, custom_http = 0, custom_udp = 0;
+    bool precedence = false, custom_once = false, removed = false, wrote = false, created = false;
+    if (path_match && custom_path)
+    {
+        if (auto *out = std::fopen(custom_path, "wb"))
+        {
+            created = true;
+            constexpr char body[] =
+                "http://custom.invalid/announce\n"
+                "udp://custom.invalid:6969/announce\n";
+            const auto written = std::fwrite(body, 1, sizeof body - 1, out);
+            wrote = written == sizeof body - 1 && std::fclose(out) == 0;
+        }
+        if (wrote)
+        {
+            PeerInfo custom{};
+            configure_trackers(custom, custom_path, RetrackersMode::replace);
+            schemes(custom, custom_http, custom_udp);
+            custom_total = custom.tracker_count;
+            bool bundled_left = false;
+            for (int i = 0; i < custom.tracker_count; ++i)
+            {
+                if (!std::strcmp(custom.trackers[i], "http://retracker.local/announce") ||
+                    !std::strcmp(custom.trackers[i], "udp://explodie.org:6969/announce"))
+                    bundled_left = true;
+            }
+            precedence = custom_total == 2 && custom_http == 1 && custom_udp == 1 &&
+                !bundled_left &&
+                !std::strcmp(custom.trackers[0], "http://custom.invalid/announce") &&
+                !std::strcmp(custom.trackers[1], "udp://custom.invalid:6969/announce");
+            configure_trackers(custom, custom_path, RetrackersMode::add);
+            schemes(custom, custom_http, custom_udp);
+            custom_total = custom.tracker_count;
+            custom_once = precedence && custom_total == 2 && custom_http == 1 && custom_udp == 1 &&
+                !std::strcmp(custom.trackers[0], "http://custom.invalid/announce") &&
+                !std::strcmp(custom.trackers[1], "udp://custom.invalid:6969/announce");
+        }
+    }
+    if (created && custom_path)
+    {
+        std::remove(custom_path);
+        if (auto *left = std::fopen(custom_path, "rb")) std::fclose(left);
+        else removed = true;
+    }
+
+#if defined(__PROSPERO__)
+    diagnostics::record("trackers", "bundled http=%d udp=%d total=%d once=%d match=%d",
+                        bundled_http, bundled_udp, bundled_total,
+                        bundled_once ? 1 : 0, bundled_match ? 1 : 0);
+    diagnostics::record("trackers", "path absent=%d match=%d",
+                        path_absent ? 1 : 0, path_match ? 1 : 0);
+    diagnostics::record("trackers", "custom total=%d http=%d udp=%d precedence=%d once=%d removed=%d",
+                        custom_total, custom_http, custom_udp, precedence ? 1 : 0,
+                        custom_once ? 1 : 0, removed ? 1 : 0);
+#endif
+    return bundled_match && bundled_once && path_match && precedence && custom_once && removed;
 }
 
 void filter_trackers(PeerInfo &info, TrackerProtocols protocols) noexcept

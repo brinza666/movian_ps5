@@ -4,6 +4,58 @@
 
 PS5 blocks Remote Play video output for media-player scenes, so a black Remote Play screen during playback is expected and is not a Movian video-rendering bug. Verify video and audio playback with on-console logs, decoder/renderer stats (hardware frames, PCM frames, drops) or an HDMI capture card with HDCP disabled, rather than treating a black Remote Play frame as a failure.
 
+## 2026-12-13 - Bundled default tracker list passed
+
+SPEC section 2 "Bundled default tracker list", test/native-playback from
+dd5a4b5 plus this change. `probe_default_trackers()` loads the bundled
+list once (eight HTTP, four UDP, wss excluded), checks the absent custom
+path, writes a two-line list, checks that replace takes precedence and a
+following add stays at two, then removes only the file it created. The
+seeded launch returns before `start_torrent_download`. Host self-check
+printed "Bundled default trackers: eight HTTP and four UDP loaded once;
+custom list takes precedence". Full self-check+build passed
+2026-12-13T02:57:43 local, exit 0, mode self-check+build. Evidence is in
+E:\ps5-tools\logs\tracker-list-cycle29. SHA-256
+
+- previous eboot.bin fc13681ce33c2217edd448329a3177438288cb9a3fba9cb3615729d05726d2cf
+- eboot.bin 778d2452c0c9352dee81a5a833208ac709e564b798e0eea9a68d3f4c2e547ebf
+- PPSA99456.zip f87c530d892de65792d5636a6dbf455eea2aa4297da20a073e28ceb5a25c0fc6
+- movian-tracker-list-test.request 00eacceb9f1d9bffa0da57505c618ac37ce52e005c9057e67f16d8903fa6cea7
+
+The new eboot is 8412135 bytes, decimal CRC32 3776500886, and the
+deployed `/data/homebrew/PPSA99456/eboot.bin` files_hash matched that
+CRC32. The request is 357 bytes. settings.txt stayed
+torrent_cache_path=0, torrent_cache_mib=0, torrent_read_ahead=100,
+torrent_preload=-1, remote_diagnostics=0. DNS reported ntoa=0. The
+consumed jail marker was removed with FTP DELE before launch;
+files_delete and helper rm refused the sandbox path. It was absent at
+launch. klog was empty.
+
+Probe launch pid 254, focus 49175 (0xC017), sandbox
+/mnt/sandbox/PPSA99456_090, kstuff.elf pid 83, Lapy payload.elf pid 246.
+Playlist start 1797127132. remote-diagnostics.log recorded trackers
+bundled http=8 udp=4 total=12 once=1 match=1, trackers path absent=1
+match=1, and trackers custom total=2 http=1 udp=1 precedence=1 once=1
+removed=1. movian-ps5.log recorded default tracker probe passed. After
+that playlist start the log has no announce, no piece=0, and no
+effective trackers line. Jail reported enabled=1 dropped=1
+acknowledged=1 data_open=1 status=5. files_stat of
+/data/movian/trackers.txt and /data/movian/movian-custom-trackers.txt
+returned errno 2. Syslog has createApp PPSA99456, rootPath
+/mnt/sandbox/PPSA99456_090, and EXEC /app0/eboot.bin for pid 254. The
+Remote Play frame was black, 1280x720.
+
+The request was deleted and files_stat returned errno 2. The control
+relaunch is left running as pid 255, focus 57367 (0xE017), sandbox
+/mnt/sandbox/PPSA99456_091. Its playlist start 1797127269 is newer than
+the probe start. The only line after it is the STPP bind error 13. That
+launch has no default tracker probe line and no new trackers bundled
+line. Its jail line is enabled=0 dropped=0 acknowledged=0 data_open=0
+status=1 path=consumed. settings.txt is unchanged.
+
+Next open check is the SPEC section 2 row "Free-space percentage,
+per-torrent cache size and active-memory limit".
+
 ## 2026-12-13 - 32 MiB cache budget, read-ahead and preload passed
 
 SPEC section 2 "PS5 cache size, read-ahead and preload", test/native-playback

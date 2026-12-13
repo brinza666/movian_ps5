@@ -2454,6 +2454,13 @@ void start_seeded_playback_test() noexcept
         data = input::read_bounded(request, 1024, length);
         if (data) budget_probe = true;
     }
+    bool tracker_list_probe = false;
+    if (!data)
+    {
+        request = MOVIAN_APP0 "/movian-tracker-list-test.request";
+        data = input::read_bounded(request, 1024, length);
+        if (data) tracker_list_probe = true;
+    }
     if (!data)
     {
         request = MOVIAN_APP0 "/movian-cache-piece-test.request";
@@ -2576,6 +2583,14 @@ void start_seeded_playback_test() noexcept
     {
         append_log(torrent::probe_cache_budget() ? "cache budget probe passed" :
                                                     "cache budget probe failed");
+        diagnostics_deadline = 0;
+        diagnostics::enable(false);
+        return;
+    }
+    if (tracker_list_probe)
+    {
+        append_log(torrent::probe_default_trackers() ? "default tracker probe passed" :
+                                                        "default tracker probe failed");
         diagnostics_deadline = 0;
         diagnostics::enable(false);
         return;
