@@ -4,6 +4,43 @@
 
 PS5 blocks Remote Play video output for media-player scenes, so a black Remote Play screen during playback is expected and is not a Movian video-rendering bug. Verify video and audio playback with on-console logs, decoder/renderer stats (hardware frames, PCM frames, drops) or an HDMI capture card with HDCP disabled, rather than treating a black Remote Play frame as a failure.
 
+## 2026-12-13 - HTTP remote size discovery on PPSA99456
+
+SPEC section 3, test/native-playback from 07bf3f4. app/src/plugin_http.cpp
+and plugin_http.hpp parse a single matching Content-Range with a bounded
+64-bit total. app/src/screen.cpp feeds that first total to AVIO and checks
+subsequent responses against it. The opt-in probe still uses the local clip
+for byte and frame comparisons. tests/plugin_http_native.cpp covers 5 GB,
+overflow, unknown size, duplicate fields, invalid totals and wrong offsets.
+
+Full self-check+build passed at 13:38:27 local, exit 0. ZIP integrity passed.
+SHA-256 values for build/app/PPSA99456/eboot.bin and its folder ZIP follow.
+
+- Prior eboot 4a8031759a52bbd845473b91929a817db21cfec5c35986d4f8e29792b8c5e25b
+- Prior ZIP 1e24e02271c862fbfc8f08d1ddf6ea5530d411b1eb26fca583915c3a6d954170
+- Tested eboot c85e5e7b2157f71aa631fae6d39be1211b17f2249366c4190703af5386227b8c
+- Tested ZIP 00bc8ed2fbfc27422816eb18b1620c3fd477dccff2ce771df4d74f163f90a09d
+
+Append an empty MP4 free box (hex 0000000866726565) to a PC copy of
+assets/hevc-test.mp4. Serve that copy via tests/console_http_range.py on
+192.168.10.115 and supply PPSA99456 plus LF as /app0/movian-range-test.request.
+First upload reported ava1_refused_0 despite matching CRC. Retry
+a662d2b8-35af-45e6-8906-64d31fbc8c4d completed with readback, 8431031
+bytes and console CRC32 4067706633. Focus PID 105 app 40983. CLI klog
+lacked launch lines. Syslog confirmed createApp PPSA99456 and PID 105 EXEC.
+Remote Play session 36 frame 0.6 was black at 143 ms age. Stream stopped.
+
+All 44 HTTP requests returned 206. All three 4096-byte comparisons matched
+and reported 2640749 bytes. AVIO fetched 2640741-2640748 beyond local EOF.
+Local and HTTP each decoded 167 hardware frames at 1920x1080 and produced
+hash 04e71679 at 3000000 us. Removed the marker and verified the listing.
+Control launch PID 106 app 49175 logged ntoa=0, access disabled, no probe.
+
+Evidence in E:\ps5-tools\logs\size-c6 includes movian-build.log, eboot.bin,
+remote.mp4, server.log, movian-dns.txt, hevc-test-decode.log, launch.txt,
+klog.txt, frame.png and control.txt. Next repeat unequal sizes over HTTPS.
+UI URL playback, audio and HDMI remain unverified here.
+
 ## 2026-12-13 - HTTPS seek matched local HEVC pixels on PPSA99456
 
 SPEC section 3, [M7 progressive Range](M7_CAPABILITIES.md), test/native-playback

@@ -814,17 +814,16 @@ static int read_http_clip(std::int64_t total, std::int64_t offset, unsigned char
 {
     // AVIO may bypass its buffer and request a whole packet in one call.
     if (size > 65536) size = 65536;
-    char value[64], expected[96];
+    char value[64];
     const long long start = offset, end = start + size - 1;
     snprintf(value, sizeof value, "bytes=%lld-%lld", start, end);
-    snprintf(expected, sizeof expected, "\r\nContent-Range: bytes %lld-%lld/%lld\r\n",
-             start, end, static_cast<long long>(total));
+
     const plugins::Header range{"Range", value};
     plugins::HttpResponse response;
     const int rc = plugins::http_request(range_url, false, &range, 1, nullptr, 0,
         reinterpret_cast<char *>(out), size, response);
     if (rc || response.status != 206 || response.length != static_cast<std::size_t>(size) ||
-        !std::strstr(response.headers, expected)) return -EIO;
+        plugins::range_total(response.headers, start, end) != total) return -EIO;
     return size;
 }
 
@@ -869,30 +868,30 @@ static void probe_http_ranges() noexcept
     const char *range_url = tls ? plugins::test_range_https : test_range_http;
 
     FILE *clip = fopen("/app0/assets/hevc-test.mp4", "rb");
-    if (!clip || fseek(clip, 0, SEEK_END) != 0) {
-        if (clip) fclose(clip);
+    if (!clip) {
         diagnostics::record("range", "local clip unavailable");
         return;
     }
-    const long total = ftell(clip);
+    std::int64_t total = 0;
     char body[4096], reference[4096];
     for (long offset : {0L, 2097152L, 65536L}) {
         const long end = offset + 4095;
-        char value[64], expected[96];
+        char value[64];
         snprintf(value, sizeof value, "bytes=%ld-%ld", offset, end);
-        snprintf(expected, sizeof expected, "\r\nContent-Range: bytes %ld-%ld/%ld\r\n",
-                 offset, end, total);
+
         const plugins::Header range{"Range", value};
         plugins::HttpResponse response;
         const int rc = plugins::http_request(range_url,
             false, &range, 1, nullptr, 0, body, sizeof body, response);
-        const bool header = std::strstr(response.headers, expected) != nullptr;
+        const auto reported = plugins::range_total(response.headers, offset, end);
+        if (!offset) total = reported;
+        const bool header = total > 0 && reported == total;
         const bool match = response.length == sizeof body && !fseek(clip, offset, SEEK_SET) &&
             fread(reference, 1, sizeof reference, clip) == sizeof reference &&
             !std::memcmp(body, reference, sizeof body);
         if (FILE *log = fopen("/download0/movian-dns.txt", "a")) {
-            fprintf(log, "[movian-range] offset=%ld rc=%d status=%d bytes=%zu header=%d match=%d\n",
-                    offset, rc, response.status, response.length, header, match);
+            fprintf(log, "[movian-range] offset=%ld rc=%d status=%d bytes=%zu header=%d match=%d total=%lld\n",
+                    offset, rc, response.status, response.length, header, match, static_cast<long long>(reported));
             fclose(log);
         }
         if (rc || response.status != 206 || !header || !match) {

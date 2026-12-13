@@ -1,5 +1,11 @@
 # Playback worktree port log
 
+## 2026-12-13 - HTTP remote size discovery
+
+[Console evidence](STATUS.md#2026-12-13---http-remote-size-discovery-on-ppsa99456)
+shows AVIO reading the eight extra bytes of the served MP4 and matching
+the local hardware frame after seeking to three seconds.
+
 ## 2026-12-13 - HTTPS progressive seek
 
 [PPSA99456 hardware seek evidence](STATUS.md#2026-12-13---https-seek-matched-local-hevc-pixels-on-ppsa99456)

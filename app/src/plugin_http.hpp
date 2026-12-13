@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 #include <cstddef>
+#include <cstdint>
 
 namespace movian::plugins
 {
@@ -15,6 +16,9 @@ struct HttpResponse
     std::size_t length = 0;
     char headers[8192]{};
 };
+
+// Returns zero unless a single Content-Range confirms the requested slice.
+std::int64_t range_total(const char *headers, std::int64_t start, std::int64_t end) noexcept;
 
 int http_request(const char *url, bool post, const Header *headers, int count,
                  const char *payload, std::size_t length, char *body,

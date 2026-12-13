@@ -61,6 +61,13 @@ int sceHttpReadData(int,void *out,std::size_t size) {
 }
 }
 int main() {
+    using movian::plugins::range_total;
+    assert(range_total("HTTP/1.1 206 OK\r\ncontent-range:\tbytes 0-4095/5000000000\r\n", 0, 4095) == 5000000000LL);
+    for (auto value : {"*", "4095", "4096x", "-1", "9223372036854775808", "5000\r\nContent-Range: bytes 0-4095/5000"}) {
+        const auto headers = std::string("Content-Range: bytes 0-4095/") + value + "\r\n";
+        assert(!range_total(headers.c_str(), 0, 4095));
+    }
+    assert(!range_total("Content-Range: bytes 1-4095/5000\r\n", 0, 4095));
     using namespace movian::plugins;
     char body[16];HttpResponse response{};
     Header header{"Accept","text/plain"};

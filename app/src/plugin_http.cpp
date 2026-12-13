@@ -6,6 +6,7 @@
 #include <memory>
 
 #include <cstdint>
+#include <cstdio>
 #include <cstring>
 #include <strings.h>
 #include <time.h>
@@ -42,6 +43,34 @@ int sceHttpReadData(int, void *, std::size_t);
 
 namespace movian::plugins
 {
+std::int64_t range_total(const char *headers, std::int64_t start, std::int64_t end) noexcept
+{
+    if (start < 0 || end < start) return 0;
+    char prefix[64];
+    const int n = std::snprintf(prefix, sizeof prefix, "bytes %lld-%lld/",
+        static_cast<long long>(start), static_cast<long long>(end));
+    std::int64_t total = 0;
+    for (const char *line = headers; *line; ) {
+        const char *next = std::strstr(line, "\r\n");
+        if (!next || next == line) break;
+        if (!strncasecmp(line, "Content-Range:", 14)) {
+            const char *p = line + 14;
+            while (*p == ' ' || *p == '\t') ++p;
+            if (total || strncasecmp(p, prefix, n)) return 0;
+            p += n;
+            while (*p >= '0' && *p <= '9') {
+                const int digit = *p++ - '0';
+                if (total > (INT64_MAX - digit) / 10) return 0;
+                total = total * 10 + digit;
+            }
+            while (*p == ' ' || *p == '\t') ++p;
+            if (p != next || total <= end) return 0;
+        }
+        line = next + 2;
+    }
+    return total;
+}
+
 #ifndef MOVIAN_HOST_PREVIEW
 namespace
 {
