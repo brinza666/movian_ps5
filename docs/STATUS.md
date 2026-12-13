@@ -4,6 +4,42 @@
 
 PS5 blocks Remote Play video output for media-player scenes, so a black Remote Play screen during playback is expected and is not a Movian video-rendering bug. Verify video and audio playback with on-console logs, decoder/renderer stats (hardware frames, PCM frames, drops) or an HDMI capture card with HDCP disabled, rather than treating a black Remote Play frame as a failure.
 
+## 2026-12-13 - STPP numeric endpoints passed on PPSA99456
+
+SPEC section 3, test/native-playback from f081cc4. The December 12 test
+covered an interior change and invalid writes. tests/stpp_outbound.py
+now checks pushes for both valid limits and restores the original in
+a finally block. In MOVIAN_STPP_MODE=num, set MOVIAN_STPP_BOUND_ACK to
+a fresh path prefix and create .1 and .8 markers after independent
+readback of each limit. MOVIAN_STPP_RESTORE releases the interior hold.
+
+Full self-check+build passed at 13:12:58 local (exit 0), Python compilation
+and ZIP integrity passed. No title code changed.
+
+- Prior ZIP SHA-256 d51f291a0c63278016a33b0f75e36172845acda3f7b62a2b813de1267a8ee5d9
+- Tested ZIP SHA-256 aef079d44c9b09f351410893cc983a36b45ecac489b61fd83ce8c911088c8aee
+- Prior and tested eboot SHA-256 38aea76e0a3511baf5273e6762b2d5623bcf63403f6c7bf348e885e8666737c7
+
+Stopped PID 93 and confirmed exit. Upload 9e54548f-b5fc-4dd8-bde5-23e0a236addd
+completed with readback. Console and local CRC32 4174958905 matched
+for 8427143 bytes. Both launch replies were HTTP 502. CLI klog missed
+the launch lines. Syslog confirmed createApp PPSA99456 and EXEC /app0/eboot.bin
+for PIDs 94 and 95, focused app IDs 16407 and 24599 respectively.
+
+PID 94 logged ntoa=0, access disabled, bind errno 13 and outbound
+192.168.10.115:42111 at settings:bittorrent. STPP pushed connection counts
+4 -> 1 -> 8 -> 7 -> 4. Invalid indices -1, 8 and 2147483647 left 7 intact.
+FTP reads at 1, 8 and 7 matched the entire original settings.txt with
+only torrent_connections replaced. Client exited 0. The restored file
+matched the original byte for byte and again after restarting as PID 95.
+No request remained and the new DNS log had no outbound entry.
+
+Remote Play session 32 frame 0.3 was black at 148 ms age. Visual confirmation
+remains open. Stream stopped. E:\ps5-tools\logs\stpp-num-bounds contains
+build.log, eboot.bin, verify.py, client.log, verification.log, restart.log,
+launch.txt, klog.txt and frame.png. Next check SPEC section 3
+discovered server selection and connection field prefill against WSL.
+
 ## 2026-12-13 - STPP independent boolean pushes passed on PPSA99456
 
 SPEC section 3, test/native-playback from 3400ba6. Following the
