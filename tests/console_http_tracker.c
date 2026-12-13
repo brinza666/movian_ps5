@@ -72,7 +72,10 @@ static int handshake(int fd, const char *request, int odd)
     return 0;
 }
 
-#ifdef MOVIAN_MKV
+#ifdef MOVIAN_SHARED
+#include "shared.h"
+#define CLIP_PATH "assets/hevc-test.mp4"
+#elif defined(MOVIAN_MKV)
 #include "seeded.h"
 #ifndef MOVIAN_MKV_EOF
 #define MOVIAN_CACHE_STALL 4
@@ -288,7 +291,16 @@ static int seed_clip(int fd)
         memcpy(reply, &length, 4);
         reply[4] = 7;
         memcpy(reply + 5, fields, 8);
+#ifdef MOVIAN_SHARED
+        const unsigned prefix = pos == 0 ? 37 : 0;
+        const unsigned suffix = pos + n == size ? 19 : 0;
+        memset(reply + 13, 'A', prefix);
+        const unsigned media = n - prefix - suffix;
+        if (fread(reply + 13 + prefix, 1, media, clip) != media) return 14;
+        memset(reply + 13 + n - suffix, 'Z', suffix);
+#else
         if (fread(reply + 13, 1, n, clip) != n) return 14;
+#endif
 #ifdef MOVIAN_CORRUPT_FIRST_PIECE
         // Flip only the last byte of piece zero on the wire.
         if (pos + n == span) reply[13 + n - 1] ^= 1;

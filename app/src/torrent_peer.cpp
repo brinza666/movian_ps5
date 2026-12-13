@@ -91,12 +91,12 @@ bool sha1(const void *data, std::size_t size, unsigned char (&hash)[20])
 #endif
 }
 
-char *read_peer_info(const char *descriptor, PeerInfo &info, unsigned char (&hash)[20])
+char *read_peer_info(const char *descriptor, PeerInfo &info, unsigned char (&hash)[20], int index = 0)
 {
     std::size_t size = 0;
     auto *data = input::read_bounded(descriptor, 1024 * 1024, size);
     const bool ok = data &&
-                    peer_info(data, size, info) && sha1(info.info, info.info_size, hash);
+                    peer_info(data, size, info, index) && sha1(info.info, info.info_size, hash);
     if (!ok)
     {
         std::free(data);
@@ -659,7 +659,7 @@ bool announce_tracker(const PeerInfo &info, int tracker_index,
     if (!std::strncmp(tracker, "udp://", 6))
     {
         endpoints = {};
-        const auto *failure = announce_udp(tracker, info.file.size, info_hash, id, cancel, endpoints);
+        const auto *failure = announce_udp(tracker, info.total_size, info_hash, id, cancel, endpoints);
         diagnostics::record("tracker", "announce=%d UDP candidates=%d result=%s",
                             tracker_index + 1, endpoints.count, failure ? failure : "ok");
         return !failure;
@@ -674,7 +674,7 @@ bool announce_tracker(const PeerInfo &info, int tracker_index,
     std::snprintf(url, sizeof url,
                   "%s%cinfo_hash=%s&peer_id=%s&port=6881&uploaded=0&downloaded=0&left=%llu&compact=1&numwant=%d&event=started",
                   tracker, std::strchr(tracker, '?') ? '&' : '?', hash, peer_id,
-                  static_cast<unsigned long long>(info.file.size), Endpoints::capacity);
+                  static_cast<unsigned long long>(info.total_size), Endpoints::capacity);
     if (!std::strcmp(tracker, plugins::test_retracker) &&
         (info.private_torrent || std::strncmp(url + sizeof plugins::test_retracker - 1,
                                              plugins::test_announce, sizeof plugins::test_announce - 1)))
@@ -1271,9 +1271,9 @@ bool download(const char *descriptor, const char *address, char (&path)[384],
     } finish{stream};
     PeerInfo info;
     unsigned char info_hash[20];
-    auto *data = read_peer_info(descriptor, info, info_hash);
+    auto *data = read_peer_info(descriptor, info, info_hash, options.file_index);
     if (!data)
-        return fail(error, error_size, "Unsupported single-file v1 torrent");
+        return fail(error, error_size, "Unsupported v1 torrent file");
     if (options.retracker_test)
     {
         // Fail closed even if the fixture files changed or the bundled list was loaded.
@@ -1297,6 +1297,11 @@ bool download(const char *descriptor, const char *address, char (&path)[384],
     diagnostics::record("torrent", "effective trackers=%d protocols=%u private=%d",
                         info.tracker_count, static_cast<unsigned>(options.tracker_protocols), info.private_torrent);
     std::memcpy(path, info.file.path, sizeof path);
+    if (info.total_size != info.file.size && options.probe != CacheProbe::none)
+    {
+        std::free(data);
+        return fail(error, error_size, "Cache probe requires one file");
+    }
     if (info.stream_only || options.probe != CacheProbe::none)
     {
         const bool result = stream_cache(info, info_hash, address, cancel, stream,
@@ -1318,9 +1323,10 @@ bool download(const char *descriptor, const char *address, char (&path)[384],
         storage == CacheStorage::usb ? "Could not open a writable USB torrent cache" :
         "Could not open the PS5 storage torrent cache";
     std::uint64_t written = 0;
-    for (unsigned i = 0; !problem && written < info.file.size; ++i)
+    const auto first = static_cast<unsigned>(info.file_offset / info.piece_length);
+    for (unsigned i = first; !problem && written < info.file.size; ++i)
     {
-        const auto left = info.file.size - written;
+        const auto left = info.total_size - i * info.piece_length;
         const unsigned length = static_cast<unsigned>(left < info.piece_length ? left : info.piece_length);
         if (!receive_piece(peer, i, length, 1, message, piece))
         {
@@ -1341,13 +1347,17 @@ bool download(const char *descriptor, const char *address, char (&path)[384],
                                 result == VerifiedFile::ReadResult::waiting, count);
             problem = "Peer sent a piece with an invalid hash";
         }
-        if (!problem && !stream.append_verified(piece, length))
+        // Hash the full wire piece above, then expose only the selected file.
+        const auto skip = i == first ? info.file_offset % info.piece_length : 0;
+        const auto remaining = info.file.size - written;
+        const auto take = remaining < length - skip ? remaining : length - skip;
+        if (!problem && !stream.append_verified(piece + skip, take))
             problem = "Could not buffer verified torrent piece";
         if (!problem)
         {
-            written += length;
-            if (i == 0 || written == info.file.size)
-                diagnostics::record("peer", "verified pieces=%u bytes=%llu", i + 1,
+            written += take;
+            if (i == first || written == info.file.size)
+                diagnostics::record("peer", "verified pieces=%u bytes=%llu", i - first + 1,
                                     static_cast<unsigned long long>(written));
             progress.store(static_cast<unsigned>(written * 100 / info.file.size),
                            std::memory_order_relaxed);

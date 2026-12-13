@@ -135,7 +135,7 @@ bool read_file(Reader &reader, File &file)
 
 bool read_info(Reader &reader, Metadata &out, PeerInfo *peer)
 {
-    bool have_title = false, single = false, multiple = false;
+    bool have_title = false, single = false, multiple = false, truncated = false;
     std::uint64_t size = 0;
     std::uint64_t piece_length = 0;
     Slice pieces{};
@@ -165,7 +165,10 @@ bool read_info(Reader &reader, Metadata &out, PeerInfo *peer)
             {
                 File file{};
                 if (!read_file(reader, file)) return false;
+                if (file.size > UINT64_MAX - size) return false;
+                size += file.size;
                 if (out.count < max_files) out.files[out.count++] = file;
+                else truncated = true;
             }
         }
         else if (key.equals("piece length"))
@@ -191,13 +194,16 @@ bool read_info(Reader &reader, Metadata &out, PeerInfo *peer)
     const auto *extension = std::strrchr(out.title, '.');
     const bool matroska = extension && (!strcasecmp(extension, ".mkv") ||
                                         !strcasecmp(extension, ".webm"));
-    out.direct_peer = single && size && size <= 64ULL * 1024 * 1024 * 1024 && piece_length &&
+    // Rolling cache addresses are still single-file only.
+    out.direct_peer = (single || (!truncated && !out.stream_only)) && size &&
+                      size <= 64ULL * 1024 * 1024 * 1024 && piece_length &&
                       piece_length <= 16 * 1024 * 1024 && (!out.stream_only || matroska) && pieces.data &&
                       ((size - 1) / piece_length + 1) * 20 == pieces.size;
     if (peer && !out.direct_peer)
         return false;
     if (peer)
     {
+        peer->total_size = size;
         peer->piece_length = piece_length;
         peer->pieces = pieces.data;
         peer->hash_bytes = pieces.size;
@@ -208,8 +214,6 @@ bool read_info(Reader &reader, Metadata &out, PeerInfo *peer)
         std::snprintf(out.files[0].path, sizeof out.files[0].path, "%s", out.title);
         out.files[0].size = size;
         out.count = 1;
-        if (peer)
-            peer->file = out.files[0];
     }
     else
         for (int i = 0; i < out.count; ++i)
@@ -293,11 +297,15 @@ bool parse(const char *data, std::size_t size, Metadata &out, PeerInfo *peer = n
 }
 }
 
-bool peer_info(const char *data, std::size_t size, PeerInfo &result) noexcept
+bool peer_info(const char *data, std::size_t size, PeerInfo &result, int index) noexcept
 {
     result = {};
     Metadata metadata{};
-    return data && size && parse(data, size, metadata, &result);
+    if (!data || !size || !parse(data, size, metadata, &result) ||
+        index < 0 || index >= metadata.count) return false;
+    for (int i = 0; i < index; ++i) result.file_offset += metadata.files[i].size;
+    result.file = metadata.files[index];
+    return result.file.size != 0;
 }
 
 void configure_trackers(PeerInfo &info, const char *path, RetrackersMode mode) noexcept

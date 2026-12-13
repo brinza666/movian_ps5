@@ -48,6 +48,7 @@
 #include <time.h>
 #include <pthread.h>
 #include <unistd.h>
+#include <fcntl.h>
 
 namespace movian::ui
 {
@@ -2324,11 +2325,62 @@ void update_plugins(unsigned pressed) noexcept
     }
 }
 
+constexpr auto shared_request = MOVIAN_APP0 "/movian-shared-test.request";
+
+bool matches_shared_fixture(const char *path) noexcept
+{
+    auto *copy = std::fopen(path, "rb");
+    if (!copy) return false;
+    auto *source = std::fopen(MOVIAN_APP0 "/assets/hevc-test.mp4", "rb");
+    unsigned char a[4096], b[4096];
+    std::size_t matched = 0;
+    while (source)
+    {
+        const auto n = std::fread(a, 1, sizeof a, source);
+        if (std::fread(b, 1, sizeof b, copy) != n || !n || std::memcmp(a, b, n)) break;
+        matched += n;
+    }
+    const bool ok = matched == 2640741 && source && std::feof(source) && std::feof(copy) &&
+                    !std::ferror(source) && !std::ferror(copy);
+    if (source) std::fclose(source);
+    std::fclose(copy);
+    return ok;
+}
+
+bool copy_shared_fixture(const torrent::VerifiedFile &stream) noexcept
+{
+    constexpr auto path = MOVIAN_DOWNLOAD0 "/movian-shared-copy.mp4";
+    if (!stream.complete() || stream.size() != 2640741) return false;
+    // Only retire a prior probe's exact fixture. Preserve any other existing file.
+    if (matches_shared_fixture(path))
+    {
+        diagnostics::record("torrent", "prior shared copy matches packaged MP4");
+        if (::unlink(path)) return false;
+    }
+    const int fd = ::open(path, O_WRONLY | O_CREAT | O_EXCL, 0600);
+    if (fd < 0) return false;
+    unsigned char buffer[8192];
+    std::uint64_t offset = 0;
+    while (offset < stream.size())
+    {
+        std::size_t n = 0;
+        if (stream.read(offset, buffer, sizeof buffer, n) != torrent::VerifiedFile::ReadResult::data ||
+            !n || ::write(fd, buffer, n) != static_cast<ssize_t>(n)) break;
+        offset += n;
+    }
+    const bool match = ::close(fd) == 0 && offset == stream.size() && matches_shared_fixture(path);
+    return ::unlink(path) == 0 && match;
+}
+
 void *download_torrent(void *opaque) noexcept
 {
     auto &job = *static_cast<TorrentJob *>(opaque);
     job.ok = torrent::download(job.descriptor, job.peer, job.path, job.cancel,
                                job.progress, job.error, sizeof job.error, job.stream, job.storage, job.options);
+    if (job.ok && !std::strcmp(job.descriptor, shared_request))
+        diagnostics::record("torrent", "shared file index=%d copy_match=%d bytes=%llu",
+                            job.options.file_index, copy_shared_fixture(job.stream),
+                            static_cast<unsigned long long>(job.stream.size()));
     job.ready.store(true, std::memory_order_release);
     return nullptr;
 }
@@ -2356,6 +2408,7 @@ void start_torrent_download(const char *peer, torrent::CacheProbe probe = torren
                    d.torrent_connections, d.torrent_requests, d.torrent_block_timeout,
                    static_cast<torrent::RetrackersMode>(d.torrent_retrackers),
                    protocols, probe, test_mode != torrent::RetrackersMode::original};
+    job.options.file_index = g_torrent_selected;
     if (job.options.retracker_test) job.options.retrackers = test_mode;
     // Job-only location probe. Do not write settings.txt.
     if (storage_override >= 0)
@@ -2553,6 +2606,13 @@ void start_seeded_playback_test() noexcept
     {
         protocols = torrent::TrackerProtocols::tcp;
     }
+    bool shared = false;
+    if (!data)
+    {
+        request = shared_request;
+        data = input::read_bounded(request, 1024, length);
+        shared = data != nullptr;
+    }
     const bool diagnostic_test = data != nullptr;
     if (!data)
     {
@@ -2562,12 +2622,14 @@ void start_seeded_playback_test() noexcept
     if (!data) return;
     torrent::PeerInfo info;
     constexpr auto udp_url = "udp://127.0.0.1:48641/announce";
-    const bool valid = torrent::peer_info(data, length, info) && (info.private_torrent || retracker_test) &&
+    const bool valid = torrent::peer_info(data, length, info, shared ? 1 : 0) && (info.private_torrent || retracker_test) &&
         info.tracker_count == (dual ? 2 : 1);
     const bool udp = valid && !std::strcmp(info.trackers[0], udp_url);
     const bool http = valid && !std::strcmp(info.trackers[0], "http://127.0.0.1:48641/announce");
     const bool fixture = (dual ? http && !std::strcmp(info.trackers[1], udp_url) : http || udp) &&
-        ((!std::strcmp(info.file.path, "seeded.mp4") && info.file.size == 2640741) ||
+        (shared ? (http && !std::strcmp(info.file.path, "shared/seeded.mp4") &&
+                   info.file_offset == 37 && info.file.size == 2640741 && info.total_size == 2640797) :
+         (!std::strcmp(info.file.path, "seeded.mp4") && info.file.size == 2640741) ||
          (probe == torrent::CacheProbe::stall && !std::strcmp(info.file.path, "seeded.mkv") &&
           info.file.size > 10 * 262144 && info.file.size <= 11 * 262144)) &&
         info.piece_length == 262144;
@@ -2581,6 +2643,12 @@ void start_seeded_playback_test() noexcept
         return;
     }
     if (!open_torrent_descriptor(request)) return;
+    if (shared)
+    {
+        if (g_torrent_metadata.count != 3) return;
+        g_torrent_selected = 1;
+        append_log("shared torrent selected seeded.mp4 row 2 of 3");
+    }
     if (diagnostic_test)
     {
         if (settings::get().remote_diagnostics) return;
@@ -2655,7 +2723,7 @@ bool finish_torrent_download() noexcept
             !(job.stream.uses_cache() ? job.stream.can_start_mkv() : job.stream.can_start_mp4()))
             return false;
         job.playback_attempted = true;
-        job.playback_started = play_path(job.path, g_torrent_metadata.title, true, &job.stream);
+        job.playback_started = play_path(job.path, g_torrent_metadata.count > 1 ? job.path : g_torrent_metadata.title, true, &job.stream);
         if (job.playback_started)
             append_log("v59 peer playback started before download completed");
         else if (job.stream.uses_cache())
@@ -2681,7 +2749,7 @@ bool finish_torrent_download() noexcept
         return true;
     append_log("v59 direct peer verified download");
     if (in_torrent && !job.playback_started)
-        play_path(job.path, g_torrent_metadata.title, true, &job.stream);
+        play_path(job.path, g_torrent_metadata.count > 1 ? job.path : g_torrent_metadata.title, true, &job.stream);
     else
         screen::notify("Verified torrent ready");
     return true;
@@ -2749,12 +2817,12 @@ void update_torrents(unsigned pressed) noexcept
         {
             const auto &file = g_torrent_metadata.files[g_torrent_selected];
             char path[384];
-            if (g_torrent_job.stream.complete() &&
+            if (g_torrent_job.stream.complete() && g_torrent_job.options.file_index == g_torrent_selected &&
                 !std::strcmp(g_torrent_job.descriptor, g_torrent_descriptor))
                 play_path(g_torrent_job.path, file.path, true, &g_torrent_job.stream);
             else if (!network::is_path(g_torrent_descriptor) &&
                 (torrent::local_path(g_torrent_descriptor, file, path) ||
-                 (g_torrent_metadata.direct_peer && torrent::cached_path(g_torrent_descriptor, path))))
+                 (g_torrent_metadata.count == 1 && g_torrent_metadata.direct_peer && torrent::cached_path(g_torrent_descriptor, path))))
                 play_path(path, file.path, false);
             else if (g_torrent_metadata.direct_peer && settings::get().torrent_trackers)
                 start_torrent_download("");

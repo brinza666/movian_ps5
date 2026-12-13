@@ -4,6 +4,54 @@
 
 PS5 blocks Remote Play video output for media-player scenes, so a black Remote Play screen during playback is expected and is not a Movian video-rendering bug. Verify video and audio playback with on-console logs, decoder/renderer stats (hardware frames, PCM frames, drops) or an HDMI capture card with HDCP disabled, rather than treating a black Remote Play frame as a failure.
 
+## 2026-12-13 - Shared-piece playback and copy passed on PPSA99456
+
+SPEC section 2, test/native-playback from e8c9839. In app/src/torrent.cpp,
+torrent.hpp, torrent_peer.cpp and ui.cpp the contiguous reader now tracks
+the selected index and offset, announces the full torrent size, verifies
+whole pieces and appends only the selected range. Multi-file peer support
+is limited to 64 entries, 96 MiB total and 4 MiB pieces. The copy and
+automatic row selection are fixture-only. Manual browsing and a general
+copy command remain unverified. Same [TorrServer MatriX.151 and tsynik/torrent
+v1.2.34 references](PORT_LOG.md#2026-12-12--controlled-http-tracker).
+
+Run python3 -B tests/console_shared.py to generate the private descriptor
+and check the peer byte for byte. Compile tests/console_http_tracker.c with
+prospero-clang -O2 -DMOVIAN_SHARED -Ibuild. Supply movian-shared-test.request
+separately and start the loopback peer before launch. The info hash was
+2c78cbda5d3ed7020a73de701b549d792a45db6a. Row 2 of 3 was the packaged
+HEVC MP4 between 37 A bytes and 19 Z bytes. Full self-check+build passed
+07:46:09 local, exit 0. ZIP integrity passed, no request packaged. SHA-256 follows.
+
+- Prior eboot ac1d74eb317b0dcf035c8318f34a8e712362560ffa47840e1de8751300c2c337
+- Prior ZIP 4f64a7515bfbd3d53d2e4380edeb886fea1b7dc072c2ec46bea849baab66855f
+- Tested eboot ca38ea4fcedc87540381b01b77c5ef674a5cb0c89dbde74a116da19d0cc8bf71
+- Tested ZIP bf9e06de73aff1b679b8018b5dd2b296283d1f8af34ebd811492b8b7fe12fa53
+- Peer b35816f434535fb9ae0e5ce2e987cff11ba18cd9978994cb4957afd9c2a12202
+- MP4 4c4a57dc74356da108eeef9c9fd0cadb49086a610f47a87da6d0e58b8c1217f8
+
+Eboot job reported refusal despite matching CRC32. Retry finished done
+(8419959 bytes, CRC32 378679610). Descriptor job done (442 bytes, CRC32
+1215869284). PID 104 focus 8215, DNS ntoa=0, access disabled, HTTP 200,
+one peer. TCP bind errno 13 left diagnostics on file. The helper could
+not read PID 102's private copy. PID 104 reopened and matched that file,
+then wrote, reopened and compared a fresh copy to the asset through EOF.
+
+    3097016 [peer] verified pieces=1 bytes=262107
+    3097149 [decoder] first hardware frame codec=hevc a=1920 b=1080 frames=1
+    3097150 [decoder] torrent complete at first frame codec=hevc a=0 b=0 frames=1
+    3097731 [peer] verified pieces=11 bytes=2640741
+    3097749 [torrent] shared file index=1 copy_match=1 bytes=2640741
+    3102423 [decoder] hardware drain codec=hevc a=-541478725 b=0 frames=211
+    3103414 [audio] drain submitted=252287 nonzero=252227 dropped=36481 result=0
+
+E:\ps5-tools\logs\shared-cycle4 holds both builds, peer, descriptor,
+final log tails, empty klog, syslog createApp/EXEC and black Remote Play
+capture. MCP session 22 frame 0.6 was black at 148 ms age. Picture quality
+and gapless audio are unverified. Confirmed ENOENT for copy and request.
+Normal relaunch PID 105 focus 16407 at 1797144437 skipped the fixture.
+Next check torrent statistics against a controlled tracker and two peers.
+
 ## 2026-12-13 - Uncached seek priority passed on PPSA99456
 
 SPEC section 2, test/native-playback from a244ff5. The earlier seek and

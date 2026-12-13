@@ -33,6 +33,7 @@ struct TransferOptions
     TrackerProtocols tracker_protocols = TrackerProtocols::tcp_udp;
     CacheProbe probe = CacheProbe::none;
     bool retracker_test = false;
+    int file_index = 0;
 };
 
 constexpr unsigned cache_limit_mib(CacheStorage storage) noexcept
@@ -66,6 +67,7 @@ struct PeerInfo
     std::size_t hash_bytes = 0;
     std::uint64_t piece_length = 0;
     File file{};
+    std::uint64_t total_size = 0, file_offset = 0;
     char trackers[tracker_capacity][512]{};
     int tracker_count = 0;
     bool private_torrent = false;
@@ -84,7 +86,7 @@ bool inspect_bytes(const char *data, std::size_t size, Metadata &result) noexcep
 bool local_path(const char *descriptor, const File &file, char (&result)[384]) noexcept;
 bool cached_path(const char *descriptor, char (&result)[384]) noexcept;
 bool magnet_hash(const char *uri, char (&hash)[41]) noexcept;
-bool peer_info(const char *data, std::size_t size, PeerInfo &result) noexcept;
+bool peer_info(const char *data, std::size_t size, PeerInfo &result, int index = 0) noexcept;
 void configure_trackers(PeerInfo &info, const char *path, RetrackersMode mode) noexcept;
 void filter_trackers(PeerInfo &info, TrackerProtocols protocols) noexcept;
 bool tracker_peers(const char *data, std::size_t size, Endpoints &result) noexcept;
