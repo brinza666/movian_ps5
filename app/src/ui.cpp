@@ -2493,8 +2493,24 @@ void update_seeded_diagnostics() noexcept
 
 bool bridge_request(const char *, std::size_t, char *, std::uint16_t &) noexcept;
 
+constexpr auto list_fixture = MOVIAN_APP0 "/movian-list-test.torrent";
+
 void start_seeded_playback_test() noexcept
 {
+    if (auto *file = std::fopen(list_fixture, "rb"))
+    {
+        std::fclose(file);
+        const auto &m = g_torrent_metadata;
+        const bool match = play_path(list_fixture, "Local torrent", false) &&
+            g_place == Place::bittorrent && g_torrent_selected == 0 && m.count == 3 &&
+            !std::strcmp(m.title, "shared") &&
+            !std::strcmp(m.files[0].path, "shared/a.txt") && m.files[0].size == 37 &&
+            !std::strcmp(m.files[1].path, "shared/seeded.mp4") && m.files[1].size == 2640741 &&
+            !std::strcmp(m.files[2].path, "shared/z.txt") && m.files[2].size == 19;
+        append_log(match ? "local torrent list matched 3 rows, selected=1" :
+                           "local torrent list mismatch");
+        return;
+    }
     if (auto *feature = std::fopen(MOVIAN_FEATURE_REQUEST, "rb"))
     {
         std::fclose(feature);
@@ -2836,6 +2852,13 @@ void update_torrents(unsigned pressed) noexcept
     if (g_torrent_descriptor[0])
     {
         move_plugin_selection(pressed, g_torrent_selected, g_torrent_metadata.count);
+        if ((pressed & (pad::up | pad::down)) && !std::strcmp(g_torrent_descriptor, list_fixture))
+        {
+            char line[96];
+            snprintf(line, sizeof line, "local torrent selected=%d bytes=%llu", g_torrent_selected + 1,
+                     static_cast<unsigned long long>(g_torrent_metadata.files[g_torrent_selected].size));
+            append_log(line);
+        }
         if (!g_torrent_job.busy && (pressed & (pad::square | pad::triangle)))
         {
             if (!g_torrent_metadata.direct_peer)

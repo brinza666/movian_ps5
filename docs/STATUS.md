@@ -4,6 +4,45 @@
 
 PS5 blocks Remote Play video output for media-player scenes, so a black Remote Play screen during playback is expected and is not a Movian video-rendering bug. Verify video and audio playback with on-console logs, decoder/renderer stats (hardware frames, PCM frames, drops) or an HDMI capture card with HDCP disabled, rather than treating a black Remote Play frame as a failure.
 
+## 2026-12-13 - Local torrent list and controller selection passed on PPSA99456
+
+SPEC section 2, local .torrent variant, test/native-playback from 3a48a06.
+Run `python3 -B tests/console_shared.py` and supply build/movian-shared-test.request
+separately as /app0/movian-list-test.torrent. The host peer check passed with
+info hash 2c78cbda5d3ed7020a73de701b549d792a45db6a. This uses the existing
+[MatriX.151 server/go.mod and tsynik/torrent v1.2.34 fixture references](PORT_LOG.md#2026-12-12--controlled-http-tracker).
+No peer is needed on PS5. The opt-in app/src/ui.cpp check opens the local
+path through play_path and checks the BitTorrent view, title, initial row,
+ordered paths and sizes before any input.
+
+Full self-check+build passed at 13:49:09 local, exit 0. ZIP integrity and
+staged and archived eboot equality passed. SHA-256 values follow.
+
+- Prior eboot 768cbab7b825d0a9487897aeb40c5f11b3a386f7c1842894d7b0356f9413b82c
+- Prior ZIP 5cab2a3a856fee8d92bc260bdc6ed65c68a3f0237b779f4a73d916c266b84b78
+- Tested eboot 78d8c7f9b172a5714b9071d14939eae9633d020ce1e0c94b8d0b81247aa806c5
+- Tested ZIP 5706a3cd1b8db52efa7eb8b9513a772cdfd196da73bef79b9b54f65538493678
+
+Both stops returned 502 but processes_list confirmed exit each time.
+After ava1_refused_0 with matching CRC, retry b827a4af-6cb4-47b1-8568-964cb0e099a7
+completed with readback (8432151 bytes, CRC32 2645184390). Descriptor
+4df778d3-d8a9-4de9-a0f8-01bdf16924ec completed (442 bytes, CRC32 1215869284).
+Focus PID 109 app 8215. CLI klog lacked launch lines. Syslog confirmed
+createApp PPSA99456 and PID 109 EXEC /app0/eboot.bin.
+
+At 1797166190 movian-ps5.log reported `local torrent list matched 3 rows, selected=1`.
+Under shared/ the rows were a.txt (37), seeded.mp4 (2640741), z.txt (19).
+Remote Play Down, Down, Down, Up, Up produced rows 2, 3, 1, 3, 2 with
+matching byte counts at 1797166201-03. Session 38 frame 0.6 was black
+at 147 ms age. Visible highlight and manual file discovery remain unverified.
+Stopped stream, removed fixture, verified listing and relaunched PID 110
+app 16407. No list probe after 1797166226 startup. DNS ntoa=0, access
+disabled, existing STPP bind error 13 unchanged.
+
+Evidence in E:\ps5-tools\logs\local-torrent-c8 includes eboot.bin, descriptor,
+movian-build.log, log.txt, dns.txt, klog.txt, syslog.txt, frame.png, meta.txt
+and control.txt. Next test the plain `torrent:` URI separately.
+
 ## 2026-12-13 - HTTPS remote size and seek on PPSA99456
 
 SPEC section 3, test/native-playback from cae8b66. Run
