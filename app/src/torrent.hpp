@@ -87,7 +87,9 @@ bool inspect(const char *path, Metadata &result) noexcept;
 bool inspect_bytes(const char *data, std::size_t size, Metadata &result) noexcept;
 bool local_path(const char *descriptor, const File &file, char (&result)[384]) noexcept;
 bool cached_path(const char *descriptor, char (&result)[384]) noexcept;
-bool resolve_magnet(const char *uri, const char *address, Metadata &result) noexcept;
+using DescriptorWriter = bool (*)(const char *path, const char *data, std::size_t size);
+bool resolve_magnet(const char *uri, const char *address, Metadata &result,
+                    DescriptorWriter write = nullptr, const char *path = nullptr) noexcept;
 constexpr unsigned metadata_piece_size = 16384;
 bool metadata_offer(const char *data, std::size_t size, unsigned char &id, std::size_t &bytes) noexcept;
 bool metadata_payload(const char *data, std::size_t size, std::size_t bytes, unsigned index) noexcept;

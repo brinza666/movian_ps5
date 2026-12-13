@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Serve single- and multi-piece BEP 9 replies to the opt-in PPSA99456 magnet test."""
 import hashlib
+import zipfile
 from pathlib import Path
 import socket
 import sys
@@ -51,18 +52,31 @@ if __name__ == "__main__":
     multi = hashlib.sha1(large).digest()
     assert multi.hex() == "a5563dc336978e0e2195a4ee313a7e6259b4df75"
     damaged = large[:-2] + b"ye"
+    # Optional second argument generates the plugin ZIP instead of testing direct peers.
+    plugin = len(sys.argv) == 3
+    if plugin:
+        with zipfile.ZipFile(sys.argv[2], "w") as archive:
+            archive.writestr("plugin.json", '{"id":"movian-magnet-test","type":"javascript","apiversion":2,'
+                             '"file":"plugin.js","title":"Magnet test","version":"1.0.0"}')
+            archive.writestr("plugin.js", """
+require('movian/service').create('Magnet test', 'movian-magnet-test:open', 'video', true);
+var page = require('movian/page');
+new page.Route('movian-magnet-test:open', function (page) {
+    page.appendItem('magnet:?xt=urn:btih:a5563dc336978e0e2195a4ee313a7e6259b4df75&tr=http%3A%2F%2F192.168.10.115%3A48646%2Fannounce', 'directory', {title:'Shared'});
+});
+""")
     host = "192.168.10.115"
     with socket.create_server((host, 48645)) as server, socket.create_server((host, 48646)) as tracker, \
             socket.create_server((host, 48647)) as bad, socket.create_server((host, 48648)) as good:
         server.settimeout(120)
-        for digest, payload in ((digest, altered), (digest, info), (multi, damaged), (multi, large)):
+        for digest, payload in () if plugin else ((digest, altered), (digest, info), (multi, damaged), (multi, large)):
             conn, remote = server.accept()
             with conn:
                 assert remote[0] == "192.168.10.238"
                 serve(conn, digest, payload)
                 print(remote, len(payload), hashlib.sha1(payload).hexdigest(), flush=True)
 
-        tracker.settimeout(30)
+        tracker.settimeout(120 if plugin else 30)
         conn, remote = tracker.accept()
         with conn:
             assert remote[0] == "192.168.10.238"

@@ -375,7 +375,6 @@ int g_torrent_source_count = 0;
 int g_torrent_selected = 0;
 bool g_torrent_scanned = false;
 char g_torrent_descriptor[384]{};
-char g_torrent_hash[41]{};
 torrent::Metadata g_torrent_metadata{};
 struct FileInspection {
     pthread_t thread{};
@@ -561,7 +560,6 @@ bool open_torrent_descriptor(const char *path) noexcept
     }
     copy_text(g_torrent_descriptor, sizeof g_torrent_descriptor, path);
     g_torrent_selected = 0;
-    g_torrent_hash[0] = 0;
     g_place = Place::bittorrent;
     append_log("v59 opened torrent file list");
     return true;
@@ -1060,7 +1058,7 @@ bool finish_file_inspection() noexcept
     } else {
         g_torrent_metadata = job.metadata;
         copy_text(g_torrent_descriptor, sizeof g_torrent_descriptor, job.path);
-        g_torrent_selected = 0; g_torrent_hash[0] = 0;
+        g_torrent_selected = 0;
         g_place = Place::bittorrent;
         append_log("v59 network torrent file list ready");
     }
@@ -1825,9 +1823,13 @@ void *load_plugin_page(void *userdata) noexcept
     switch (job.action)
     {
     case PluginJob::Action::torrent:
-        job.success = remote_torrent_url(job.url) &&
-                      plugins::fetch_torrent(job.plugin, remote_torrent_url(job.url));
-        if (!job.success) copy_text(job.error, sizeof job.error, "Could not fetch torrent descriptor");
+    {
+        const bool magnet = !std::strncmp(job.url, "magnet:", 7);
+        const auto *url = magnet ? job.url : remote_torrent_url(job.url);
+        job.success = url && plugins::fetch_torrent(job.plugin, url);
+        if (!job.success) copy_text(job.error, sizeof job.error, magnet ?
+            "Could not resolve magnet via tracker" : "Could not fetch torrent descriptor");
+    }
         break;
     case PluginJob::Action::page:
         job.success = plugins::open(job.plugin, job.url, job.page, job.error, sizeof job.error);
@@ -2355,18 +2357,6 @@ void update_plugins(unsigned pressed) noexcept
                             g_plugin_repo_offset[g_plugin_depth - 1]);
         else if (!std::strcmp(item.type, "next"))
             open_plugin_page(item.url, true);
-        else if (!std::strncmp(item.url, "magnet:", 7))
-        {
-            if (torrent::magnet_hash(item.url, g_torrent_hash))
-            {
-                g_torrent_descriptor[0] = 0;
-                g_torrent_selected = 0;
-                g_place = Place::bittorrent;
-                append_log("v59 opened BitTorrent magnet");
-            }
-            else
-                screen::notify("Unsupported magnet format");
-        }
         else if (!std::strcmp(item.type, "torrent-file"))
         {
             char path[384];
@@ -2377,7 +2367,7 @@ void update_plugins(unsigned pressed) noexcept
                  prefix && !std::strncmp(item.url, g_installed_plugins[g_active_plugin].id, prefix) &&
                  !std::strncmp(item.url + prefix, ":torrent:", 9))
             open_plugin_page(item.url);
-        else if (remote_torrent_url(item.url))
+        else if (!std::strncmp(item.url, "magnet:", 7) || remote_torrent_url(item.url))
             open_plugin_job(PluginJob::Action::torrent, item.url, true);
         else if (!std::strncmp(item.url, "torrent:", 8))
             open_local_torrent_uri(item.url);
@@ -2686,6 +2676,14 @@ bool probe_metainfo_plugin(const char *archive, const char *id) noexcept
     if (page.count != (paged ? 2 : 1) || (paged && std::strcmp(page.items[0].url, "folder:30")))
         return false;
     const auto &item = page.items[page.count - 1];
+    if (!std::strcmp(id, "movian-magnet-test"))
+    {
+        if (std::strcmp(item.url, "magnet:?xt=urn:btih:a5563dc336978e0e2195a4ee313a7e6259b4df75"
+                                  "&tr=http%3A%2F%2F192.168.10.115%3A48646%2Fannounce"))
+            return false;
+        open_plugin_job(PluginJob::Action::torrent, item.url, false, 0, &plugin);
+        return g_plugin_job.busy;
+    }
     if (!std::strcmp(id, "movian-remote-video-test"))
     {
         if (std::strcmp(item.url, "torrent:video:http://192.168.10.115:48645/shared.torrent"))
@@ -2747,7 +2745,7 @@ void start_seeded_playback_test() noexcept
                                 "magnet tracker discovery mismatch");
         return;
     }
-    for (const char *id : {"movian-remote-video-test", "movian-paged-test", "movian-remote-test", "movian-inline-test", "movian-fetch-test"})
+    for (const char *id : {"movian-magnet-test", "movian-remote-video-test", "movian-paged-test", "movian-remote-test", "movian-inline-test", "movian-fetch-test"})
     {
         char archive[128];
         std::snprintf(archive, sizeof archive, MOVIAN_APP0 "/%s.zip", id);
@@ -2757,7 +2755,8 @@ void start_seeded_playback_test() noexcept
             char message[128];
             std::snprintf(message, sizeof message, "%s plugin %s", id,
                           probe_metainfo_plugin(archive, id) ?
-                          (!std::strcmp(id, "movian-remote-video-test") ? "queued video fetch" :
+                          (!std::strcmp(id, "movian-magnet-test") ? "queued magnet" :
+                           !std::strcmp(id, "movian-remote-video-test") ? "queued video fetch" :
                            "route imported 3 rows, shared/seeded.mp4") : "fixture mismatch");
             append_log(message);
             return;
@@ -3126,18 +3125,15 @@ void update_torrents(unsigned pressed) noexcept
     }
     if (pressed & pad::circle)
     {
-        if (g_torrent_descriptor[0] || g_torrent_hash[0])
+        if (g_torrent_descriptor[0])
         {
             g_torrent_descriptor[0] = 0;
-            g_torrent_hash[0] = 0;
             g_torrent_selected = 0;
         }
         else
             g_place = Place::home;
         return;
     }
-    if (g_torrent_hash[0])
-        return;
     if (g_torrent_descriptor[0])
     {
         move_plugin_selection(pressed, g_torrent_selected, g_torrent_metadata.count);
@@ -3206,13 +3202,6 @@ void draw_plugin_row(screen::Canvas &c, int row, bool selected, const char *titl
 void draw_torrents(screen::Canvas &c) noexcept
 {
     c.text(48.f, 160.f, "BitTorrent", font::semibold, 40, Color::text);
-    if (g_torrent_hash[0])
-    {
-        c.text(48.f, 214.f, "Magnet info hash", font::regular, 21, Color::muted);
-        c.text(76.f, 300.f, g_torrent_hash, font::mono_medium, 24, Color::text);
-        c.text(76.f, 348.f, "Direct peer downloads require a .torrent file", font::regular, 22, Color::muted);
-        return;
-    }
     const bool viewing = g_torrent_descriptor[0];
     c.text(48.f, 214.f, viewing ? g_torrent_metadata.title : "Local torrent files",
            font::regular, 21, Color::muted);
@@ -3326,7 +3315,8 @@ void draw_plugins(screen::Canvas &c) noexcept
     if (g_plugin_job.busy && !g_plugin_job.dismissed)
     {
         const auto action = g_plugin_job.action;
-        const char *status = action == PluginJob::Action::repository || action == PluginJob::Action::repository_refresh
+        const char *status = action == PluginJob::Action::torrent ? "Loading torrent…" :
+            action == PluginJob::Action::repository || action == PluginJob::Action::repository_refresh
             ? "Loading repository…" : action == PluginJob::Action::install || action == PluginJob::Action::install_local
             ? "Installing plugin…" : action == PluginJob::Action::remove ? "Uninstalling plugin…" : "Loading plugin…";
         c.text(76.f, 300.f, status, font::regular, 24, Color::muted);
@@ -3875,7 +3865,7 @@ void reload_current_page() noexcept
         network::invalidate();
         g_videos_dirty = true;
     }
-    else if (g_place == Place::bittorrent && !g_torrent_job.busy && !g_torrent_descriptor[0] && !g_torrent_hash[0])
+    else if (g_place == Place::bittorrent && !g_torrent_job.busy && !g_torrent_descriptor[0])
         update_torrents(pad::triangle);
     else if (g_place == Place::plugins && !g_plugin_job.busy)
     {

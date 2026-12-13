@@ -1,5 +1,57 @@
 # Status
 
+## 2026-12-13 - Plugin magnet to file list on PPSA99456
+
+Phase 3, SPEC section 2, test/native-playback from 26470c2. In
+app/src/ui.cpp plugin magnet items now queue the background torrent job.
+app/src/torrent_peer.cpp and torrent.hpp preserve the responding tracker
+as announce outside the unchanged SHA-1 verified info dictionary.
+app/src/plugins.cpp atomically caches the parsed descriptor for the
+existing file picker. The 1 MiB limit includes the tracker wrapper.
+Only the successful tracker is retained.
+
+WSL showtime 7.0.273, profile and cache backed up, desktop closed.
+At 23:53:32.176 ~/.cache/movian/log/movian-0.log recorded navigator
+and MAGNET opening the synthetic magnet. /tmp/m7-c8.G86kfT/result
+recorded left=16384, compact=1, event=started. No desktop peer transfer
+or file picker observed. Installed rutorm.zip RuTor.org.js emits
+torrent:browse: and the offline test passed 20 releases. Protocol
+references remain TorrServer MatriX.151 server/go.mod and tsynik/torrent
+v1.2.34 connection.go and tracker/http.go.
+
+Full self-check+build PASS exit 0 at 23:55:43 local. ZIP test passed
+and archived eboot matched. SHA-256 values follow.
+
+- Prior eboot 0832b78d81beb586ef30bf8aeb7d2169c8a7ba9d4ed6b8fe5f0ff3277bcd45d5
+- Prior ZIP bf5d4e12ee79ee3e7d6e0da01770b2ea6a0b01922759468ec8a28c7a1a8303ad
+- Tested eboot 6f30299209dcb24ae5078d9f4e74f108540be25e62c1f230d3d2ed970c69bcad
+- Tested ZIP 68907007fd5f103009f6b847d36ce1d29ec8c9ed0fed7cce49925ec7cf55a008
+
+Ran tests/console_magnet.py build/movian-shared-test.request movian-magnet-test.zip
+on the LAN host. Both uploads done, eboot 8447191 bytes CRC32 2059544482,
+separate API v2 ZIP 692 bytes CRC32 3624668796. PID 138 app 16407,
+DNS ntoa=0. /mnt/sandbox/PPSA99456_007/download0/movian-ps5.log recorded
+
+    1797202588 movian-magnet-test plugin queued magnet
+    v52 tracker=1 status=200 rc=0 peers=2
+    1797202588 v59 opened torrent file list
+    1797202588 Torrent files=3 video_candidates=1 largest_row=2
+
+E:\ps5-tools\logs\c8-peer.out verified announce and two 33169-byte
+responses, damaged then valid a5563dc336978e0e2195a4ee313a7e6259b4df75.
+plugins-v23/movian-magnet-test.torrent had the expected announce header,
+33226 bytes and CRC32 4248323734 matching an independently built descriptor.
+Removed the temporary checksum copy. Helper refused sandbox removal so the
+synthetic cache remains. RP session 13 frame 0.3 black, 64 ms old, stopped.
+Removed test ZIP, confirmed errno 2. Normal relaunch PID 139 focus 24599,
+klog createApp PPSA99456 and EXEC /app0/eboot.bin, _008 at 1797202651
+without another probe. STPP bind still reports 13.
+
+The fixture queued a plugin route result directly. Controller selection,
+real-site magnet playback and seeking remain unverified. Next select row
+2 and verify a fresh announce, piece reads and playback from this cache.
+Magnet DHT and UDP/HTTPS discovery remain open.
+
 ## 2026-12-13 - Magnet HTTP tracker discovery on PPSA99456
 
 Phase 3, SPEC section 2, test/native-playback from 7e9ce90.

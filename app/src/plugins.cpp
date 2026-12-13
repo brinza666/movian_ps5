@@ -898,13 +898,15 @@ bool fetch_torrent(const Plugin &plugin, const char *url) noexcept
 #ifdef MOVIAN_HAVE_DUKTAPE
     char path[256];
     if (!torrent_cache_path(plugin.id, path, sizeof path)) return false;
+    torrent::Metadata metadata;
+    if (!std::strncmp(url, "magnet:", 7))
+        return torrent::resolve_magnet(url, "", metadata, write_atomic, path);
     Header headers[1];
     int count = 0;
     attach_session(plugin.id, url, headers, count);
     constexpr std::size_t limit = 1024 * 1024;
     auto *body = static_cast<char *>(std::malloc(limit));
     HttpResponse response;
-    torrent::Metadata metadata;
     const bool ok = body &&
         !http_request(url, false, headers, count, nullptr, 0, body, limit, response) &&
         response.status == 200 && torrent::inspect_bytes(body, response.length, metadata) &&

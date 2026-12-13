@@ -1318,7 +1318,8 @@ bool cached_path(const char *descriptor, char (&result)[384]) noexcept
 static constexpr char magnet_id[] = "-MV0001-000000000001";
 
 static bool resolve_from_peer(const unsigned char (&expected)[20], const char *address,
-                              Metadata &result, std::atomic<bool> &cancel) noexcept
+                              Metadata &result, std::atomic<bool> &cancel, const char *tracker,
+                              DescriptorWriter write, const char *path) noexcept
 {
     unsigned char actual[20];
     Peer peer{-1, cancel};
@@ -1334,6 +1335,12 @@ static bool resolve_from_peer(const unsigned char (&expected)[20], const char *a
         return peer.transfer(packet, n + 6, true, deadline);
     };
     if (!send_extension(0, "d1:md11:ut_metadatai1eee")) return false;
+    // Keep the successful tracker outside the byte-exact, hashed info dictionary.
+    char prefix[544];
+    const int length = tracker ? std::snprintf(prefix, sizeof prefix, "d8:announce%zu:%s4:info",
+                                               std::strlen(tracker), tracker)
+                               : std::snprintf(prefix, sizeof prefix, "d4:info");
+    if (length < 0 || static_cast<std::size_t>(length) >= sizeof prefix) return false;
     std::size_t bytes = 0, received = 0;
     std::unique_ptr<char, decltype(&std::free)> descriptor(nullptr, std::free);
     unsigned char id = 0;
@@ -1354,14 +1361,15 @@ static bool resolve_from_peer(const unsigned char (&expected)[20], const char *a
         if (!bytes && packet[1] == 0)
         {
             if (!metadata_offer(body, n - 2, id, bytes)) return false;
-            descriptor.reset(static_cast<char *>(std::malloc(bytes + 8)));
+            if (bytes + length + 1 > 1024 * 1024) return false;
+            descriptor.reset(static_cast<char *>(std::malloc(bytes + length + 1)));
             if (!descriptor || !request_piece()) return false;
         }
         else if (bytes && packet[1] == 1)
         {
             if (!metadata_payload(body, n - 2, bytes, index)) return false;
             const auto chunk = std::min<std::size_t>(metadata_piece_size, bytes - received);
-            auto *info = descriptor.get() + 7;
+            auto *info = descriptor.get() + length;
             std::memcpy(info + received, packet + n - chunk, chunk);
             received += chunk;
             if (received < bytes)
@@ -1371,17 +1379,21 @@ static bool resolve_from_peer(const unsigned char (&expected)[20], const char *a
                 continue;
             }
             if (!sha1(info, bytes, actual) || std::memcmp(actual, expected, 20)) return false;
-            std::memcpy(descriptor.get(), "d4:info", 7);
+            std::memcpy(descriptor.get(), prefix, length);
             info[bytes] = 'e';
-            return inspect_bytes(descriptor.get(), bytes + 8, result);
+            const auto size = bytes + length + 1;
+            return inspect_bytes(descriptor.get(), size, result) &&
+                   (!write || write(path, descriptor.get(), size));
         }
     }
     return false;
 }
 #endif
 
-bool resolve_magnet(const char *uri, const char *address, Metadata &result) noexcept
+bool resolve_magnet(const char *uri, const char *address, Metadata &result,
+                    DescriptorWriter write, const char *path) noexcept
 {
+    if (write && !path) return false;
 #if defined(MOVIAN_HAVE_FFMPEG) || defined(MOVIAN_TORRENT_TEST)
     char hex[41];
     if (!magnet_hash(uri, hex)) return false;
@@ -1412,14 +1424,15 @@ bool resolve_magnet(const char *uri, const char *address, Metadata &result) noex
             for (int j = 0; j < endpoints.count && attempts < 4; ++j)
             {
                 ++attempts;
-                if (resolve_from_peer(expected, endpoints.values[j], result, cancel))
+                if (resolve_from_peer(expected, endpoints.values[j], result, cancel,
+                                      info.trackers[i], write, path))
                     return true;
             }
         }
         return false;
     }
 #endif
-    return resolve_from_peer(expected, address, result, cancel);
+    return resolve_from_peer(expected, address, result, cancel, nullptr, write, path);
 #else
     (void)uri; (void)address; (void)result;
 #endif
