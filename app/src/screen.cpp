@@ -807,10 +807,9 @@ struct HandshakeTest {
     }
 };
 
-// The separate test request is itself a tiny private .torrent. Keep the
-// synchronous startup test out of the rolling cache and public discovery.
-static constexpr char range_url[] = "http://192.168.10.115:48645/hevc-test.mp4";
+static constexpr char test_range_http[] = "http://192.168.10.115:48645/hevc-test.mp4";
 
+template<const char *range_url>
 static int read_http_clip(std::int64_t total, std::int64_t offset, unsigned char *out, int size)
 {
     // AVIO may bypass its buffer and request a whole packet in one call.
@@ -829,10 +828,9 @@ static int read_http_clip(std::int64_t total, std::int64_t offset, unsigned char
     return size;
 }
 
-static void probe_seek_picture(const network::RangeSource *source) noexcept
+static void probe_seek_picture(const char *path, const network::RangeSource *source) noexcept
 {
     char why[128]{};
-    const char *path = source ? range_url : "/app0/assets/hevc-test.mp4";
     const bool opened = avdec::open(path, why, sizeof why, nullptr, nullptr, source);
     auto wait_picture = [](double target) {
         for (int i = 0; i < 1500 && avdec::picture_time() < target; ++i)
@@ -853,7 +851,7 @@ static void probe_seek_picture(const network::RangeSource *source) noexcept
     }
     if (FILE *log = fopen("/download0/movian-dns.txt", "a")) {
         fprintf(log, "[movian-seek] source=%s open=%d mode=%s pts_us=%d hash=%08x %s\n",
-                source ? "http" : "local", opened, avdec::mode(),
+                source ? (path == plugins::test_range_https ? "https" : "http") : "local", opened, avdec::mode(),
                 static_cast<int>(avdec::picture_time() * 1e6), hash, why);
         fclose(log);
     }
@@ -865,8 +863,10 @@ static void probe_http_ranges() noexcept
     std::size_t length = 0;
     auto *marker = input::read_bounded("/app0/movian-range-test.request", 10, length);
     const bool enabled = marker && length == 10 && !std::memcmp(marker, "PPSA99456\n", 10);
+    const bool tls = marker && length == 6 && !std::memcmp(marker, "HTTPS\n", 6);
     std::free(marker);
-    if (!enabled) return;
+    if (!enabled && !tls) return;
+    const char *range_url = tls ? plugins::test_range_https : test_range_http;
 
     FILE *clip = fopen("/app0/assets/hevc-test.mp4", "rb");
     if (!clip || fseek(clip, 0, SEEK_END) != 0) {
@@ -901,11 +901,13 @@ static void probe_http_ranges() noexcept
         }
     }
     fclose(clip);
-    const network::RangeSource source{total, read_http_clip};
-    probe_seek_picture(nullptr);
-    probe_seek_picture(&source);
+    const network::RangeSource source{total, tls ? read_http_clip<plugins::test_range_https>
+                                                 : read_http_clip<test_range_http>};
+    probe_seek_picture("/app0/assets/hevc-test.mp4", nullptr);
+    probe_seek_picture(range_url, &source);
 }
 
+// The separate tracker request is itself a tiny private .torrent.
 static void probe_http_tracker() noexcept
 {
     constexpr char request[] = "/app0/movian-tracker-test.request";

@@ -4,6 +4,48 @@
 
 PS5 blocks Remote Play video output for media-player scenes, so a black Remote Play screen during playback is expected and is not a Movian video-rendering bug. Verify video and audio playback with on-console logs, decoder/renderer stats (hardware frames, PCM frames, drops) or an HDMI capture card with HDCP disabled, rather than treating a black Remote Play frame as a failure.
 
+## 2026-12-13 - HTTPS seek matched local HEVC pixels on PPSA99456
+
+SPEC section 3, [M7 progressive Range](M7_CAPABILITIES.md), test/native-playback
+from 294b556. Run tests/console_http_range.py on 192.168.10.115 with the
+packaged hevc-test.mp4, server PEM and key as positional arguments. Use
+the controlled retracker certificate recipe below with IP SAN 192.168.10.115.
+Supply the public CA as /app0/movian-range-ca.pem and exactly `HTTPS\n`
+(six bytes, LF) as /app0/movian-range-test.request. Keep keys on the PC.
+screen.cpp retains the old HTTP marker. plugin_http.cpp loads the range
+CA only for a bodyless GET with a single Range header at the exact HTTPS
+fixture URL in plugin_http.hpp. TLS options unchanged.
+
+Full self-check+build passed at 13:34:04 local, exit 0, including
+tests/plugin_http_native.cpp missing CA cleanup and URL suffix isolation.
+ZIP integrity passed. SHA-256 values follow.
+
+- Prior eboot d0343d5905937d8c8203323708e5bc9305671d8ddfc58cfaa6b9f4186f56832c
+- Prior ZIP a29bfd8ffe5412594dca1d314fbd377f64f64ca0ff294ea8edc25761166b43ac
+- Tested eboot 4a8031759a52bbd845473b91929a817db21cfec5c35986d4f8e29792b8c5e25b
+- Tested ZIP 6c845eb1019d40c5f0aef4fcf7b4bd13c867dcedc41c975da0d3056f280fe74e
+
+Stop returned 502 but PID 102 exited. Upload 11cd08e3-d2ff-4bfe-991d-54b47efd4fd6
+completed, 8430679 bytes and CRC32 702733846 matched on console. Both
+launches returned 502. Focus confirmed PID 103 app 24599 for the test.
+CLI klog lacked launch lines. Syslog showed createApp PPSA99456 and
+PID 103 EXEC /app0/eboot.bin. Remote Play session 35 frame 0.4 was
+black at 149 ms age. Stream stopped.
+
+All 43 HTTPS GETs returned 206. The first three matched the packaged
+4096-byte slices and Content-Range at offsets 0, 2097152 and 65536.
+AVIO requested 1146880-1212415 then 10641-76176. Hardware seek returned
+0. Local and HTTPS each decoded 167 frames at 1920x1080 and published
+hash=04e71679 at pts_us=3000000. Removed marker and CA, verified listing,
+then confirmed PID 104 app 32791 had no probe entries. DNS ntoa=0,
+access disabled, direct STPP bind errno 13.
+
+Evidence in E:\ps5-tools\logs\https-seek-c5 includes movian-build.log,
+eboot.bin, seek.txt, movian-dns.txt, hevc-test-decode.log, launch.txt,
+klog.txt, frame.png and control.txt. Next verify remote size discovery
+without assuming local length. UI URL playback, audio and HDMI remain
+unverified by this probe.
+
 ## 2026-12-13 - HTTP AVIO seek matched local HEVC pixels on PPSA99456
 
 SPEC section 3, HTTP progressive range reads, test/native-playback from

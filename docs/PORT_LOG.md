@@ -1,5 +1,11 @@
 # Playback worktree port log
 
+## 2026-12-13 - HTTPS progressive seek
+
+[PPSA99456 hardware seek evidence](STATUS.md#2026-12-13---https-seek-matched-local-hevc-pixels-on-ppsa99456)
+covers a controlled TLS clip with known size. All 43 ranges returned 206
+and the 3 s frame matched the local decode.
+
 ## 2026-12-12 — STPP outbound numeric setting
 
 STPP outbound numeric setting passed on PPSA99456. On `test/native-playback` at `9501f1b` plus the uncommitted `tests/stpp_outbound.py` prove_num and `tests/ui_stpp.cpp` numeric assertions, a paired PC bridge changed the bounded torrent_connections setting and the title persisted it with bounds enforcement. The git index was left unstaged. Remote text and dropdown settings remain open. Direct `0.0.0.0:42000` bind still returns errno 13.

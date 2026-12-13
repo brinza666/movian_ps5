@@ -93,7 +93,7 @@ int http_request(const char *url, bool post, const Header *headers, int count,
     if (!authority_length || std::memchr(authority, '@', authority_length))
         return -1;
     const auto deadline = now_ms() + 8000;
-    // Only the fixed public clip announce can use the separately provisioned test CA.
+    // Limit each separately provisioned CA to its fixed fixture request.
     // Keep its bytes alive until this request's HTTP context has been destroyed.
     std::unique_ptr<char, decltype(&std::free)> ca(nullptr, std::free);
     CaData cert{};
@@ -109,11 +109,14 @@ int http_request(const char *url, bool post, const Header *headers, int count,
     if (result >= 0) result = req.pool = step("pool create", sceNetPoolCreate("movian_plugin", 1024 * 1024, 0));
     if (result >= 0) result = req.ssl = step("ssl init", sceSslInit(304 * 1024));
     if (result >= 0) result = req.http = step("http init", sceHttpInit(req.pool, req.ssl, 4 * 1024 * 1024));
-    if (result >= 0 && !post && !count && !length &&
+    const bool announce = !count &&
         !std::strncmp(url, test_retracker, sizeof test_retracker - 1) &&
-        !std::strncmp(url + sizeof test_retracker - 1, test_announce, sizeof test_announce - 1))
-    {
-        ca.reset(input::read_bounded(MOVIAN_APP0 "/movian-retracker-ca.pem", 4096, cert.size));
+        !std::strncmp(url + sizeof test_retracker - 1, test_announce, sizeof test_announce - 1);
+    const bool clip = count == 1 && headers[0].name && !std::strcmp(headers[0].name, "Range") &&
+        !std::strcmp(url, test_range_https);
+    if (result >= 0 && !post && !length && (announce || clip)) {
+        const char *path = clip ? MOVIAN_APP0 "/movian-range-ca.pem" : MOVIAN_APP0 "/movian-retracker-ca.pem";
+        ca.reset(input::read_bounded(path, 4096, cert.size));
         cert.data = ca.get();
         const CaData *list[] = {&cert};
         result = step("fixture CA", ca ? sceHttpsLoadCert(req.http, 1, list, nullptr, nullptr) : -1);

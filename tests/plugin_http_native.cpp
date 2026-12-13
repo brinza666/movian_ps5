@@ -83,5 +83,10 @@ int main() {
     const std::string fixture = std::string(test_retracker) + test_announce + "test";
     assert(http_request(fixture.c_str(),false,nullptr,0,nullptr,0,body,sizeof body,response)==-1);
     assert(diagnostic.find("stage=fixture CA")!=std::string::npos && live==0);
+    Header range{"Range", "bytes=0-4095"};
+    assert(http_request(test_range_https,false,&range,1,nullptr,0,body,sizeof body,response)==-1);
+    assert(diagnostic.find("stage=fixture CA")!=std::string::npos && live==0);
+    const std::string other = std::string(test_range_https) + ".other";
+    assert(http_request(other.c_str(),false,&range,1,nullptr,0,body,sizeof body,response)==0 && live==0);
     std::puts("Native HTTP initialization/retry, stage errors, response reset and resource cleanup passed");
 }

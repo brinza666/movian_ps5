@@ -3,6 +3,7 @@
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 import re
+import ssl
 import sys
 import time
 
@@ -35,6 +36,12 @@ class Server(HTTPServer):
 if __name__ == "__main__":
     clip = Path(sys.argv[1]).read_bytes()
     with Server(("192.168.10.115", 48645), Fixture) as server:
+        if len(sys.argv) == 4:
+            context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+            context.load_cert_chain(sys.argv[2], sys.argv[3])
+            server.socket = context.wrap_socket(server.socket, server_side=True, do_handshake_on_connect=False)
+        elif len(sys.argv) != 2:
+            sys.exit("usage: console_http_range.py clip [cert.pem key]")
         server.timeout = 1
         deadline = time.monotonic() + 180
         while time.monotonic() < deadline:
