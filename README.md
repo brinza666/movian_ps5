@@ -61,7 +61,7 @@ Settings and installed plugins persist in the title's `/download0` profile acros
 
 [STPP findings and implementation plan](docs/REMOTE_CONTROL_STPP.md) describes the observed Movian-to-Movian property protocol. Discovery uses UDP 42000; connect to the advertised HTTP port. STPP upgrades at `/api/stpp` and carries navigation, settings and live properties. Pixel/audio inspection requires separate verification.
 
-This controller has been verified against an existing Movian peer. The PS5 title attempts STPP TCP 42000 when Network → Allow remote control is enabled. Diagnostics now use TCP 42001. Console binding is pending verification; use the actual reachable endpoint, not a claimed test pass.
+This controller has been verified against an existing Movian peer. The PS5 title listens for STPP on TCP 12000 (fallbacks 12001-12010, then an ephemeral port; the sandbox denies TCP 40000 and above, so not 42000) when Network → Allow remote control is enabled. UDP discovery on 42000 is denied, so connect directly with stpp://192.168.10.238:12000 (the chosen port is in /download0/movian-stpp-port.txt). Diagnostics now use TCP 42001. Console binding is pending verification; use the actual reachable endpoint, not a claimed test pass.
 
 ```bash
 python3 -m venv build/stpp-client-venv

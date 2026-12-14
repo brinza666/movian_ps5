@@ -31,21 +31,21 @@ Why the copy: files_write, files_read and files_download refuse /mnt/sandbox pat
 shell_run takes one command per call and no ; or | operators.
 
 ## 3. STPP mirror from WSL Movian (works, semantic only, no video)
-The PS5 app now listens on TCP 8081 (see port map). WSL Movian (M7 7.0.273) connected directly and rendered the PS5's page state with its own skin, so it follows navigation (Home tiles, Plugins, Video fixtures list) but does not show the PS5's own look or any video. During playback the mirror still showed the folder list (/workspace/stpp-mirror-playback.png).
+The PS5 app listens on TCP 12000 (see port map). WSL Movian (M7 7.0.273) connected directly and rendered the PS5's page state with its own skin, so it follows navigation (Home tiles, Plugins, Video fixtures list) but does not show the PS5's own look or any video. During playback the mirror still showed the folder list (/workspace/stpp-mirror-playback.png).
 ```
 cat /download0/movian-stpp-port.txt on the console           # actual port (shell_run cat /mnt/sandbox/PPSA99456_000/download0/movian-stpp-port.txt)
-bash scripts/stpp-mirror.sh open 192.168.10.238:8081        # starts showtime under WSLg if needed
+bash scripts/stpp-mirror.sh open 192.168.10.238:12000        # starts showtime under WSLg if needed
 bash scripts/stpp-mirror.sh shot build/visibility/mirror.png
 bash scripts/stpp-mirror.sh close
 ```
-Check the link: ss -tnp dst 192.168.10.238 in WSL shows showtime ESTAB to :8081. Copy the PNG to the box: cp to /mnt/c/Users/local.dulin.adm/agent-tools/ then CopyToBox.
-Discovery: the app does not advertise (UDP 42000 bind is denied), so open the URL directly. Bridge fallback (scripts/stpp-bridge-wsl.py and stpp-bridge-relay.ps1) is no longer needed and was never run.
+Check the link: ss -tnp dst 192.168.10.238 in WSL shows showtime ESTAB to :12000. Copy the PNG to the box: cp to /mnt/c/Users/local.dulin.adm/agent-tools/ then CopyToBox.
+Discovery: unavailable (UDP 42000 bind is denied), so open the URL directly: stpp://192.168.10.238:12000. Bridge fallback (scripts/stpp-bridge-wsl.py and stpp-bridge-relay.ps1) is no longer needed and was never run.
 
-## Sandbox bind map (2026-12-14, written by the app to /download0/movian-bindmap.txt on every launch)
+## Sandbox bind map (2026-12-14, from the first full probe; the app now rewrites a small cheap subset to /download0/movian-bindmap.txt once per launch: tcp 0, 8080, 12000, 12001, 12010, 30000, 40000, 42000 and udp 0, 42000)
 - TCP bind allowed: ephemeral (0), 1024 to 30000 in every port tried (2000-7000, 8080-8090, 9000, 9001, 9022, 9090, 9100, 10000, 12000, 15000, 19000, 19001, 19100, 20000, 30000). 8080 and 8084 are already in use (errno 48), which also means allowed.
 - TCP bind denied (errno 13): 40000 and above in every port tried (40000, 41000, 42000, 42001, 42002, 42010, 42011, 42100, 42111, 42424, 45000, 48644, 50000, 50001, 55000, 60000, 61000, 65000). The cutoff is somewhere between 30000 and 40000 (not narrowed).
 - UDP bind: ephemeral allowed; 42000, 42001, 42010 and 50000 denied.
-- Listener order in app/src/ui.cpp listen_on_allowed_port(): 42000, 8081-8090, 12000, 19000, 19001, 42002, 42010, 42100, 50000, 50001, then ephemeral. Today it lands on 8081. To get a fixed port put the preferred one first.
+- Listener order in app/src/ui.cpp listen_on_allowed_port(): TCP 12000, 12001-12010, then ephemeral. 42000 and the other 42xxx/50000 ports are no longer tried (denied anyway); 8081 is avoided because PS5LM uses it. Verified 2026-12-14 07:03: the port file says 12000 and WSL Movian is ESTAB to 192.168.10.238:12000 (/workspace/stpp-mirror-12000.png).
 Probing is bind() inside the app only; nothing connects out.
 
 ## 4. Logs: klog, logs_recent, app log files

@@ -3,12 +3,12 @@
 # STPP screen mirror: WSL Movian (M7 7.0.273) renders the PS5 Movian's UI from its property tree.
 # See docs/VISIBILITY.md section 2. Never touches port 9021.
 #
-#   scripts/stpp-mirror.sh open  [HOST[:PORT]]   start showtime if needed, open stpp://HOST:PORT (default 192.168.10.238:42000)
+#   scripts/stpp-mirror.sh open  [HOST[:PORT]]   start showtime if needed, open stpp://HOST:PORT (default 192.168.10.238:12000)
 #   scripts/stpp-mirror.sh shot  [OUT.png]       screenshot the Movian window (default build/visibility/stpp-mirror-<ts>.png)
 #   scripts/stpp-mirror.sh close                 stop the WSL showtime this script started
 #   scripts/stpp-mirror.sh status                viewer HTTP port
 #
-# Direct mode needs the PS5 app listening (game category). Under the media category the bind fails
+# Direct mode needs the PS5 app listening on TCP 12000 (see /download0/movian-stpp-port.txt). The local viewer HTTP port 42000 is stock Movian and unrelated. Under the media category the bind fails
 # (errno 13), so use the outbound bridge instead: see docs/VISIBILITY.md "STPP bridge fallback".
 set -euo pipefail
 root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
@@ -17,8 +17,8 @@ viewer_port() { ss -ltnp 2>/dev/null | awk '/"showtime"/ && /0.0.0.0:/ {n=split(
 cmd=${1:-status}; shift || true
 case $cmd in
   open)
-    target=${1:-192.168.10.238:42000}
-    [[ $target == *:* ]] || target=$target:42000
+    target=${1:-192.168.10.238:12000}
+    [[ $target == *:* ]] || target=$target:12000
     if [[ -z $(viewer_port) ]]; then
       mkdir -p "$root/build/visibility"
       env "${env_show[@]}" nohup /usr/bin/showtime >"$root/build/visibility/showtime.log" 2>&1 &

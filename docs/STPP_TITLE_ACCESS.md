@@ -83,7 +83,7 @@ Movian source.
 
 ## Bind evidence and integration
 
-The existing console diagnostic bind to `0.0.0.0:42000` returned `EACCES` 13.
+The existing console diagnostic bind to `0.0.0.0:42000` returned `EACCES` 13. 2026-12-14 update: the sandbox denies every TCP port from 40000 up and allows 1024-30000, so the listener moved to TCP 12000 (see docs/VISIBILITY.md).
 Root/jail elevation could remove its policy restriction, but the filesystem
 proof does not test networking. Neither installed starter evidence nor this
 audit proves that the proposed helper makes bind/listen work. The same native

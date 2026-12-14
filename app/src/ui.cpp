@@ -4524,22 +4524,17 @@ void consider_bridge_request() noexcept
 }
 
 
-// Development-mode port map (owner 2026-12-14): once at the first STPP start, bind() every candidate port
-// (TCP unless marked) and record it in the log and in /download0/movian-bindmap.txt. bind_errno 0 = free,
-// 48 (EADDRINUSE) = allowed but taken, 13 (EACCES) = denied by the sandbox. Nothing connects out.
+// Development-mode port map (owner 2026-12-14): once at startup, bind() a small set of ports and record the
+// result in /download0/movian-bindmap.txt. bind_errno 0 = free, 48 (EADDRINUSE) = allowed but taken,
+// 13 (EACCES) = denied by the sandbox. Full map of the larger set tried earlier: docs/VISIBILITY.md.
 void log_bind_matrix() noexcept
 {
     static bool done = false;
     if (done) return;
     done = true;
     struct Probe { int type; unsigned port; };
-    std::vector<Probe> probes = {{SOCK_STREAM, 0}, {SOCK_DGRAM, 0}, {SOCK_DGRAM, 42000}};
-    for (unsigned port = 8080; port <= 8090; ++port) probes.push_back({SOCK_STREAM, port});
-    for (unsigned port : {1024u, 2000u, 3000u, 4000u, 5000u, 6000u, 7000u, 9000u, 9001u, 9022u, 9090u, 9100u, 10000u, 12000u,
-                          15000u, 19000u, 19001u, 19100u, 20000u, 30000u, 40000u, 41000u, 42000u, 42001u, 42002u, 42010u,
-                          42011u, 42100u, 42111u, 42424u, 45000u, 48644u, 50000u, 50001u, 55000u, 60000u, 61000u, 65000u})
-        probes.push_back({SOCK_STREAM, port});
-    for (unsigned port : {42001u, 42010u, 50000u}) probes.push_back({SOCK_DGRAM, port});
+    const Probe probes[] = {{SOCK_STREAM, 0}, {SOCK_DGRAM, 0}, {SOCK_DGRAM, 42000}, {SOCK_STREAM, 8080}, {SOCK_STREAM, 12000},
+                            {SOCK_STREAM, 12001}, {SOCK_STREAM, 12010}, {SOCK_STREAM, 30000}, {SOCK_STREAM, 40000}, {SOCK_STREAM, 42000}};
     FILE *map = fopen(MOVIAN_DOWNLOAD0 "/movian-bindmap.txt", "w");
     for (const auto &probe : probes) {
         int fd = socket(AF_INET, probe.type, 0);
@@ -4561,12 +4556,12 @@ void log_bind_matrix() noexcept
     append_log("[movian-stpp] bind map written to /download0/movian-bindmap.txt");
 }
 
-// First port this sandbox lets us listen on. 42000 is tried first (the Movian default). The map in
-// /download0/movian-bindmap.txt shows which ports are allowed; the order below ends with an ephemeral port.
+// STPP/HTTP listener: TCP 12000, then 12001-12010, then an ephemeral port. The sandbox denies TCP 40000 and
+// above (EACCES), including the Movian default 42000; 8081 is avoided because PS5LM uses it.
+// Connect directly with stpp://<console>:<port>; UDP discovery on 42000 is denied too.
 bool listen_on_allowed_port() noexcept
 {
-    static const std::uint16_t order[] = {42000, 8081, 8082, 8083, 8084, 8085, 8086, 8087, 8088, 8089, 8090, 12000,
-                                          19000, 19001, 42002, 42010, 42100, 50000, 50001, 0};
+    static const std::uint16_t order[] = {12000, 12001, 12002, 12003, 12004, 12005, 12006, 12007, 12008, 12009, 12010, 0};
     for (const auto port : order)
         if (g_property_server.start(port, "0.0.0.0")) return true;
     return false;

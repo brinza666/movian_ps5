@@ -8,7 +8,7 @@ Raw TCP only; no STPP bytes are generated here. The first non-loopback connectio
 connection that arrives is the viewer. Bytes are piped both ways until either side closes, then it
 waits for the PS5's next dial (the app redials about every 5 s).
 
-usage: scripts/stpp-bridge-wsl.py [PORT=48644] [VIEWER_HTTP_PORT=42000] [SECONDS=0 (0 = forever)]
+usage: scripts/stpp-bridge-wsl.py [PORT=48644] [VIEWER_HTTP_PORT=42000 (stock WSL Movian HTTP, not the PS5 port)] [SECONDS=0 (0 = forever)]
 """
 import socket, sys, threading, time, urllib.request
 
