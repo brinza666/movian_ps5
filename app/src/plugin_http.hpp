@@ -20,7 +20,7 @@ struct HttpResponse
 // Borrow the underlying magnet or wrapped HTTP URL from a plugin item.
 const char *remote_torrent_url(const char *uri) noexcept;
 
-// Follow only root-relative torrent redirects, preserving the original authority.
+// Follow root-relative and same-origin absolute torrent redirects, preserving the original authority.
 bool torrent_redirect(char *url, std::size_t capacity, const HttpResponse &response) noexcept;
 
 // Returns zero unless a single Content-Range confirms the requested slice.

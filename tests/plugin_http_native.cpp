@@ -105,7 +105,13 @@ int main() {
     std::strcpy(redirect.headers, "HTTP/1.1 302 Found\r\nlocation:\t/clip.torrent?id=7 \r\n");
     assert(torrent_redirect(url, sizeof url, redirect));
     assert(!std::strcmp(url, "https://mirror.example:443/clip.torrent?id=7"));
-    for (auto target : {"", "//other.example/", "https://other.example/", "/\\other", "/a b",
+    std::strcpy(redirect.headers, "Location: https://MIRROR.example:443/clip.torrent?id=7\r\n");
+    std::strcpy(url, "https://mirror.example:443/next");
+    assert(torrent_redirect(url, sizeof url, redirect));
+    assert(!std::strcmp(url, "https://mirror.example:443/clip.torrent?id=7"));
+    for (auto target : {"http://mirror.example:443/a", "https://mirror.example:4430/a",
+                        "https://mirror.example:443@other.example/a", "https://mirror.example:443//x",
+                        "", "//other.example/", "https://other.example/", "/\\other", "/a b",
                         "/one\r\nLocation: /two", "/abcdefghijklmnopqrstuvwxyz0123456789abcd"}) {
         std::snprintf(redirect.headers, sizeof redirect.headers, "Location: %s\r\n", target);
         assert(!torrent_redirect(url, sizeof url, redirect));

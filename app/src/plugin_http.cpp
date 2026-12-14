@@ -78,6 +78,10 @@ bool torrent_redirect(char *url, std::size_t capacity, const HttpResponse &respo
             while (*path == ' ' || *path == '\t') ++path;
             const char *last = end;
             while (last > path && (last[-1] == '\r' || last[-1] == ' ' || last[-1] == '\t')) --last;
+            // Reuse the original origin even for absolute Location values.
+            if (static_cast<std::size_t>(last - path) > origin &&
+                !strncasecmp(path, url, origin) && path[origin] == '/')
+                path += origin;
             size = last - path;
             if (!size || size >= capacity - origin || path[0] != '/' || path[1] == '/') return false;
             for (auto p = path; p < last; ++p)

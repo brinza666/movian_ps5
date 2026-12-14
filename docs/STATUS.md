@@ -1,5 +1,49 @@
 # Status
 
+## 2026-12-14 - RuTor chained descriptor redirects on PPSA99456
+
+Clean test/native-playback ecd2d45 already included root-relative 302
+support (cd1d8c7) and the post-lift bind result above port 39999.
+Extended app/src/plugin_http.cpp and .hpp to accept absolute Location
+with the same scheme and authority, including explicit port. The existing
+four-request limit in plugins.cpp stays in place. tests/plugin_http_native.cpp
+checks case, port, downgrade, userinfo and double-slash handling.
+M7 7.0.273 WSL installedplugins/rutorm.zip RuTor.org.js lines 646 and
+875 hand torrent:browse: to the player. Redirect policy is a native
+choice. No desktop redirect trace or live authenticated site test.
+
+Standalone C++20 plugin_http_native passed. Full movian-build.cmd
+self-check and build exited 0 at 07:55:09 local. unzip -tq passed.
+SHA-256 for build/app/PPSA99456/eboot.bin and build/app/PPSA99456.zip
+
+- Prior eboot 4ec644f5473138f8e474c35d55ec2c7eb2a8820a1e390522d92cff261cf13312
+- Prior ZIP 07389fa6e6e40d1d97384b0d0f19d5bac50464bfb634e2a4e97a47d24e1ebddd
+- Tested eboot de1c6de3e65ae6f45752eedeb2104304e575f319178a13a2714112c3f6798a11
+- Tested ZIP f2adb77e3360b421bb76fc53c46ee99787228f11c1a913e4e79a0a60a9922341
+
+PS5Upload MCP only. Eboot job 87ed4aec reported refusal (0), but
+files_hash matched local CRC32 771379704 and 8464775 bytes. Both
+launches returned 502. processes_list confirmed PID 120, DNS ntoa=0,
+no matching EXEC in sampled klog. Used the C2 test image, RuTor.org
+0.3.3.5, picker CRC32 4179940924 and tests/console_rutor.py --chain
+on the Windows LAN host. Evidence in E:\ps5-tools\logs\chain-c3.
+
+RP 26 from Home, L1 Up Up R3 Down Cross Cross Cross. movian-ps5.log
+showed 16/16/1 rows. peer.out recorded /top twice, /release/0,
+then /download/0 (302 to /next), /next (302 to absolute same-origin
+/clip.torrent), 447 descriptor bytes, tracker announce and 162 blocks.
+RP 0.13 showed three files. Down Cross selected shared/seeded.mp4.
+Tracker 200, one peer, playback at 1797231397. remote-diagnostics.log
+recorded first 1080p HEVC hardware frame at 11129318 ms, all 11 pieces
+verified at 11129352, picture after automatic 3 s seek at 11130338
+and stereo 48 kHz PCM at 11130340. Audio drain submitted 232063,
+dropped 56705. RP 0.17 age 73 ms and movian-frame.png (in-app frame
+2944 hash e3da99d8) both showed moving test bars at different positions.
+
+Removed picker, retained download0.dat.fixture-c3-0756 and restored
+the original download0.dat while stopped. Focus PID 121 and RP 0.23
+confirmed Home. Stopped RP. Authenticated plugin playback remains open.
+
 ## 2026-12-14 - Post-lift bind results and RuTor redirect replay
 
 Clean test/native-playback from 3f1cf24. The 302 support was already in
