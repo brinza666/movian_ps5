@@ -1,5 +1,70 @@
 # Status
 
+## 2026-12-14 - RuTor HTTPS session survived restart and rotated on 302
+
+Phase 3/4, SPEC 2/3. Clean test/native-playback from 3a84f3a. The
+root-relative redirect was already committed in cd1d8c7. This run adds
+per-plugin HTTPS cookie storage for page requests, KinoZal login and
+each descriptor GET in plugins.cpp and plugin_cookies.hpp. The jar in
+plugins-v23/<id>.stores/httpcookies holds up to 16 cookies, scoped to
+the issuing authority and path. Max-Age and standard GMT Expires are
+supported. Session cookies get a 30-day fallback by design. Parent-domain
+sharing, keyring persistence and authenticated live-site login remain open.
+
+Desktop reference, M7 7.0.273 in WSL. Checked the field names in
+~/.hts/showtime/settings/httpcookies (name, domain, path, value, expire)
+and installedplugins/rutorm.zip RuTor.org.js lines 199 and 872-875
+(domain0 and torrent:browse:). KinoZal's installed script calls
+popup.getAuthCredentials. No new desktop login or expiry test.
+
+Standalone C++20 plugin_http_native passed, including redirect rejection,
+path and origin checks, deletion, expiry and leap dates. Host kinozal_login
+with the kit headers passed the mock login, disk reload and mode checks.
+The PS5 linker lacked strptime/timegm. Replaced those with UTC parsing.
+Full movian-build.cmd self-check+build passed 07:41:53 and again 07:45:17
+after changing cookie file creation from 0666 to 0600. unzip -tq passed.
+SHA-256 for build/app/PPSA99456/eboot.bin and build/app/PPSA99456.zip
+
+- Prior eboot 865704f0f74c5a507c1dfd955878e9de22a40eecb530b440e8c400f2f19b36c2
+- Prior ZIP 0c79a993cdb46892cb89adc14e94148581f0fd216a4b4cd5e81d33812f0c41b1
+- First eboot 2d324a6030c7ff574aa9b0906eb58a211669d182536ae9d5548ef5e6e9f46148
+- First ZIP 8e08fe70155428d297ead03ee96594e098d66ae7168bc11ee7edfd4709caff6d
+- Final eboot ff31c9eb0a55bf5e295fd45dc1c65578e050050ad86e8b1dcb1259ee2d6b1088
+- Final ZIP 3859b0f66f2ebfde815dd457f879aa8983b8075ea1b6525dc0ca809a575ff790
+
+PPSA99456 via PS5Upload MCP. Repeated the earlier picker recipe with
+unmodified RuTor.org 0.3.3.5 (CRC32 1363014311), HTTPS domain0 on
+192.168.10.115 port 48645, tests/console_rutor.py --session <cert> <key>.
+Only the public movian-rutor-ca.pem went to app0. plugin_http.cpp loads it
+for the four exact fixture GET routes. The host checks a fresh random
+cookie and replaces it on the 302. Evidence in E:\ps5-tools\logs\rutor-session
+(first.out, first.png, peer.out, movian-frame.png) and sandbox download0.
+
+- First build, PIDs 113 then 114. RP 0.69 and frame 1408 hash a4a90a53
+  showed playback. First hardware frame at 10374093 ms preceded piece
+  completion at 10374137. Final upload jobs_wait reported refusal (0)
+  but files_hash matched 8464455 bytes and CRC32 1471924329. Launch
+  returned 502. processes_list and RP confirmed PID 115, then no app
+  after games_stop, then PID 116 on relaunch. DNS ntoa=0. No matching
+  EXEC in the klog sample.
+- Final build, RP 24. Home L1 Up Up R3 opened /top (0.101). stat showed
+  24832 bytes mode 0600. After restart repeat then Down Cross, Cross,
+  Cross. peer.out confirmed five cookie matches on /top twice, /release/0,
+  /download/0 (302), and /clip.torrent (447 bytes, rotated cookie).
+  RP 0.107 showed three files. Down Cross selected shared/seeded.mp4.
+  Tracker 200, one peer, 162 blocks. movian-ps5.log recorded playback at
+  1797230760. RP 0.110 age 71 ms and frame 712 hash 9ec05819 both showed
+  color bars. remote-diagnostics.log recorded 11 verified pieces at
+  10492389 ms, HEVC hardware 1920x1080 at 10492396, picture after automatic
+  seek to 3 s at 10493399 and stereo PCM 48000 Hz at 10493401. Audio
+  drain submitted 231551, dropped 57217. No claim of uninterrupted sound.
+- Cleanup issue. Cross on Uninstall closed PID 116 without removing the
+  plugin. Relaunched PID 117, removed staged ZIP, settings, torrent, picker
+  and CA via MCP and stopped RP. The helper could not move the mode 0600
+  fixture jar for deletion. Its only cookie expires after 600 seconds.
+  Investigate uninstall separately. Next P1 test is a live authenticated
+  descriptor or live magnet, beyond this controlled HTTPS origin.
+
 ## 2026-12-14 - Base32 plugin magnets and RuTor 302 playback
 
 Phase 3/4, SPEC 2/3, test/native-playback from a9a2f95. Clean starting

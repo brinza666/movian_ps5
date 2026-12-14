@@ -191,8 +191,13 @@ int http_request(const char *url, bool post, const Header *headers, int count,
         !std::strncmp(url + sizeof test_retracker - 1, test_announce, sizeof test_announce - 1);
     const bool clip = count == 1 && headers[0].name && !std::strcmp(headers[0].name, "Range") &&
         !std::strcmp(url, test_range_https);
-    if (result >= 0 && !post && !length && (announce || clip)) {
-        const char *path = clip ? MOVIAN_APP0 "/movian-range-ca.pem" : MOVIAN_APP0 "/movian-retracker-ca.pem";
+    constexpr char site[] = "https://192.168.10.115:48645";
+    const auto *route = !std::strncmp(url, site, sizeof site - 1) ? url + sizeof site - 1 : "";
+    const bool rutor = !std::strcmp(route, "/top") || !std::strcmp(route, "/release/0") ||
+                       !std::strcmp(route, "/download/0") || !std::strcmp(route, "/clip.torrent");
+    if (result >= 0 && !post && !length && (announce || clip || rutor)) {
+        const char *path = rutor ? MOVIAN_APP0 "/movian-rutor-ca.pem" :
+                           clip ? MOVIAN_APP0 "/movian-range-ca.pem" : MOVIAN_APP0 "/movian-retracker-ca.pem";
         ca.reset(input::read_bounded(path, 4096, cert.size));
         cert.data = ca.get();
         const CaData *list[] = {&cert};

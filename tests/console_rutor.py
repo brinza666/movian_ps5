@@ -2,13 +2,15 @@
 """Run on the LAN host with the unmodified RuTor plugin pointed at port 48645."""
 import hashlib
 from pathlib import Path
+import secrets
 import socket
+import ssl
 import sys
 
 from console_magnet import announce, seed
 
 
-def release_pages(descriptor):
+def release_pages(descriptor, redirect=False):
     # Minimal category and release markup consumed by RuTor.org 0.3.3.5.
     row = ('<tr class="gai"><td>Today</td><a href="/download/0">File</a>'
            '<a href="#">Info</a><a href="/release/0">Demo</a><td align="right">3 MB</td>'
@@ -22,7 +24,7 @@ def release_pages(descriptor):
     yield b'/top', top.encode()
     yield b'/top', top.encode()
     yield b'/release/0', details.encode()
-    if sys.argv[1:] == ['--redirect']:
+    if redirect:
         yield b'/download/0', None
         yield b'/clip.torrent', descriptor
     else:
@@ -45,29 +47,55 @@ if __name__ == '__main__':
     if sys.argv[1:] == ['--prepare']:
         Path('movian-picker-test.request').write_bytes(descriptor)
         sys.exit(0)
+    session = sys.argv[1:2] == ['--session']
+    if session:
+        context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+        context.load_cert_chain(*sys.argv[2:])
+        cookie = b'test=' + secrets.token_hex(16).encode()
     host = '192.168.10.115'
     with socket.create_server((host, 48645)) as site, socket.create_server((host, 48646)) as tracker, \
             socket.create_server((host, 48648)) as peer:
         site.settimeout(180)
         tracker.settimeout(120)
         peer.settimeout(20)
-        for path, body in release_pages(descriptor):
+        pages = list(release_pages(descriptor, session or sys.argv[1:] == ['--redirect']))
+        if session:
+            # First start sets the cookie. Stop and relaunch before opening Top again.
+            pages.insert(0, pages[0])
+        for index, (path, body) in enumerate(pages):
             conn, remote = site.accept()
+            if session:
+                conn.settimeout(8)
+                conn = context.wrap_socket(conn, server_side=True)
             with conn:
                 assert remote[0] == '192.168.10.238'
                 conn.settimeout(5)
                 with conn.makefile('rb') as request:
                     assert request.readline(4096).split()[:2] == [b'GET', path]
-                    while request.readline(4096).strip():
-                        pass
+                    received = []
+                    while line := request.readline(4096).strip():
+                        key, _, value = line.partition(b':')
+                        if key.lower() == b'cookie':
+                            received.extend(value.strip().split(b'; '))
+                extra = b''
+                if session:
+                    if index:
+                        assert cookie in received, 'session missing'
+                        print('session matched', flush=True)
+                    else:
+                        extra = b'Set-Cookie: ' + cookie + b'; Path=/; Max-Age=600; Secure; HttpOnly\r\n'
+                    if body is None:
+                        cookie = b'test=' + secrets.token_hex(16).encode()
+                        extra = b'Set-Cookie: ' + cookie + b'; Path=/; Max-Age=600; Secure\r\n'
+
                 if body is None:
                     conn.sendall(b'HTTP/1.1 302 Found\r\nConnection: close\r\n'
-                                 b'Location: /clip.torrent\r\nContent-Length: 0\r\n\r\n')
+                                 + extra + b'Location: /clip.torrent\r\nContent-Length: 0\r\n\r\n')
                     print(path, 302, flush=True)
                     continue
                 mime = b'application/x-bittorrent' if body == descriptor else b'text/html; charset=utf-8'
-                conn.sendall(b'HTTP/1.1 200 OK\r\nConnection: close\r\nContent-Type: %s\r\n'
-                             b'Content-Length: %d\r\n\r\n' % (mime, len(body)) + body)
+                conn.sendall(b'HTTP/1.1 200 OK\r\nConnection: close\r\nContent-Type: %s\r\n' % mime
+                             + extra + b'Content-Length: %d\r\n\r\n' % len(body) + body)
                 print(path, len(body), flush=True)
         announce(tracker, digest, len(wire), (48648,))
         conn, remote = peer.accept()

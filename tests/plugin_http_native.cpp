@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "plugin_http.hpp"
+#include "plugin_cookies.hpp"
 #include "diagnostics.hpp"
 #include <cassert>
 #include <cstdarg>
@@ -61,6 +62,33 @@ int sceHttpReadData(int,void *out,std::size_t size) {
 }
 }
 int main() {
+    movian::plugins::CookieJar jar{};
+    constexpr char site[] = "https://mirror.example/top";
+    char cookies[4096];
+    assert(jar.update(site, "Set-Cookie: a=1; Path=/; Max-Age=10\r\n"
+                            "set-cookie: b=2; Path=/clip; Secure\r\n", 100));
+    assert(jar.http_date("Tue, 29 Feb 2000 12:00:00 GMT") == 951825600);
+    assert(jar.http_date("Mon, 29 Feb 2100 12:00:00 GMT") == -1);
+    auto restored = jar;
+    for (auto other : {"http://mirror.example/", "https://mirror.example:444/",
+                       "https://mirror.example.other/", "https://mirror.example@other/"}) {
+        restored.header(other, cookies, 101);
+        assert(!*cookies);
+    }
+    restored.header("https://mirror.example/clip?t", cookies, 101);
+    assert(!std::strcmp(cookies, "a=1; b=2"));
+    restored.header("https://mirror.example/clips", cookies, 101);
+    assert(!std::strcmp(cookies, "a=1"));
+    assert(restored.prune(110));
+    restored.header(site, cookies, 110);
+    assert(!*cookies);
+    assert(restored.update(site, "Set-Cookie: b=gone; Path=/clip; Max-Age=0", 111));
+    restored.header("https://mirror.example/clip", cookies, 111);
+    assert(!*cookies);
+    assert(!restored.update(site, "Set-Cookie: x=1; Domain=other.example", 111));
+    assert(restored.update(site, "Set-Cookie: x=1; Expires=Thu, 01 Jan 1970 00:00:00 GMT", 111));
+    restored.header(site, cookies, 111);
+    assert(!*cookies);
     using movian::plugins::remote_torrent_url;
     const std::string magnet = "magnet:?xt=urn:btih:0123456789012345678901234567890123456789&dn=A%20B";
     for (auto prefix : {"", "torrent:", "torrent:browse:", "torrent:video:"}) {

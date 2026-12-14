@@ -4,6 +4,7 @@
 #include "paths.hpp"
 #include "fs.hpp"
 #include "plugin_http.hpp"
+#include "plugin_cookies.hpp"
 #include "torrent.hpp"
 #include "input_file.hpp"
 #include "settings.hpp"
@@ -54,8 +55,6 @@ void install_html(duk_context *ctx);
 namespace
 {
 constexpr char kinozal_id[] = "KinoZal.TV";
-char g_kinozal_cookie[512]{};
-char g_kinozal_origin[264]{};
 
 void erase(char *data, std::size_t length)
 {
@@ -326,7 +325,7 @@ bool store_path(char *path, std::size_t capacity, const char *id, const char *na
     return written > 0 && static_cast<std::size_t>(written) < capacity;
 }
 
-bool write_atomic(const char *path, const char *data, std::size_t size)
+bool write_plugin_file(const char *path, const char *data, std::size_t size, bool private_file)
 {
     char folder[256];
     copy_text(folder, sizeof folder, path);
@@ -338,15 +337,27 @@ bool write_atomic(const char *path, const char *data, std::size_t size)
     mkdir(folder, 0777);
     char tmp[264];
     std::snprintf(tmp, sizeof tmp, "%s.tmp", path);
-    auto *file = std::fopen(tmp, "wb");
-    if (!file)
-        return false;
+    std::FILE *file;
+    if (private_file) {
+        const int fd = ::open(tmp, O_WRONLY | O_CREAT | O_TRUNC | O_NOFOLLOW, 0600);
+        if (fd < 0) return false;
+        file = fdopen(fd, "wb");
+        if (!file) ::close(fd);
+    } else {
+        file = std::fopen(tmp, "wb");
+    }
+    if (!file) return false;
     const bool written = std::fwrite(data, 1, size, file) == size;
     const bool closed = std::fclose(file) == 0;
     if (written && closed && std::rename(tmp, path) == 0)
         return true;
     std::remove(tmp);
     return false;
+}
+
+bool write_atomic(const char *path, const char *data, std::size_t size)
+{
+    return write_plugin_file(path, data, size, false);
 }
 
 bool torrent_cache_path(const char *plugin_id, char *path, std::size_t capacity)
@@ -460,20 +471,39 @@ duk_ret_t load_option(duk_context *ctx)
     return 1;
 }
 
-void attach_session(const char *id, const char *url, Header *headers, int &count)
+int session_request(const char *id, const char *url, bool post, Header *headers, int count,
+                    const char *payload, std::size_t length, char *body, std::size_t capacity,
+                    HttpResponse &response)
 {
-    const auto origin_length = std::strlen(g_kinozal_origin);
-    if (g_kinozal_cookie[0] && !std::strcmp(id, kinozal_id) &&
-        !strncasecmp(url, g_kinozal_origin, origin_length) &&
-        (url[origin_length] == 0 || url[origin_length] == '/' || url[origin_length] == '?'))
-    {
-        int kept = 0;
-        for (int i = 0; i < count; ++i)
-            if (strcasecmp(headers[i].name, "Cookie"))
-                headers[kept++] = headers[i];
-        headers[kept++] = {"Cookie", g_kinozal_cookie};
-        count = kept;
+    if (std::strncmp(url, "https://", 8) || !storage::valid_id(id))
+        return http_request(url, post, headers, count, payload, length, body, capacity, response);
+    char path[256];
+    std::snprintf(path, sizeof path, "%s/%s.stores/httpcookies", installed_dir, id);
+    auto *jar = static_cast<CookieJar *>(std::calloc(1, sizeof(CookieJar)));
+    if (!jar) return -1;
+    if (auto *file = std::fopen(path, "rb")) {
+        if (std::fread(jar, sizeof *jar, 1, file) != 1 || std::fgetc(file) != EOF)
+            *jar = {};
+        std::fclose(file);
     }
+    const auto now = time(nullptr);
+    bool changed = jar->prune(now);
+    char cookies[4096]{};
+    bool explicit_cookie = false;
+    for (int i = 0; i < count; ++i)
+        if (!strcasecmp(headers[i].name, "Cookie")) explicit_cookie = true;
+    if (!explicit_cookie) {
+        jar->header(url, cookies, now);
+        if (*cookies) headers[count++] = {"Cookie", cookies};
+    }
+    const int rc = http_request(url, post, headers, count, payload, length, body, capacity, response);
+    if (!rc) changed |= jar->update(url, response.headers, time(nullptr));
+    if (changed && !write_plugin_file(path, reinterpret_cast<const char *>(jar), sizeof *jar, true))
+        diagnostics::record("http", "cookie store write failed");
+    erase(cookies, sizeof cookies);
+    erase(reinterpret_cast<char *>(jar), sizeof *jar);
+    std::free(jar);
+    return rc;
 }
 
 duk_ret_t request_http(duk_context *ctx)
@@ -504,7 +534,6 @@ duk_ret_t request_http(duk_context *ctx)
     duk_memory_functions mem{};
     duk_get_memory_functions(ctx, &mem);
     auto &budget = *static_cast<PluginBudget *>(mem.udata);
-    attach_session(budget.plugin_id, url, headers, count);
     if (budget.requests++ >= 4 || monotonic_ms() >= budget.deadline)
         return duk_error(ctx, DUK_ERR_RANGE_ERROR, "Plugin HTTP request limit reached");
     constexpr std::size_t capacity = 1024 * 1024;
@@ -512,7 +541,7 @@ duk_ret_t request_http(duk_context *ctx)
     const duk_idx_t buffer = duk_get_top_index(ctx);
     HttpResponse response;
     const auto started = monotonic_ms();
-    const int rc = http_request(url, post, headers, count, payload, length, body, capacity, response);
+    const int rc = session_request(budget.plugin_id, url, post, headers, count, payload, length, body, capacity, response);
     const auto elapsed = monotonic_ms() - started;
     budget.deadline += elapsed;
     if (!std::strcmp(budget.plugin_id, kinozal_id))
@@ -824,12 +853,7 @@ bool install(const char *path, char *error, int capacity) noexcept
 
 bool uninstall(const Plugin &plugin, char *error, int capacity) noexcept
 {
-    if (!storage::remove_plugin(plugin.id, plugin.archive, error, capacity)) return false;
-    if (!std::strcmp(plugin.id, kinozal_id)) {
-        erase(g_kinozal_cookie, sizeof g_kinozal_cookie);
-        erase(g_kinozal_origin, sizeof g_kinozal_origin);
-    }
-    return true;
+    return storage::remove_plugin(plugin.id, plugin.archive, error, capacity);
 }
 
 bool open(const Plugin &plugin, const char *url, Page &page, char *error, int capacity) noexcept
@@ -910,10 +934,8 @@ bool fetch_torrent(const Plugin &plugin, const char *url) noexcept
     for (int hop = 0; body && hop < 4; ++hop)
     {
         Header headers[1];
-        int count = 0;
-        attach_session(plugin.id, current, headers, count);
         HttpResponse response;
-        if (http_request(current, false, headers, count, nullptr, 0, body, limit, response)) break;
+        if (session_request(plugin.id, current, false, headers, 0, nullptr, 0, body, limit, response)) break;
         if (response.status == 200)
         {
             ok = torrent::inspect_bytes(body, response.length, metadata) &&
@@ -1234,32 +1256,27 @@ bool kinozal_login(const char *origin, const char *username, const char *passwor
     char url[288], referer[266];
     std::snprintf(url, sizeof url, "%s/takelogin.php", selected);
     std::snprintf(referer, sizeof referer, "%s/", selected);
-    const Header headers[] = {{"Content-Type", "application/x-www-form-urlencoded"},
-                              {"Referer", referer}, {"Origin", selected}};
+    Header headers[4] = {{"Content-Type", "application/x-www-form-urlencoded"},
+                         {"Referer", referer}, {"Origin", selected}};
+#ifdef MOVIAN_HAVE_DUKTAPE
+    const int rc = body ? session_request(kinozal_id, url, true, headers, 3, form,
+#else
     const int rc = body ? http_request(url, true, headers, 3, form,
+#endif
                                       static_cast<std::size_t>(out - form), body, limit, response) : -1;
     erase(form, sizeof form);
     std::free(body);
     char uid[256]{}, pass[256]{};
     const bool ok = rc >= 0 && response.status >= 200 && response.status < 400 &&
                     find_cookie(response.headers, "uid", uid, sizeof uid) &&
-                    find_cookie(response.headers, "pass", pass, sizeof pass) &&
-                    std::strlen(uid) + std::strlen(pass) + 3 <= sizeof g_kinozal_cookie;
-    if (ok)
-    {
-        copy_text(g_kinozal_origin, sizeof g_kinozal_origin, selected);
-        const auto size = std::strlen(uid);
-        std::memcpy(g_kinozal_cookie, uid, size);
-        std::memcpy(g_kinozal_cookie + size, "; ", 2);
-        std::memcpy(g_kinozal_cookie + size + 2, pass, std::strlen(pass) + 1);
-    }
-    else if (rc < 0)
+                    find_cookie(response.headers, "pass", pass, sizeof pass);
+    if (!ok && rc < 0)
         copy_text(error, capacity, "KinoZal.TV login connection failed");
-    else if (response.status == 429)
+    else if (!ok && response.status == 429)
         copy_text(error, capacity, "KinoZal.TV rate limited the login (HTTP 429)");
-    else if (response.status == 403)
+    else if (!ok && response.status == 403)
         copy_text(error, capacity, "KinoZal.TV blocked the login request (HTTP 403)");
-    else
+    else if (!ok)
         copy_text(error, capacity, "KinoZal.TV did not accept the login");
     diagnostics::record("KinoZal.TV", "login status=%d result=%#x authenticated=%d",
                         response.status, static_cast<unsigned>(rc), ok);

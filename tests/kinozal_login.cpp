@@ -1,5 +1,6 @@
 #include "plugins.hpp"
 #include "plugin_http.hpp"
+#include "plugin_cookies.hpp"
 
 #include <cassert>
 #include <cstring>
@@ -43,6 +44,15 @@ int main()
     assert(kinozal_login_origin(origin));
     assert(!std::strcmp(origin, "https://mirror.example"));
     assert(kinozal_login(origin, "test", "a&b", error, sizeof error) && requests == 1);
+    const auto path = std::filesystem::path(settings).parent_path() / "KinoZal.TV.stores/httpcookies";
+    assert((std::filesystem::status(path).permissions() & std::filesystem::perms::others_read)
+           == std::filesystem::perms::none);
+    CookieJar jar{};
+    std::ifstream saved(path, std::ios::binary);
+    assert(saved.read(reinterpret_cast<char *>(&jar), sizeof jar));
+    char cookies[4096];
+    jar.header("https://mirror.example/download/0", cookies, time(nullptr));
+    assert(!std::strcmp(cookies, "uid=1; pass=fixture"));
     set("domainx", "other.example");
     assert(!kinozal_login(origin, "test", "a&b", error, sizeof error) && requests == 1);
     set("domainx", "mirror.example@other.example");
