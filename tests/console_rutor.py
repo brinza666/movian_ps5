@@ -96,7 +96,7 @@ if __name__ == '__main__':
                         print('session matched', flush=True)
                     else:
                         extra = b'Set-Cookie: ' + cookie + b'; Path=/; Max-Age=600; Secure; HttpOnly\r\n'
-                        extra += b'Set-Cookie: ' + scoped + b' \t; Path=/download \t; Max-Age=600 ; Secure\r\n'
+                        extra += b'Set-Cookie: ' + scoped + b' \t; Path=/download \t; Expires=Tue, 19-Jan-2038 03:14:07 GMT ; Secure\r\n'
                         extra += b'Set-Cookie: ' + short + b'; Path=/; Max-Age=1; Secure\r\n'
                     if body is None:
                         cookie = b'test=' + secrets.token_hex(16).encode()

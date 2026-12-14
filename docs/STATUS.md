@@ -1,5 +1,49 @@
 # Status
 
+## 2026-12-14 - Cycle 8, RuTor redirect and legacy cookie expiry
+
+Clean 56cb9db already had root-relative redirects and the ecd2d45
+post-lift result (UDP 42000 and TCP 40000/42000 denied, discovery off).
+WSL M7 7.0.273 installedplugins/rutorm.zip JS passes the torrent URL
+to torrent:browse:. Desktop cookie date handling remains unobserved.
+
+Standalone C++20 plugin_http_native failed to store a DD-Mon-YYYY
+Expires cookie. Added that date format with the existing UTC validation.
+Retest passed including expiry at the exact second and invalid leap day.
+Full movian-build.cmd PASS 08:21:30 local, unzip -tq OK. SHA-256
+
+- Prior eboot 8f47d70154979f51592d00de48b7ada72fe2673fc55ec6e87ff862a98ad3dd19
+- Prior ZIP c60400957262bdf40610e66e2df912a1d3ae9938ea624e811309be774aea3fc5
+- Tested eboot 49c8807641b8da17c9405980344f63c354a6cba5a11c24c9cf79488af2a72378
+- Tested ZIP 4153459d0f34c56cbc0fb5c267855e68a2cc79aa578e94c8eb6ca07fb4db50cb
+
+PS5Upload MCP only, PPSA99456 job 88a4209c. files_hash matched
+8465431 bytes CRC32 952433899. Launch calls returned 502 and klog
+gave no matching lines. processes_list confirmed PID 132, full stop,
+PID 133. DNS ntoa=0. C7 fixture profile, installed RuTor.org and
+Windows tests/console_rutor.py --session on controlled HTTPS.
+RP session 31 Home L1 Up Up R3 opened /top, jar 24832 bytes. Repeated
+after restart then Down Cross Cross Cross. All five session checks passed.
+The one-second cookie expired. Only /download/0 received the legacy
+Expires cookie ahead of the root cookie. The 302 rotated the root cookie
+and /clip.torrent returned 447 bytes. movian-ps5.log rows 16/16/1.
+RP 0.18 and in-app frame 1424 hash 3d9076b4 showed three files.
+
+Down Cross selected shared/seeded.mp4. Tracker 200, 162 blocks served.
+remote-diagnostics.log recorded first HEVC hardware frame 1920x1080
+at 12766063 ms (torrent already complete), 11 verified pieces at
+12766102, picture after automatic 3 s seek at 12767083 and stereo
+PCM 48000 Hz at 12767085. Audio drain submitted 232063, dropped 56705.
+RP 0.19 age 60 ms and in-app frame 2288 hash 0f9dd395 showed test bars.
+E:\ps5-tools\logs\scope-c8 holds peer.out, eboot.bin and PNGs.
+
+Restored fixture HTTP domain, removed staged CA, picker and domain0.
+While stopped saved download0.dat.fixture-c8-0824 and restored original
+download0.dat. PID 134 Home confirmed by RP 0.29 and frame 384 hash
+965babab. RP stopped. List and Home copy calls returned 502 but downloads
+showed the expected screens. Live account login, keyring restoration
+and playback before transfer completion remain unverified in this run.
+
 ## 2026-12-14 - Cycle 7, RuTor root-relative 302 and padded cookies
 
 Clean a86249a already included the redirect and ecd2d45 bind results

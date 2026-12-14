@@ -65,6 +65,14 @@ int main() {
     movian::plugins::CookieJar jar{};
     constexpr char site[] = "https://mirror.example/top";
     char cookies[4096];
+    movian::plugins::CookieJar dated{};
+    assert(dated.update(site, "Set-Cookie: legacy=1; Expires=Thu, 01-Jan-1970 00:02:00 GMT", 100));
+    auto reloaded = dated;
+    reloaded.header(site, cookies, 119);
+    assert(!std::strcmp(cookies, "legacy=1"));
+    reloaded.header(site, cookies, 120);
+    assert(!*cookies);
+    assert(dated.http_date("Wed, 29-Feb-2023 00:00:00 GMT") == -1);
     assert(jar.update(site, "Set-Cookie: a=1; Path=/; Max-Age=10\r\n"
                             "set-cookie: b=2; Path=/clip; Secure\r\n", 100));
     assert(jar.http_date("Tue, 29 Feb 2000 12:00:00 GMT") == 951825600);

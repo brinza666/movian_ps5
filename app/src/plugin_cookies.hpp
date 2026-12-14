@@ -74,8 +74,11 @@ struct CookieJar {
     static std::int64_t http_date(const char *text) {
         char month[4]{}, zone[4]{};
         int day, year, h, m, s;
-        if (std::sscanf(text, "%*3s, %2d %3s %4d %2d:%2d:%2d %3s",
-                        &day, month, &year, &h, &m, &s, zone) != 7 ||
+        // Legacy Set-Cookie dates use DD-Mon-YYYY.
+        if ((std::sscanf(text, "%*3s, %2d %3s %4d %2d:%2d:%2d %3s",
+                        &day, month, &year, &h, &m, &s, zone) != 7 &&
+            std::sscanf(text, "%*3s, %2d-%3s-%4d %2d:%2d:%2d %3s",
+                        &day, month, &year, &h, &m, &s, zone) != 7) ||
             std::strcmp(zone, "GMT") || year < 1601 || h < 0 || h > 23 ||
             m < 0 || m > 59 || s < 0 || s > 59) return -1;
         constexpr char months[] = "JanFebMarAprMayJunJulAugSepOctNovDec";
