@@ -25,6 +25,7 @@
 #include "paths.hpp"
 #include "player.hpp"
 #include "plugins.hpp"
+#include "plugin_http.hpp"
 #include "settings.hpp"
 #include "settings_menu.hpp"
 #include "torrent.hpp"
@@ -1812,15 +1813,6 @@ void draw_placeholder(screen::Canvas &c, Place place) noexcept
     c.text(80.f, 640.f, g_status, font::mono_medium, 20, Color::green);
 }
 
-const char *remote_torrent_url(const char *uri) noexcept
-{
-    if (std::strncmp(uri, "torrent:", 8)) return nullptr;
-    auto *url = uri + 8;
-    if (!std::strncmp(url, "browse:", 7)) url += 7;
-    else if (!std::strncmp(url, "video:", 6)) url += 6;
-    return !std::strncmp(url, "https://", 8) || !std::strncmp(url, "http://", 7) ? url : nullptr;
-}
-
 void *load_plugin_page(void *userdata) noexcept
 {
     auto &job = *static_cast<PluginJob *>(userdata);
@@ -1828,8 +1820,8 @@ void *load_plugin_page(void *userdata) noexcept
     {
     case PluginJob::Action::torrent:
     {
-        const bool magnet = !std::strncmp(job.url, "magnet:", 7);
-        const auto *url = magnet ? job.url : remote_torrent_url(job.url);
+        const auto *url = plugins::remote_torrent_url(job.url);
+        const bool magnet = url && !std::strncmp(url, "magnet:", 7);
         job.success = url && plugins::fetch_torrent(job.plugin, url);
         if (!job.success) copy_text(job.error, sizeof job.error, magnet ?
             "Could not resolve magnet via tracker" : "Could not fetch torrent descriptor");
@@ -2019,7 +2011,7 @@ bool finish_plugin_page() noexcept
             g_plugin_selection[job.target] = 0;
         int remote = 0;
         for (int i = 0; i < job.page.count; ++i)
-            if (remote_torrent_url(job.page.items[i].url)) ++remote;
+            if (plugins::remote_torrent_url(job.page.items[i].url)) ++remote;
         char event[96];
         snprintf(event, sizeof event, "Plugin page depth=%d rows=%d selected=%d remote_torrents=%d",
                  g_plugin_depth, job.page.count, job.page.count ? g_plugin_selection[job.target] + 1 : 0, remote);
@@ -2371,7 +2363,7 @@ void update_plugins(unsigned pressed) noexcept
                  prefix && !std::strncmp(item.url, g_installed_plugins[g_active_plugin].id, prefix) &&
                  !std::strncmp(item.url + prefix, ":torrent:", 9))
             open_plugin_page(item.url);
-        else if (!std::strncmp(item.url, "magnet:", 7) || remote_torrent_url(item.url))
+        else if (plugins::remote_torrent_url(item.url))
             open_plugin_job(PluginJob::Action::torrent, item.url, true);
         else if (!std::strncmp(item.url, "torrent:", 8))
             open_local_torrent_uri(item.url);
@@ -2727,7 +2719,7 @@ bool probe_metainfo_plugin(const char *archive, const char *id) noexcept
     }
     if (!std::strcmp(id, "movian-remote-test"))
     {
-        const auto *url = remote_torrent_url(item.url);
+        const auto *url = plugins::remote_torrent_url(item.url);
         if (!url || std::strcmp(url, "http://192.168.10.115:48645/shared.torrent") ||
             !plugins::fetch_torrent(plugin, url)) return false;
     }

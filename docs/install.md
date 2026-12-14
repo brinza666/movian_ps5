@@ -11,7 +11,7 @@ produced by the archived trees. Treat them as obsolete.
 
 ## Console prerequisites
 
-- Firmware with a working jailbreak (this house: Relapse → kstuff → etaHEN)
+- Firmware with a working jailbreak (this house: firmware 4.03, autoloader → kstuff-ng → optional etaHEN, see docs/DEPLOY.md)
 - [ShadowMountPlus](https://github.com/drakmor/ShadowMountPlus)
 - FTP (ftpsrv **2121** or etaHEN FTP)
 

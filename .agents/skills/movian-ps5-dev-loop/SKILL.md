@@ -11,7 +11,7 @@ Use [ps5upload-ops](../ps5upload-ops/SKILL.md) for client setup, tool arguments,
 ## Three guardrails
 
 1. Bare connects to 192.168.10.238:9021 that close without sending bytes (nc -z, /dev/tcp, Test-NetConnection, port-check, MOVIAN_DOCTOR_PROBE_9021=1) wedge the stock elfldr (ps5upload #344/#345). Real payload sends that stream an ELF and then half-close are allowed; prefer PS5Upload payloads_send. Use ps5upctl elfldr health for loader health.
-2. Check `processes_list` or `ps5upctl pm processes` first. Never start `etaHEN_2.5B.bin` while `kstuff.elf` runs.
+2. Check `processes_list` or `ps5upctl pm processes` first. etaHEN is allowed, only in the documented order (docs/DEPLOY.md, "etaHEN with kstuff-ng": kstuff-ng and elfldr already running, /data/etaHEN/no_kstuff present, no second kstuff.elf or elfldr.elf, no game running).
 3. Keep destructive tests on `PPSA99456`. Preserve `PPSA99455`, unrelated titles, saves and system partitions. Keep commits local. Never force-push.
 
 ## Start with one acceptance test
@@ -105,7 +105,7 @@ Record branch, starting revision, changed paths, package and binary hashes, host
 
 ## Development mode (owner decision 2026-12-14)
 
-See "Development mode" in AGENTS.md: speed first, game app category (applicationCategoryType 0), do whatever unblocks testing, upstream Movian source may be consulted and reused with license notices. Only the four absolute guardrails stay: no bare connects to 192.168.10.238:9021 that close without bytes (real payload sends are fine), no etaHEN_2.5B.bin while kstuff.elf runs, tests and deploys scoped to PPSA99456 (never PPSA99455), never push to GitHub automatically.
+See "Development mode" in AGENTS.md: speed first, game app category (applicationCategoryType 0), do whatever unblocks testing, upstream Movian source may be consulted and reused with license notices. Only the four absolute guardrails stay: no bare connects to 192.168.10.238:9021 that close without bytes (real payload sends are fine), etaHEN only in the documented order (docs/DEPLOY.md "etaHEN with kstuff-ng"), tests and deploys scoped to PPSA99456 (never PPSA99455), never push to GitHub automatically.
 
 ### SEEING THE SCREEN
 

@@ -61,6 +61,16 @@ int sceHttpReadData(int,void *out,std::size_t size) {
 }
 }
 int main() {
+    using movian::plugins::remote_torrent_url;
+    const std::string magnet = "magnet:?xt=urn:btih:0123456789012345678901234567890123456789&dn=A%20B";
+    for (auto prefix : {"", "torrent:", "torrent:browse:", "torrent:video:"}) {
+        const auto item = prefix + magnet;
+        assert(remote_torrent_url(item.c_str()) == magnet);
+    }
+    assert(!remote_torrent_url("torrent:browse:file:///local.torrent"));
+    assert(!remote_torrent_url("https://example.org/video"));
+    assert(!std::strcmp(remote_torrent_url("torrent:video:https://example.org/a.torrent"),
+                        "https://example.org/a.torrent"));
     movian::plugins::HttpResponse redirect{};
     char url[64] = "https://mirror.example:443/download/0";
     redirect.status = 302;

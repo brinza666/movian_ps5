@@ -16,7 +16,7 @@ Use installed WSL desktop Movian and REA observations for behavior. Record the b
 Building and rebuilding are always allowed and expected. The owner authorizes all PS5Upload MCP, HTTP API and CLI operations needed on `192.168.10.238`, including payloads, deployment, app lifecycle, remote shell, logs, screenshots and controller input.
 
 1. Never open a connection to 192.168.10.238:9021 that closes without sending bytes. Port checks like Test-NetConnection, nc -z and /dev/tcp wedge the stock elfldr permanently (ps5upload #344/#345, per ps5upctl). Real payload sends that stream an ELF and then half-close are allowed; prefer PS5Upload payloads_send.
-2. Check `processes_list` or `ps5upctl pm processes` before launching payloads. Never start `etaHEN_2.5B.bin` while `kstuff.elf` runs.
+2. Check `processes_list` or `ps5upctl pm processes` before launching payloads. etaHEN is allowed, only in the documented order (docs/DEPLOY.md, "etaHEN with kstuff-ng": kstuff-ng and elfldr already running, /data/etaHEN/no_kstuff present, no second kstuff.elf or elfldr.elf, no game running).
 3. Scope destructive tests to `PPSA99456`. Preserve production `PPSA99455`, unrelated titles, saves and system partitions. Keep commits local and never force-push.
 
 ## Skills and layout
@@ -65,7 +65,7 @@ DEVELOPMENT MODE (owner decision 2026-12-14; it outranks every softer or older c
 - Real Movian source: Movian is open source (GPL). You may consult and reuse upstream Movian source (andoma/movian); keep license notices (GPL headers, NOTICE.md, docs/CREDITS.md). The old black-box-only rule is dropped.
 ABSOLUTE GUARDRAILS (owner, unchanged by development mode):
 - Never open a connection to 192.168.10.238:9021 that closes without sending bytes. Port checks like Test-NetConnection, nc -z and /dev/tcp wedge the stock elfldr permanently (ps5upload #344/#345, per ps5upctl). Real payload sends that stream an ELF and then half-close are allowed; prefer PS5Upload payloads_send.
-- Never launch etaHEN_2.5B.bin while kstuff.elf runs.
+- etaHEN is allowed, only in the documented order (docs/DEPLOY.md, "etaHEN with kstuff-ng": kstuff-ng and elfldr already running, /data/etaHEN/no_kstuff present, no second kstuff.elf or elfldr.elf, no game running).
 - Keep all tests and deploys scoped to PPSA99456; never touch PPSA99455.
 - Never push to GitHub automatically.
 
@@ -100,5 +100,5 @@ Ways to observe the app (Remote Play frame, STPP mirror from WSL Movian, klog an
 
 The three guardrails in "Authority and three guardrails" stay in force unchanged:
 1. Never open a connection to 192.168.10.238:9021 that closes without sending bytes. Port checks like Test-NetConnection, nc -z and /dev/tcp wedge the stock elfldr permanently (ps5upload #344/#345, per ps5upctl). Real payload sends that stream an ELF and then half-close are allowed; prefer PS5Upload payloads_send.
-2. Check `processes_list` or `ps5upctl pm processes` before launching payloads. Never start `etaHEN_2.5B.bin` while `kstuff.elf` runs.
+2. Check `processes_list` or `ps5upctl pm processes` before launching payloads. etaHEN is allowed, only in the documented order (docs/DEPLOY.md, "etaHEN with kstuff-ng": kstuff-ng and elfldr already running, /data/etaHEN/no_kstuff present, no second kstuff.elf or elfldr.elf, no game running).
 3. Scope destructive tests to `PPSA99456`. Preserve production `PPSA99455`, unrelated titles, saves and system partitions. Keep commits local and never force-push.

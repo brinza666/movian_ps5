@@ -96,10 +96,15 @@ if __name__ == "__main__":
     assert multi.hex() == "a5563dc336978e0e2195a4ee313a7e6259b4df75"
     damaged = large[:-2] + b"ye"
     # Optional second argument generates the plugin ZIP instead of testing direct peers.
+    # --browse installs a distinct service for manual selection in the Plugins tab.
+    browse = sys.argv[-1] == "--browse"
+    if browse:
+        sys.argv.pop()
     plugin = len(sys.argv) >= 3
     if plugin:
+        plugin_id = "wrapped-magnet-test" if browse else "movian-magnet-test"
         with zipfile.ZipFile(sys.argv[2], "w") as archive:
-            archive.writestr("plugin.json", '{"id":"movian-magnet-test","type":"javascript","apiversion":2,'
+            archive.writestr("plugin.json", '{"id":"' + plugin_id + '","type":"javascript","apiversion":2,'
                              '"file":"plugin.js","title":"Magnet test","version":"1.0.0"}')
             archive.writestr("plugin.js", """
 require('movian/service').create('Magnet test', 'movian-magnet-test:open', 'video', true);
@@ -107,7 +112,7 @@ var page = require('movian/page');
 new page.Route('movian-magnet-test:open', function (page) {
     page.appendItem('magnet:?xt=urn:btih:a5563dc336978e0e2195a4ee313a7e6259b4df75&tr=http%3A%2F%2F192.168.10.115%3A48646%2Fannounce', 'directory', {title:'Shared'});
 });
-""")
+""".replace("movian-magnet-test", plugin_id).replace("'magnet:", "'torrent:browse:magnet:" if browse else "'magnet:"))
     host = "192.168.10.115"
     with socket.create_server((host, 48645)) as server, socket.create_server((host, 48646)) as tracker, \
             socket.create_server((host, 48647)) as bad, socket.create_server((host, 48648)) as good:

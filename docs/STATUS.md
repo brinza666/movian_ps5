@@ -1,5 +1,51 @@
 # Status
 
+## 2026-12-14 - Wrapped plugin magnets and RuTor redirect regression
+
+Phase 3/4, SPEC 2/3 on test/native-playback from cd1d8c7. The redirect
+already landed in that commit. The UI now uses one plugin URL parser for
+selection, counts and background fetch. Bare magnets and magnets inside
+torrent:, torrent:browse: and torrent:video: reach the tracker resolver.
+Local file routes still fall through. Reference M7 7.0.273 evidence below
+(/tmp/m7-c9.6SceYn, navigator and MAGNET at 23:59:24.199) covers bare
+magnets. Installed rutorm.zip RuTor.org.js line 646 uses torrent:browse:
+for downloads. Wrapped magnet behavior on desktop remains unverified.
+
+Standalone C++20 plugin_http_native passed redirects and all four magnet
+forms. Full movian-build.cmd self-check+build passed 07:20:33, unzip -tq OK.
+SHA-256 before and after the build follows.
+
+- Prior eboot 4ee9b0ce74f02b1167b334dff46fafe2c3399e7e17639b3c739a26dfd7603981
+- Prior ZIP 8dcdd13946c4ca59f655caa807460f9c54af767a46e1f3e844ee2c1109c31a18
+- Tested eboot 210ce50907f77686a73498a6944c42a05e5f5c7bfc8e85adf1263a5d8b913ca0
+- Tested ZIP f2ac32f449d8376c4029981693b4834fc0a0e0fa4945c63765712acc1d4698fc
+
+PS5Upload MCP only, PPSA99456. jobs_wait reported ava1_refused_0 for
+the eboot, picker and magnet ZIP. Installed eboot 8459047 bytes CRC32
+3776556281 matched the host. Both launches returned 502 but focus and
+fresh frames confirmed new PIDs. DNS ntoa=0, no useful EXEC in klog.
+Evidence under E:\ps5-tools\logs\c2wrap and sandbox download0.
+
+- PID 102, RP 22. Repeated the RuTor.org 0.3.3.5 LAN recipe below with
+  console_rutor.py --redirect. peer.out shows /top twice, /release/0,
+  /download/0 302, /clip.torrent 447 bytes and 162 blocks. RP 0.34 showed
+  three files. Down Cross played shared/seeded.mp4 at 1797229350.
+  remote-diagnostics.log recorded HEVC 1920x1080 and 48 kHz stereo PCM
+  at 9082387 ms, 11 verified pieces at 9082419 and picture after seek
+  to 3 s at 9083423. RP 0.39 age 67 ms and frame 3096 dd6c3317
+  (redirect.png) showed color bars. Removed LAN override and picker.
+- PID 103. Ran tests/console_magnet.py build/movian-shared-test.request
+  wrapped-magnet-test.zip app/assets/hevc-test.mp4 --browse on Windows.
+  Copied ZIP into plugins-v23 before launch. Home L1 Up Up Up R3 Cross
+  selected torrent:browse:magnet: via Magnet test. mag.out shows damaged
+  then correct metadata, two verified announces and all 162 blocks.
+  RP 0.61 showed three files. Down Cross played seeded.mp4, verified
+  download in movian-ps5.log at 1797229444. Frame 1768 6d573061
+  (movian-frame.png) showed HW HEVC at 0:01 and RP 0.66 age 74 ms
+  showed playback ended at 0:05. Removed temporary plugin and its
+  descriptor, stopped RP. Controlled tracker only. Next P1 checks remain
+  a live site's magnet and authenticated descriptor across restart.
+
 ## 2026-12-14 - RuTor 302 playback and live search, stream and seek on PPSA99456
 
 Phase 3/4, SPEC 2/3, test/native-playback from 94a058b. This closes the

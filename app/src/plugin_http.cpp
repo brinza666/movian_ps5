@@ -43,6 +43,17 @@ int sceHttpReadData(int, void *, std::size_t);
 
 namespace movian::plugins
 {
+const char *remote_torrent_url(const char *uri) noexcept
+{
+    if (!std::strncmp(uri, "magnet:", 7)) return uri;
+    if (std::strncmp(uri, "torrent:", 8)) return nullptr;
+    auto *url = uri + 8;
+    if (!std::strncmp(url, "browse:", 7)) url += 7;
+    else if (!std::strncmp(url, "video:", 6)) url += 6;
+    if (!std::strncmp(url, "magnet:", 7)) return url;
+    return !std::strncmp(url, "https://", 8) || !std::strncmp(url, "http://", 7) ? url : nullptr;
+}
+
 bool torrent_redirect(char *url, std::size_t capacity, const HttpResponse &response) noexcept
 {
     switch (response.status)
