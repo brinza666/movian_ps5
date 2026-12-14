@@ -52,6 +52,8 @@ if __name__ == '__main__':
         context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
         context.load_cert_chain(*sys.argv[2:])
         cookie = b'test=' + secrets.token_hex(16).encode()
+        scoped = b'test=' + secrets.token_hex(16).encode()
+        short = b'brief=' + secrets.token_hex(16).encode()
     host = '192.168.10.115'
     with socket.create_server((host, 48645)) as site, socket.create_server((host, 48646)) as tracker, \
             socket.create_server((host, 48648)) as peer:
@@ -84,10 +86,14 @@ if __name__ == '__main__':
                 extra = b''
                 if session:
                     if index:
-                        assert cookie in received, 'session missing'
+                        expected = [scoped, cookie] if path == b'/download/0' else [cookie]
+                        assert [v for v in received if v.startswith(b'test=')] == expected, 'session scope or order'
+                        assert short not in received, 'expired cookie survived restart'
                         print('session matched', flush=True)
                     else:
                         extra = b'Set-Cookie: ' + cookie + b'; Path=/; Max-Age=600; Secure; HttpOnly\r\n'
+                        extra += b'Set-Cookie: ' + scoped + b'; Path=/download; Max-Age=600; Secure\r\n'
+                        extra += b'Set-Cookie: ' + short + b'; Path=/; Max-Age=1; Secure\r\n'
                     if body is None:
                         cookie = b'test=' + secrets.token_hex(16).encode()
                         extra = b'Set-Cookie: ' + cookie + b'; Path=/; Max-Age=600; Secure\r\n'

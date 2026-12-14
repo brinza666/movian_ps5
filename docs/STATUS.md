@@ -1,5 +1,53 @@
 # Status
 
+## 2026-12-14 - RuTor HTTPS cookie order across restart and root-relative 302
+
+Clean test/native-playback ca3529b already contained cd1d8c7 (302) and
+ecd2d45 (post-lift UDP 42000 and TCP 40000/42000 denied). Discovery stays
+off. Checked WSL showtime 7.0.273 installedplugins/rutorm.zip,
+RuTor.org.js lines 199, 646 and 875 for domain0 and torrent:browse:.
+Cookie order is a native decision, unverified on desktop. In
+app/src/plugin_cookies.hpp send longer matching paths first, preserving
+slot order on ties. A site-wide cookie previously preceded a later
+same-name download cookie.
+
+Standalone C++20 tests/plugin_http_native.cpp passed including expiry,
+scope, ordering and redirects. Full movian-build.cmd self-check+build
+passed at 08:05:01 local. unzip -tq passed. SHA-256 for PPSA99456
+
+- Prior eboot d339f53b3f0a3919d3a3f4a66062b6e91ba885aa31ab9ec566d167673069ceb3
+- Prior ZIP 3fc80efc94faede217bab91a4e46d968d623a1bd075aa66d18d5bcd3e8c48f0e
+- Tested eboot faaa638b901b8923765bc38a258509bd89d1dd58e7fa8602b6f224cee4a996c1
+- Tested ZIP 2583d61eed9f2b3ccfa3a8031ff0ca8e45d531c61da77e7ef9b42f91623991a5
+
+PS5Upload MCP only. Job 089a5d1c reported refusal (0) but files_hash
+matched 8465015 bytes and CRC32 726047289. Picker, test CA and domain0
+jobs finished. Launches returned 502. processes_list confirmed PIDs
+124, 125 and 126. klog named PPSA99456 and movian-dns.txt showed ntoa=0.
+
+C4 fixture profile, RuTor.org 0.3.3.5, Windows tests/console_rutor.py
+--session with a controlled HTTPS origin. RP 28 Home L1 Up Up R3
+opened /top. Jar 24832 bytes mode 0600. Stopped PID 124, confirmed exit,
+relaunched and repeated, then Down Cross Cross Cross. Five session
+checks passed on /top twice, /release/0, /download/0 and /clip.torrent.
+The one-second cookie was absent. Only /download/0 received both
+same-name cookies, most specific first. Its 302 rotated the root cookie
+and the root-relative GET returned 447 bytes. RP 0.13 showed three files.
+
+Down Cross selected shared/seeded.mp4. movian-ps5.log showed 16/16/1
+rows, tracker 200, one peer and playback at 1797232045. Logs and capture
+in E:\ps5-tools\logs\scope-c5 include peer.out (162 blocks) and
+movian-frame.png (frame 1296 hash e9f37ed3). RP 0.17 age 78 ms and
+the PNG showed test bars at different positions. remote-diagnostics.log
+recorded first 1080p HEVC hardware frame at 11777386 ms, 11 verified
+pieces at 11777423, picture after automatic 3 s seek at 11778440 and
+48 kHz stereo PCM at 11778442. Audio submitted 231807, dropped 56961.
+
+Restored fixture HTTP domain, removed staged CA, picker and domain0.
+Saved download0.dat.fixture-c5-0807 and restored original download0.dat
+while stopped. RP 0.31 showed Home on PID 126. Stopped RP. Live account
+login, keyring restoration and live authenticated playback remain open.
+
 ## 2026-12-14 - RuTor query-only redirects and playback on PPSA99456
 
 Clean test/native-playback a81b473 included root-relative 302 support

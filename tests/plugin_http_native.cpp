@@ -76,7 +76,14 @@ int main() {
         assert(!*cookies);
     }
     restored.header("https://mirror.example/clip?t", cookies, 101);
-    assert(!std::strcmp(cookies, "a=1; b=2"));
+    assert(!std::strcmp(cookies, "b=2; a=1"));
+    auto shadow = restored;
+    assert(shadow.update(site, "Set-Cookie: a=3; Path=/clip; Max-Age=2", 101));
+    shadow.header("https://mirror.example/clip/file", cookies, 102);
+    assert(!std::strcmp(cookies, "b=2; a=3; a=1"));
+    assert(shadow.prune(103));
+    shadow.header("https://mirror.example/clip/file", cookies, 103);
+    assert(!std::strcmp(cookies, "b=2; a=1"));
     restored.header("https://mirror.example/clips", cookies, 101);
     assert(!std::strcmp(cookies, "a=1"));
     assert(restored.prune(110));

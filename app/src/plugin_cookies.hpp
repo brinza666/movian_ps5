@@ -47,11 +47,23 @@ struct CookieJar {
         const char *path;
         out[0] = 0;
         if (!origin(url, host, path)) return;
+        // Send the most specific path first when a site shadows a session cookie.
+        const Entry *matches[16];
+        std::size_t count = 0;
         for (const auto &e : entries) {
             if (e.expires <= now || strcasecmp(host, e.authority)) continue;
             const auto n = std::strlen(e.path);
             if (!n || std::strncmp(path, e.path, n) ||
                 (e.path[n-1] != '/' && path[n] && !std::strchr("/?#", path[n]))) continue;
+            auto i = count++;
+            while (i && std::strlen(matches[i-1]->path) < n) {
+                matches[i] = matches[i-1];
+                --i;
+            }
+            matches[i] = &e;
+        }
+        for (std::size_t i = 0; i < count; ++i) {
+            const auto &e = *matches[i];
             if (std::strlen(out) + std::strlen(e.pair) + 3 > sizeof out) break;
             if (*out) std::strcat(out, "; ");
             std::strcat(out, e.pair);
