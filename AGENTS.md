@@ -15,7 +15,7 @@ Use installed WSL desktop Movian and REA observations for behavior. Record the b
 
 Building and rebuilding are always allowed and expected. The owner authorizes all PS5Upload MCP, HTTP API and CLI operations needed on `192.168.10.238`, including payloads, deployment, app lifecycle, remote shell, logs, screenshots and controller input.
 
-1. Never bare-connect to port 9021. A connect-and-close wedges the stock elfldr. This includes `nc`, `/dev/tcp`, `Test-NetConnection`, `port-check` and `MOVIAN_DOCTOR_PROBE_9021=1`. Use `ps5upctl elfldr health` for loader health and PS5Upload for payloads.
+1. Never open a connection to 192.168.10.238:9021 that closes without sending bytes. Port checks like Test-NetConnection, nc -z and /dev/tcp wedge the stock elfldr permanently (ps5upload #344/#345, per ps5upctl). Real payload sends that stream an ELF and then half-close are allowed; prefer PS5Upload payloads_send.
 2. Check `processes_list` or `ps5upctl pm processes` before launching payloads. Never start `etaHEN_2.5B.bin` while `kstuff.elf` runs.
 3. Scope destructive tests to `PPSA99456`. Preserve production `PPSA99455`, unrelated titles, saves and system partitions. Keep commits local and never force-push.
 
@@ -64,7 +64,7 @@ DEVELOPMENT MODE (owner decision 2026-12-14; it outranks every softer or older c
 - Several ways to see what the PS5 is doing, use all that help: rp_frame (Remote Play now works with the game category), klog and helper logs, STPP remote control from the WSL Movian (it mirrors the UI), PS5_DevLoop-style frame debug calls (https://github.com/griches/PS5_DevLoop), HDMI capture as a last resort.
 - Real Movian source: Movian is open source (GPL). You may consult and reuse upstream Movian source (andoma/movian); keep license notices (GPL headers, NOTICE.md, docs/CREDITS.md). The old black-box-only rule is dropped.
 ABSOLUTE GUARDRAILS (owner, unchanged by development mode):
-- Never send a raw TCP probe to 192.168.10.238:9021 (no Test-NetConnection, nc or /dev/tcp).
+- Never open a connection to 192.168.10.238:9021 that closes without sending bytes. Port checks like Test-NetConnection, nc -z and /dev/tcp wedge the stock elfldr permanently (ps5upload #344/#345, per ps5upctl). Real payload sends that stream an ELF and then half-close are allowed; prefer PS5Upload payloads_send.
 - Never launch etaHEN_2.5B.bin while kstuff.elf runs.
 - Keep all tests and deploys scoped to PPSA99456; never touch PPSA99455.
 - Never push to GitHub automatically.
@@ -90,6 +90,6 @@ Owner rule (2026-12-14): every PS5 interaction goes through the PS5Upload agent 
 Ways to observe the app (Remote Play frame, STPP mirror from WSL Movian, klog and app logs, in-app frame endpoint, PS5_DevLoop, HDMI capture) are ranked with exact commands in [docs/VISIBILITY.md](docs/VISIBILITY.md). Use more than one per test and record which agreed.
 
 The three guardrails in "Authority and three guardrails" stay in force unchanged:
-1. Never bare-connect to port 9021. A connect-and-close wedges the stock elfldr. This includes `nc`, `/dev/tcp`, `Test-NetConnection`, `port-check` and `MOVIAN_DOCTOR_PROBE_9021=1`. Use `ps5upctl elfldr health` for loader health and PS5Upload for payloads.
+1. Never open a connection to 192.168.10.238:9021 that closes without sending bytes. Port checks like Test-NetConnection, nc -z and /dev/tcp wedge the stock elfldr permanently (ps5upload #344/#345, per ps5upctl). Real payload sends that stream an ELF and then half-close are allowed; prefer PS5Upload payloads_send.
 2. Check `processes_list` or `ps5upctl pm processes` before launching payloads. Never start `etaHEN_2.5B.bin` while `kstuff.elf` runs.
 3. Scope destructive tests to `PPSA99456`. Preserve production `PPSA99455`, unrelated titles, saves and system partitions. Keep commits local and never force-push.

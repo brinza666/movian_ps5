@@ -17,7 +17,11 @@
 #include "stpp.hpp"
 #include "torrent.hpp"
 
+#include <algorithm>
 #include <array>
+#include <vector>
+#include <sys/stat.h>
+#include <unistd.h>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -953,6 +957,129 @@ static void probe_http_tracker() noexcept
     }
 }
 
+
+// Development-mode in-app frame grab (docs/VISIBILITY.md): when /download0/movian-frame.request exists the
+// current CPU framebuffer is box-downscaled to 640 wide and written to /download0/movian-frame.png, then
+// /download0/movian-frame.json (frame counter, FNV-1a hash of the full frame, timestamps). The JSON is
+// written last, so its presence means the PNG is complete.
+
+// Minimal PNG writer (stored deflate blocks): the release miniz build has its deflate APIs compiled out.
+static std::uint32_t png_crc(const unsigned char *data, std::size_t size, std::uint32_t crc = 0xffffffffu) noexcept
+{
+    static std::uint32_t table[256];
+    static bool ready = false;
+    if (!ready)
+    {
+        for (std::uint32_t n = 0; n < 256; ++n)
+        {
+            std::uint32_t c = n;
+            for (int k = 0; k < 8; ++k)
+                c = (c & 1u) ? 0xedb88320u ^ (c >> 1) : c >> 1;
+            table[n] = c;
+        }
+        ready = true;
+    }
+    for (std::size_t i = 0; i < size; ++i)
+        crc = table[(crc ^ data[i]) & 255u] ^ (crc >> 8);
+    return crc;
+}
+static void png_put32(std::vector<unsigned char> &out, std::uint32_t v)
+{
+    out.push_back(static_cast<unsigned char>(v >> 24)); out.push_back(static_cast<unsigned char>(v >> 16));
+    out.push_back(static_cast<unsigned char>(v >> 8)); out.push_back(static_cast<unsigned char>(v));
+}
+static void png_chunk(std::vector<unsigned char> &out, const char *type, const std::vector<unsigned char> &data)
+{
+    png_put32(out, static_cast<std::uint32_t>(data.size()));
+    const std::size_t start = out.size();
+    out.insert(out.end(), type, type + 4);
+    out.insert(out.end(), data.begin(), data.end());
+    png_put32(out, ~png_crc(out.data() + start, out.size() - start));
+}
+static std::vector<unsigned char> encode_png_rgb(const unsigned char *rgb, int w, int h)
+{
+    std::vector<unsigned char> raw;
+    raw.reserve(static_cast<std::size_t>(h) * (static_cast<std::size_t>(w) * 3 + 1));
+    for (int y = 0; y < h; ++y)
+    {
+        raw.push_back(0);
+        raw.insert(raw.end(), rgb + static_cast<std::size_t>(y) * w * 3, rgb + static_cast<std::size_t>(y + 1) * w * 3);
+    }
+    std::vector<unsigned char> z{0x78, 0x01};
+    std::uint32_t a = 1, b = 0;
+    for (const unsigned char c : raw) { a = (a + c) % 65521u; b = (b + a) % 65521u; }
+    for (std::size_t pos = 0; pos < raw.size() || pos == 0;)
+    {
+        const std::size_t n = std::min<std::size_t>(65535, raw.size() - pos);
+        const bool last = pos + n >= raw.size();
+        z.push_back(last ? 1 : 0);
+        z.push_back(static_cast<unsigned char>(n)); z.push_back(static_cast<unsigned char>(n >> 8));
+        z.push_back(static_cast<unsigned char>(~n)); z.push_back(static_cast<unsigned char>((~n) >> 8));
+        z.insert(z.end(), raw.begin() + pos, raw.begin() + pos + n);
+        pos += n;
+        if (last) break;
+    }
+    png_put32(z, (b << 16) | a);
+    std::vector<unsigned char> out{0x89, 'P', 'N', 'G', 0x0d, 0x0a, 0x1a, 0x0a};
+    std::vector<unsigned char> ihdr;
+    png_put32(ihdr, static_cast<std::uint32_t>(w)); png_put32(ihdr, static_cast<std::uint32_t>(h));
+    ihdr.insert(ihdr.end(), {8, 2, 0, 0, 0});
+    png_chunk(out, "IHDR", ihdr); png_chunk(out, "IDAT", z); png_chunk(out, "IEND", {});
+    return out;
+}
+static std::uint64_t g_frame_grabs = 0;
+static void service_frame_request(std::int64_t flip) noexcept
+{
+    constexpr const char *request = "/download0/movian-frame.request";
+    struct stat st;
+    if (stat(request, &st) != 0)
+        return;
+    (void)unlink(request);
+    (void)unlink("/download0/movian-frame.json");
+    const std::uint32_t *src = frame;
+    std::uint32_t hash = 2166136261u;
+    for (int i = 0; i < width * height; ++i)
+        hash = (hash ^ src[i]) * 16777619u;
+    const int out_w = width < 640 ? width : 640;
+    const int out_h = height * out_w / width;
+    std::vector<unsigned char> rgb(static_cast<std::size_t>(out_w) * out_h * 3);
+    for (int oy = 0; oy < out_h; ++oy)
+    {
+        const int y0 = oy * height / out_h, y1 = std::max(y0 + 1, (oy + 1) * height / out_h);
+        for (int ox = 0; ox < out_w; ++ox)
+        {
+            const int x0 = ox * width / out_w, x1 = std::max(x0 + 1, (ox + 1) * width / out_w);
+            unsigned r = 0, g = 0, b = 0, n = 0;
+            for (int y = y0; y < y1; ++y)
+                for (int x = x0; x < x1; ++x)
+                {
+                    const std::uint32_t p = src[y * width + x];
+                    r += p & 255u; g += (p >> 8) & 255u; b += (p >> 16) & 255u; ++n;
+                }
+            unsigned char *o = &rgb[(static_cast<std::size_t>(oy) * out_w + ox) * 3];
+            o[0] = static_cast<unsigned char>(r / n); o[1] = static_cast<unsigned char>(g / n); o[2] = static_cast<unsigned char>(b / n);
+        }
+    }
+    const std::vector<unsigned char> png = encode_png_rgb(rgb.data(), out_w, out_h);
+    const std::size_t png_len = png.size();
+    bool ok = false;
+    if (FILE *f = fopen("/download0/movian-frame.png", "wb"))
+    {
+        ok = fwrite(png.data(), 1, png_len, f) == png_len;
+        ok = (fclose(f) == 0) && ok;
+    }
+    ++g_frame_grabs;
+    if (FILE *j = fopen("/download0/movian-frame.json", "wb"))
+    {
+        fprintf(j, "{\"ok\":%d,\"frame\":%lld,\"grab\":%llu,\"hash\":\"%08x\",\"width\":%d,\"height\":%d,"
+                   "\"png_width\":%d,\"png_height\":%d,\"png_bytes\":%zu,\"uptime_ms\":%llu,\"unix\":%lld}\n",
+                ok ? 1 : 0, static_cast<long long>(flip), static_cast<unsigned long long>(g_frame_grabs), hash,
+                width, height, out_w, out_h, png_len, static_cast<unsigned long long>(now_ms()),
+                static_cast<long long>(time(nullptr)));
+        fclose(j);
+    }
+}
+
 [[noreturn]] void run(Update update, Draw draw) noexcept
 {
     (void)sceSystemServiceHideSplashScreen();
@@ -1080,6 +1207,7 @@ static void probe_http_tracker() noexcept
     for (std::int64_t flip = 2;; ++flip)
     {
         (void)sceVideoOutWaitVblank(video);
+        if ((flip & 7) == 0) service_frame_request(flip);
         if (handshake.server) handshake.tick();
         if (!update() && !(fixture && flip == 2))
             continue;

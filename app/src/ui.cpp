@@ -4524,18 +4524,23 @@ void consider_bridge_request() noexcept
 }
 
 
-// Development-mode diagnostic (owner 2026-12-14): once, when the STPP bind is refused, record which
-// bind() calls the sandbox allows so the cause (category, address or port policy) is visible in the log.
+// Development-mode port map (owner 2026-12-14): once at the first STPP start, bind() every candidate port
+// (TCP unless marked) and record it in the log and in /download0/movian-bindmap.txt. bind_errno 0 = free,
+// 48 (EADDRINUSE) = allowed but taken, 13 (EACCES) = denied by the sandbox. Nothing connects out.
 void log_bind_matrix() noexcept
 {
     static bool done = false;
     if (done) return;
     done = true;
-    struct Probe { int type; const char *addr; unsigned port; const char *name; };
-    const Probe probes[] = {
-        {SOCK_STREAM, "0.0.0.0", 0, "tcp-any-ephemeral"}, {SOCK_STREAM, "127.0.0.1", 0, "tcp-loopback-ephemeral"},
-        {SOCK_STREAM, "0.0.0.0", 42001, "tcp-any-42001"}, {SOCK_STREAM, "0.0.0.0", 8080, "tcp-any-8080"},
-        {SOCK_DGRAM, "0.0.0.0", 0, "udp-any-ephemeral"}, {SOCK_DGRAM, "0.0.0.0", 42000, "udp-any-42000"}};
+    struct Probe { int type; unsigned port; };
+    std::vector<Probe> probes = {{SOCK_STREAM, 0}, {SOCK_DGRAM, 0}, {SOCK_DGRAM, 42000}};
+    for (unsigned port = 8080; port <= 8090; ++port) probes.push_back({SOCK_STREAM, port});
+    for (unsigned port : {1024u, 2000u, 3000u, 4000u, 5000u, 6000u, 7000u, 9000u, 9001u, 9022u, 9090u, 9100u, 10000u, 12000u,
+                          15000u, 19000u, 19001u, 19100u, 20000u, 30000u, 40000u, 41000u, 42000u, 42001u, 42002u, 42010u,
+                          42011u, 42100u, 42111u, 42424u, 45000u, 48644u, 50000u, 50001u, 55000u, 60000u, 61000u, 65000u})
+        probes.push_back({SOCK_STREAM, port});
+    for (unsigned port : {42001u, 42010u, 50000u}) probes.push_back({SOCK_DGRAM, port});
+    FILE *map = fopen(MOVIAN_DOWNLOAD0 "/movian-bindmap.txt", "w");
     for (const auto &probe : probes) {
         int fd = socket(AF_INET, probe.type, 0);
         int socket_errno = fd < 0 ? errno : 0, bind_errno = -1;
@@ -4546,14 +4551,25 @@ void log_bind_matrix() noexcept
 #if defined(__PROSPERO__)
             sa.sin_len = sizeof(sa);
 #endif
-            inet_pton(AF_INET, probe.addr, &sa.sin_addr);
+            sa.sin_addr.s_addr = htonl(INADDR_ANY);
             bind_errno = bind(fd, reinterpret_cast<sockaddr *>(&sa), sizeof(sa)) ? errno : 0;
             close(fd);
         }
-        char event[144];
-        snprintf(event, sizeof event, "[movian-stpp] bind-matrix %s socket_errno=%d bind_errno=%d", probe.name, socket_errno, bind_errno);
-        append_log(event);
+        if (map) fprintf(map, "%s %u socket_errno=%d bind_errno=%d\n", probe.type == SOCK_STREAM ? "tcp" : "udp", probe.port, socket_errno, bind_errno);
     }
+    if (map) fclose(map);
+    append_log("[movian-stpp] bind map written to /download0/movian-bindmap.txt");
+}
+
+// First port this sandbox lets us listen on. 42000 is tried first (the Movian default). The map in
+// /download0/movian-bindmap.txt shows which ports are allowed; the order below ends with an ephemeral port.
+bool listen_on_allowed_port() noexcept
+{
+    static const std::uint16_t order[] = {42000, 8081, 8082, 8083, 8084, 8085, 8086, 8087, 8088, 8089, 8090, 12000,
+                                          19000, 19001, 42002, 42010, 42100, 50000, 50001, 0};
+    for (const auto port : order)
+        if (g_property_server.start(port, "0.0.0.0")) return true;
+    return false;
 }
 
 void start_property_server() noexcept
@@ -4566,14 +4582,20 @@ void start_property_server() noexcept
         return;
     }
     const auto previous = g_property_server.error();
-    const bool listening = g_property_server.start(42000, "0.0.0.0");
+    log_bind_matrix();
+    const bool listening = listen_on_allowed_port();
     const auto error = g_property_server.error();
-    if (!listening) log_bind_matrix();
     // A denied bind retries every five seconds. Record only state changes.
     if (!listening && error == previous) return;
     char line[128];
-    snprintf(line, sizeof line, "listen=%d port=42000 error=%s", listening,
+    snprintf(line, sizeof line, "listen=%d port=%u error=%s", listening, unsigned(g_property_server.port()),
              listening ? "none" : error.c_str());
+    if (listening) {
+        if (FILE *port_file = fopen(MOVIAN_DOWNLOAD0 "/movian-stpp-port.txt", "w")) {
+            fprintf(port_file, "%u\n", unsigned(g_property_server.port()));
+            fclose(port_file);
+        }
+    }
     diagnostics::record("stpp", "%s", line);
     if (settings::get().debug_log) {
         char event[144];
