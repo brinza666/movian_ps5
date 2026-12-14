@@ -35,7 +35,7 @@ This is the same shape as [ZiZc3/VLC](https://github.com/ZiZc3/VLC):
 | --- | --- |
 | `PS5_Vulkan` + RADV + libvlc | starter `kit/` (boilerplate) + our `app/src` |
 | `param.json` titleId `PPSA85300` | `PPSA99455` |
-| `applicationCategoryType` 65536 (Media) | same |
+| `applicationCategoryType` 65536 (Media) | 0 (Game, development mode 2026-12-14: Remote Play visible, bind() allowed) |
 | signed `eboot.bin` + `libc.prx` | same |
 | folder under `/data/homebrew` | same |
 | ImGui + Vulkan UI | CPU renderer first (starter); GPU later if needed |

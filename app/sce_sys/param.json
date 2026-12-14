@@ -2,16 +2,23 @@
   "ageLevel": {
     "default": 0
   },
-  "applicationCategoryType": 65536,
+  "applicationCategoryType": 0,
   "applicationDrmType": "free",
   "attribute": 1644167168,
   "attribute2": 0,
   "attribute3": 524352,
   "conceptId": "99456",
-  "contentBadgeType": 2,
+  "contentBadgeType": 1,
   "contentId": "UP9000-PPSA99456_00-MOVIANHEVCTEST01",
   "contentVersion": "01.000.064",
   "downloadDataSize": 256,
+  "gameIntent": {
+    "permittedIntents": [
+      {
+        "intentType": "launchActivity"
+      }
+    ]
+  },
   "localizedParameters": {
     "defaultLanguage": "en-US",
     "en-US": {

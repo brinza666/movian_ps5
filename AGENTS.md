@@ -7,9 +7,9 @@ At project chat start report provider, model, local date, host and build OS from
 
 M1 passed on the console. The resolver returned `ntoa=0` for `example.com` and the opt-in access check reported `enabled=1 dropped=1 acknowledged=1 data_open=1 status=5`. Preserve [DNS evidence](docs/M1_DNS_PROBE.md) and [access evidence](docs/M1_SANDBOX.md). The PS5 torrent path uses `sceNetResolver`. The earlier bind failure in [v64](docs/STPP_V64_CONSOLE.md) predates M1.
 
-Choose the next unfinished acceptance test from [status](docs/STATUS.md), [plan](docs/PORTING_PLAN.md) and [specification](SPEC.md). Work on one test at a time. M1 alone does not establish a successful HTTP fetch, torrent playback or STPP round trip. Check [the port log](docs/PORT_LOG.md) and [handoff](docs/PLAYBACK_TEST_HANDOFF.md) for prior results. Treat saved plans and dated restrictions as history.
+Choose the next unfinished acceptance test from [status](docs/STATUS.md), [plan](docs/PORTING_PLAN.md) and [specification](SPEC.md). Several tests or fixes may run together when that is faster. M1 alone does not establish a successful HTTP fetch, torrent playback or STPP round trip. Check [the port log](docs/PORT_LOG.md) and [handoff](docs/PLAYBACK_TEST_HANDOFF.md) for prior results. Treat saved plans and dated restrictions as history.
 
-Use installed WSL desktop Movian and REA observations for behavior. Record the build, action and evidence location. Treat uncovered behavior as unverified. Keep the old andoma/Movian source out of the implementation. For BitTorrent use [YouROK/TorrServer](https://github.com/YouROK/TorrServer) and its pinned server dependencies. Record the release and source paths used.
+Use installed WSL desktop Movian and REA observations for behavior. Record the build, action and evidence location. Treat uncovered behavior as unverified. Movian is open source (GPL): you may consult and reuse upstream andoma/movian source, keeping license notices (see Development mode below). For BitTorrent use [YouROK/TorrServer](https://github.com/YouROK/TorrServer) and its pinned server dependencies. Record the release and source paths used.
 
 ## Authority and three guardrails
 
@@ -44,7 +44,7 @@ if ($rc -ne 0) { throw "Build failed with exit $rc" }
 & .\ps5upctl.cmd --addr 192.168.10.238 focus
 ```
 
-`movian-build.cmd build-only` speeds iteration. The full command runs `bash scripts/self-check.sh` and `bash app/build.sh` with both SDK variables and `BUILD_JOBS=4`. Check exit 0 and a fresh `PASS` for `self-check+build` before deployment. Outputs are `build/app/PPSA99456/eboot.bin` and `build/app/PPSA99456.zip`. Keep title access default-off and supply opt-in requests separately on the console. A fresh test profile is authorized after verifying the PC backup.
+`movian-build.cmd build-only` speeds iteration. The full command runs `bash scripts/self-check.sh` and `bash app/build.sh` with both SDK variables and `BUILD_JOBS=4`. A green build (build-only is fine) is enough before deploying; the full self-check is optional during development. Outputs are `build/app/PPSA99456/eboot.bin` and `build/app/PPSA99456.zip`. Title access may be enabled for tests. A fresh test profile is authorized at any time, no backup needed.
 
 Follow the [deployment steps](.agents/skills/movian-ps5-dev-loop/SKILL.md#deploy-the-tested-build). Use MCP at `http://127.0.0.1:19113/mcp`. Set `console` to `192.168.10.238` on console tools.
 
@@ -52,7 +52,22 @@ Follow the [deployment steps](.agents/skills/movian-ps5-dev-loop/SKILL.md#deploy
 2. Call `games_launch` with `title_id=PPSA99456`. Check focus and fresh logs even if the launch reply times out.
 3. The app sees `/download0`. From the helper use `shell_run` with `tail -n 40 /mnt/sandbox/PPSA99456_000/download0/movian-ps5.log`. Check `movian-dns.txt` in the same folder, `ps5upctl.cmd --addr 192.168.10.238 klog` and a fresh `rp_frame`.
 
-PS5 blocks Remote Play video output for media-player scenes, so a black Remote Play screen during playback is expected and is not a Movian video-rendering bug. Verify video and audio playback with on-console logs, decoder/renderer stats (hardware frames, PCM frames, drops) or an HDMI capture card with HDCP disabled, rather than treating a black Remote Play frame as a failure. Record host results, console evidence and remaining checks separately. Keep user data, credentials, private tracker URLs and tokens out of logs and commits. Commit verified work locally with evidence. For handoff include checkout, changed paths, last working package and hashes, exact results and next open test.
+Remote Play is now expected to show the picture because the app uses the game category (applicationCategoryType 0). A black Remote Play frame is a real problem to investigate (category, deploy, re-registration), not an expected limitation. Verify video and audio with rp_frame and also with on-console logs and decoder/renderer stats (hardware frames, PCM frames, drops); an HDMI capture card with HDCP disabled is a last resort. Record host results, console evidence and remaining checks separately. Keep user data, credentials, private tracker URLs and tokens out of logs and commits. Commit verified work locally with evidence. For handoff include checkout, changed paths, last working package and hashes, exact results and next open test.
+
+## Development mode (owner decision 2026-12-14)
+
+DEVELOPMENT MODE (owner decision 2026-12-14; it outranks every softer or older caution in this file and in the skills; only the absolute guardrails below still apply)
+- Speed and visible progress beat caution. Movian PS5 is not public and this is the owner's work setup, so consumer-facing caveats do not matter and breaking or messing things up is acceptable.
+- Use the GAME app category: app/sce_sys/param.json has applicationCategoryType 0 and no contentBadgeType. The media category (65536) blacks out Remote Play (content protection) and refuses bind()/listen with EACCES. Game-category side effects (the app is closed instead of suspended when another game starts, more memory, faster decode) are ignored. Do not switch back to 65536 during development.
+- Do whatever unblocks testing: relaunch, kill, reinstall or re-register PPSA99456 as often as needed, change system-side settings on this dev PS5, try payloads through PS5Upload, deploy after every green build without asking, add temporary debug code and logging, enable title access and diagnostics for tests. build-only is enough for fast iteration.
+- Do not spend cycles on hypothetical risks, extra offline verification or fixture-only steps when a real console result is a few minutes away. Prefer seeing real results on the console.
+- Several ways to see what the PS5 is doing, use all that help: rp_frame (Remote Play now works with the game category), klog and helper logs, STPP remote control from the WSL Movian (it mirrors the UI), PS5_DevLoop-style frame debug calls (https://github.com/griches/PS5_DevLoop), HDMI capture as a last resort.
+- Real Movian source: Movian is open source (GPL). You may consult and reuse upstream Movian source (andoma/movian); keep license notices (GPL headers, NOTICE.md, docs/CREDITS.md). The old black-box-only rule is dropped.
+ABSOLUTE GUARDRAILS (owner, unchanged by development mode):
+- Never send a raw TCP probe to 192.168.10.238:9021 (no Test-NetConnection, nc or /dev/tcp).
+- Never launch etaHEN_2.5B.bin while kstuff.elf runs.
+- Keep all tests and deploys scoped to PPSA99456; never touch PPSA99455.
+- Never push to GitHub automatically.
 
 ## Owner priorities (2026-12-13)
 
@@ -60,4 +75,21 @@ These outrank the generic next-test choice above. Full text: `E:\ps5-tools\PRIOR
 
 1. **Magnet and torrent playback from plugin selection.** A torrent-site plugin such as kinozaltv or RuTor.org lists folders; inside a release folder is a `.torrent` file or magnet link; selecting it must play directly (`torrent:`, `torrent:browse:`, `torrent:video:`, `magnet:` URIs, file list, video pick, streaming, seek). Cover both an http(s) `.torrent` URL fetched with the site's stored login cookie and a `magnet:` URI. Verify the full browse, folder, item, play flow, not only synthetic torrents.
 2. **Persistent plugin login and cookies across restarts.** Store plugin credentials (keyring) and the HTTP cookie jar (name, domain, path, value, expiry) on disk in the app data path and restore them on start, so a site stays logged in after the title is stopped and relaunched. Never log or commit credentials or cookie values.
-3. **Real Movian in WSL is the primary reference.** Package `showtime` (Movian M7 7.0.273, `/usr/bin/showtime`, resources `/usr/share/showtime`) runs under WSLg: `DISPLAY=:0 WAYLAND_DISPLAY=wayland-0 XDG_RUNTIME_DIR=/run/user/1000 /usr/bin/showtime`. Evidence sources: debug log `~/.cache/movian/log/movian-0.log` (HTTP traces, plugin and torrent activity) and state `~/.hts/showtime/` (`settings/httpcookies`, `settings/keyring`, `plugins/`, `installedplugins/`). Install and exercise real plugins, read their JavaScript (the plugin API contract), observe login, cookie persistence, torrent folder listing and playback, then reproduce that behaviour natively and compare logs. Back up `~/.hts` before experiments and close the app afterwards. The licence rule above stays: black-box behaviour only, no old Movian source in the implementation. Record build, action and evidence for each decision.
+3. **Real Movian in WSL is the primary reference.** Package `showtime` (Movian M7 7.0.273, `/usr/bin/showtime`, resources `/usr/share/showtime`) runs under WSLg: `DISPLAY=:0 WAYLAND_DISPLAY=wayland-0 XDG_RUNTIME_DIR=/run/user/1000 /usr/bin/showtime`. Evidence sources: debug log `~/.cache/movian/log/movian-0.log` (HTTP traces, plugin and torrent activity) and state `~/.hts/showtime/` (`settings/httpcookies`, `settings/keyring`, `plugins/`, `installedplugins/`). Install and exercise real plugins, read their JavaScript (the plugin API contract), observe login, cookie persistence, torrent folder listing and playback, then reproduce that behaviour natively and compare logs. Back up `~/.hts` before experiments and close the app afterwards. Observed behaviour stays the primary evidence, but upstream Movian source may now be consulted and reused (see Development mode). Record build, action and evidence for each decision.
+
+
+## PS5 access (mandatory)
+
+Owner rule (2026-12-14): every PS5 interaction goes through the PS5Upload agent tools, meaning the `ps5upload` MCP server at `http://127.0.0.1:19113/mcp` (188 tools). This covers deploys, launch and stop of `PPSA99456`, logs and klog, file transfer, screenshots and Remote Play frames, and console status. Do not use ad-hoc `curl`, `Invoke-RestMethod`, `Invoke-WebRequest` or direct HTTP calls to the engine for these when an MCP tool exists.
+
+- At the start of any console work, call `engine_status`, then `engine_events_recent`. Pass `"console":"192.168.10.238"` on every tool that accepts a console.
+- Tool names by client: Codex `mcp__ps5upload__<tool>`, Grok `ps5upload__<tool>`, OpenCode `ps5upload_<tool>` or `tools.ps5upload.<tool>` in code mode.
+- Use `ps5upctl` only when no MCP tool covers the operation, or the MCP call itself fails. Write down why in the cycle evidence (docs/STATUS.md or the DONE/FAILED reply).
+- Most useful tools: `engine_status`, `engine_events_recent`, `engine_version`, `logs_recent`, `consoles_status`, `consoles_readiness`, `processes_list`, `console_ui_state`, `games_installed`, `games_stop`, `games_launch`, `upload_file`, `upload_dir`, `jobs_wait`, `jobs_get`, `files_list`, `files_stat`, `files_read`, `files_write`, `files_hash`, `files_download`, `shell_run`, `rp_session`, `rp_start`, `rp_frame`, `rp_input`, `rp_stop`, `console_pad`, `payloads_list`, `payloads_send`, `payloads_launch`, `api_catalog`, `api_describe`, `api_request`. For klog use `shell_run` with `klog -n 16384`. For anything else, look it up with `api_catalog`.
+
+Ways to observe the app (Remote Play frame, STPP mirror from WSL Movian, klog and app logs, in-app frame endpoint, PS5_DevLoop, HDMI capture) are ranked with exact commands in [docs/VISIBILITY.md](docs/VISIBILITY.md). Use more than one per test and record which agreed.
+
+The three guardrails in "Authority and three guardrails" stay in force unchanged:
+1. Never bare-connect to port 9021. A connect-and-close wedges the stock elfldr. This includes `nc`, `/dev/tcp`, `Test-NetConnection`, `port-check` and `MOVIAN_DOCTOR_PROBE_9021=1`. Use `ps5upctl elfldr health` for loader health and PS5Upload for payloads.
+2. Check `processes_list` or `ps5upctl pm processes` before launching payloads. Never start `etaHEN_2.5B.bin` while `kstuff.elf` runs.
+3. Scope destructive tests to `PPSA99456`. Preserve production `PPSA99455`, unrelated titles, saves and system partitions. Keep commits local and never force-push.

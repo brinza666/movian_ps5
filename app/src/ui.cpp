@@ -48,6 +48,9 @@
 #include <time.h>
 #include <pthread.h>
 #include <unistd.h>
+#include <sys/socket.h>
+#include <netinet/in.h>
+#include <arpa/inet.h>
 #include <fcntl.h>
 
 namespace movian::ui
@@ -4520,6 +4523,39 @@ void consider_bridge_request() noexcept
     endpoint.set = true;
 }
 
+
+// Development-mode diagnostic (owner 2026-12-14): once, when the STPP bind is refused, record which
+// bind() calls the sandbox allows so the cause (category, address or port policy) is visible in the log.
+void log_bind_matrix() noexcept
+{
+    static bool done = false;
+    if (done) return;
+    done = true;
+    struct Probe { int type; const char *addr; unsigned port; const char *name; };
+    const Probe probes[] = {
+        {SOCK_STREAM, "0.0.0.0", 0, "tcp-any-ephemeral"}, {SOCK_STREAM, "127.0.0.1", 0, "tcp-loopback-ephemeral"},
+        {SOCK_STREAM, "0.0.0.0", 42001, "tcp-any-42001"}, {SOCK_STREAM, "0.0.0.0", 8080, "tcp-any-8080"},
+        {SOCK_DGRAM, "0.0.0.0", 0, "udp-any-ephemeral"}, {SOCK_DGRAM, "0.0.0.0", 42000, "udp-any-42000"}};
+    for (const auto &probe : probes) {
+        int fd = socket(AF_INET, probe.type, 0);
+        int socket_errno = fd < 0 ? errno : 0, bind_errno = -1;
+        if (fd >= 0) {
+            sockaddr_in sa{};
+            sa.sin_family = AF_INET;
+            sa.sin_port = htons(static_cast<uint16_t>(probe.port));
+#if defined(__PROSPERO__)
+            sa.sin_len = sizeof(sa);
+#endif
+            inet_pton(AF_INET, probe.addr, &sa.sin_addr);
+            bind_errno = bind(fd, reinterpret_cast<sockaddr *>(&sa), sizeof(sa)) ? errno : 0;
+            close(fd);
+        }
+        char event[144];
+        snprintf(event, sizeof event, "[movian-stpp] bind-matrix %s socket_errno=%d bind_errno=%d", probe.name, socket_errno, bind_errno);
+        append_log(event);
+    }
+}
+
 void start_property_server() noexcept
 {
     consider_bridge_request();
@@ -4532,6 +4568,7 @@ void start_property_server() noexcept
     const auto previous = g_property_server.error();
     const bool listening = g_property_server.start(42000, "0.0.0.0");
     const auto error = g_property_server.error();
+    if (!listening) log_bind_matrix();
     // A denied bind retries every five seconds. Record only state changes.
     if (!listening && error == previous) return;
     char line[128];

@@ -27,7 +27,7 @@ jobs:
           assert re.fullmatch(r"PPSA\d{5}", p["titleId"])
           assert p["titleId"] in p["contentId"]
           assert re.fullmatch(r"[A-Z]{2}\d{4}-PPSA\d{5}_00-[A-Z0-9]{16}", p["contentId"])
-          assert p["applicationCategoryType"] == 65536
+          assert p["applicationCategoryType"] == 0  # game category (development mode, owner 2026-12-14)
           print("param.json ok", p["titleId"], p["contentId"])
           PY
           python3 - <<'PY'

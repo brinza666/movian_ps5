@@ -76,3 +76,7 @@ Success in klog: `createApp PPSA99456`, `EXEC /app0/eboot.bin`.
 
 Work one acceptance test at a time, starting from the first unfinished item in `docs/STATUS.md` and `docs/PORTING_PLAN.md` (next after M1: HTTP fetch, then torrent playback, then STPP round trip).
 Keep the title launching after every change. Update `docs/STATUS.md` in the same commit as a behaviour change.
+
+## Development mode (owner decision 2026-12-14)
+
+See "Development mode" in AGENTS.md: speed first, game app category (applicationCategoryType 0), do whatever unblocks testing, upstream Movian source may be consulted and reused with license notices. Only the four absolute guardrails stay: no raw TCP to 192.168.10.238:9021, no etaHEN_2.5B.bin while kstuff.elf runs, tests and deploys scoped to PPSA99456 (never PPSA99455), never push to GitHub automatically.

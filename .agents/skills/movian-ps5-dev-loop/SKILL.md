@@ -102,3 +102,7 @@ Capture `ps5upctl.cmd --addr 192.168.10.238 klog` and a fresh `rp_frame`. Confir
 
 In WSL check `git config user.name` (expected `brinza666`), `git diff --check` and `git status --short`. Stage only the intended paths, review `git diff --cached` and make a local commit with the test result. In orchestrated runs the loop handles commits on a clean starting checkout.
 Record branch, starting revision, changed paths, package and binary hashes, host results, exact console evidence and the next open test. Separate pending checks from verified results.
+
+## Development mode (owner decision 2026-12-14)
+
+See "Development mode" in AGENTS.md: speed first, game app category (applicationCategoryType 0), do whatever unblocks testing, upstream Movian source may be consulted and reused with license notices. Only the four absolute guardrails stay: no raw TCP to 192.168.10.238:9021, no etaHEN_2.5B.bin while kstuff.elf runs, tests and deploys scoped to PPSA99456 (never PPSA99455), never push to GitHub automatically.

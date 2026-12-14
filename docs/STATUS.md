@@ -1,5 +1,53 @@
 # Status
 
+## 2026-12-14 - Development mode, game category, Remote Play and bind() evidence
+
+Owner decision 2026-12-14 06:21: speed first, game app category (see AGENTS.md "Development mode"). param.json now applicationCategoryType 0, contentBadgeType 1 (the starter kit lint accepts only (0,1) or (65536,2)), gameIntent launchActivity, attribute 0x62000000, attribute3 0x80040. Full self-check+build exit 0 (06:26 and 06:33). Deployed to /data/homebrew/PPSA99456 via PS5Upload upload_dir, then games_unregister (no source delete) and games_register for PPSA99456 only. Console app.db after re-register: tbl_contentinfo viewCategory=game, categoryType=0, contentBadgeType=1; installed param.json read back with category 0.
+
+Remote Play: rp_start then rp_frame (1280x720, session 18) shows the Movian Plugins page, not black. Frame saved on the box as /workspace/movian-rp-game-category.jpg (laptop copy C:\Users\local.dulin.adm\ps5-evidence). No playback frame captured yet; pending.
+
+bind(): the STPP listener on 0.0.0.0:42000 still fails with errno 13 in the game category. Diagnostic bind-matrix added in app/src/ui.cpp (06:33 build) shows: TCP 0.0.0.0 ephemeral port bind 0 (OK), TCP 127.0.0.1 ephemeral 0 (OK), UDP ephemeral 0 (OK), TCP 8080 errno 48 (EADDRINUSE, so policy allows it), TCP 42001 errno 13, UDP 42000 errno 13. So bind() works now in general; fixed ports 42000/42001 are refused, so this is a port-specific policy, not the media category. Next: try STPP on another port (ephemeral or 8080 range) and map the allowed range.
+Note: the 06:33 eboot upload_file reported "console refused the transfer (0)" yet the log shows the new bind-matrix lines, so the new build ran; re-verify the hash before trusting it.
+
+## 2026-12-14 - RuTor root-relative 302 redirect support, host-verified
+
+Phase 3, SPEC section 2, test/native-playback from 3b00d2a, five uncommitted
+files. torrent_redirect() in app/src/plugin_http.cpp follows only root-relative
+Location targets on 301/302/303/307/308 and rejects absolute,
+protocol-relative, duplicate, oversized or control-char targets. fetch_torrent()
+in app/src/plugins.cpp retries up to 4 hops re-attaching session headers.
+libhttp auto-redirect is disabled at plugin_http.cpp:192 so the 302 status
+reaches the loop instead of being followed blindly.
+
+Full self-check+build exit 0, started 03:28:12 and finished 03:28:59 local.
+The eboot is byte-identical across the 01:12, 02:11 and 03:28 builds, so the
+working-tree changes were already in the saved 01:12 package. The native
+plugin_http test compiled standalone and passed with NATIVE_PLUGIN_HTTP_PASS,
+including the new torrent_redirect asserts at the top of main() in
+tests/plugin_http_native.cpp. Console end-to-end with the console_rutor.py
+--redirect fixture is pending; no on-console redirect evidence yet.
+
+A fourth full self-check+build at 04:52:40–04:53:12 local again exited 0 and
+reproduced the same eboot 0099155b…, 8448551 bytes. The native plugin_http
+test compiled standalone again and printed its pass line (NATIVE_TEST_PASS).
+The ZIP is the same 7271240 bytes but rebuilds with a fresh hash because the
+archive entries carry build timestamps; only the eboot is compared byte for
+byte.
+
+A fifth full self-check+build at 05:00:52–05:01:24 local again exited 0 with
+`state=PASS, mode=self-check+build` and reproduced the same eboot
+0099155b…, 8448551 bytes. The native plugin_http test compiled standalone
+again and printed its pass line "Native HTTP initialization/retry, stage
+errors, response reset and resource cleanup passed" with exit 0, covering the
+new torrent_redirect asserts at the top of main(). The ZIP repacked to
+cd7c860a…, same 7271240 bytes. No console action in this run; the console
+end-to-end redirect check stays pending.
+
+- Tested eboot 0099155b2d499fabb127ab18fec4a69f4927e9c9a3e2aa50b41cbaffa9d3cafc, 8448551 bytes
+- Tested ZIP cd7c860ac3d74bd241ef4969618d41fec2c1ed641fa58549d6f1f7d0f65b817d, 7271240 bytes (05:00 build)
+- Tested ZIP dc3db629b4822a5b79b775d3621df7f10d9dcb441a369bc301c713d31d61146e, 7271240 bytes (04:52 build)
+- Prior tested ZIP 89746be10de5c117509fa597d7fd13b98b01972c91e6f3a4a0afb5e4cb98c621, 7271240 bytes
+
 ## 2026-12-14 - RuTor category through hardware playback on a LAN fixture
 
 Phase 3/4, SPEC sections 2 and 3, test/native-playback from f985a02.

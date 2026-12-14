@@ -95,3 +95,7 @@ HTTP uses `POST /api/ps5/rp/start` with `host` and `GET /api/ps5/rp/frame?host=1
 Use `rp_stop` to finish a stream you started.
 
 See [MCP.md](https://github.com/phantomptr/ps5upload/blob/main/MCP.md), the [helper built-ins](https://github.com/phantomptr/ps5upload/blob/main/payload/src/shell_builtin.c), the running engine's [OpenAPI](http://127.0.0.1:19113/api/openapi.json) and the [Movian loop](../movian-ps5-dev-loop/SKILL.md).
+
+## Development mode (owner decision 2026-12-14)
+
+See "Development mode" in AGENTS.md: speed first, game app category (applicationCategoryType 0), do whatever unblocks testing, upstream Movian source may be consulted and reused with license notices. Only the four absolute guardrails stay: no raw TCP to 192.168.10.238:9021, no etaHEN_2.5B.bin while kstuff.elf runs, tests and deploys scoped to PPSA99456 (never PPSA99455), never push to GitHub automatically.
