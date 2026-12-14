@@ -103,6 +103,11 @@ struct CookieJar {
         next.expires = now + 30 * 86400;
         char *rest = nullptr;
         char *pair = strtok_r(line, ";", &rest);
+        auto trim_end = [](char *field) {
+            char *end = field + std::strlen(field);
+            while (end > field && (end[-1] == ' ' || end[-1] == '\t')) *--end = 0;
+        };
+        if (pair) trim_end(pair);
         const char *eq = pair ? std::strchr(pair, '=') : nullptr;
         if (!eq || eq == pair || std::strlen(pair) >= sizeof next.pair ||
             std::strpbrk(pair, " \t\r\n")) return false;
@@ -110,6 +115,7 @@ struct CookieJar {
         bool has_age = false;
         for (char *attr = strtok_r(nullptr, ";", &rest); attr; attr = strtok_r(nullptr, ";", &rest)) {
             attr += std::strspn(attr, " \t");
+            trim_end(attr);
             if (!strncasecmp(attr, "Path=", 5)) {
                 if (attr[5] != '/' || std::strlen(attr+5) >= sizeof next.path) return false;
                 std::strcpy(next.path, attr+5);

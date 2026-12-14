@@ -77,6 +77,12 @@ int main() {
     }
     restored.header("https://mirror.example/clip?t", cookies, 101);
     assert(!std::strcmp(cookies, "b=2; a=1"));
+    auto padded = restored;
+    assert(padded.update(site, "Set-Cookie: a=4 \t; Path=/clip \t; Max-Age=2 ; Secure", 101));
+    padded.header("https://mirror.example/clip/file", cookies, 102);
+    assert(!std::strcmp(cookies, "b=2; a=4; a=1"));
+    padded.header("https://mirror.example/clip/file", cookies, 103);
+    assert(!std::strcmp(cookies, "b=2; a=1"));
     auto shadow = restored;
     assert(shadow.update(site, "Set-Cookie: a=3; Path=/clip; Max-Age=2", 101));
     shadow.header("https://mirror.example/clip/file", cookies, 102);
