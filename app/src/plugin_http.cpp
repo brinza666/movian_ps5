@@ -87,7 +87,17 @@ bool torrent_redirect(char *url, std::size_t capacity, const HttpResponse &respo
             // A query-only Location replaces the query on the current descriptor path.
             if (size && path[0] == '?')
                 prefix += std::strcspn(url + origin, "?#");
-            else if (!size || path[0] != '/' || path[1] == '/') return false;
+            else if (!size || (path[0] == '/' && path[1] == '/')) return false;
+            else if (path[0] != '/') {
+                // A sibling filename keeps the current directory, ignoring slashes in the query.
+                std::size_t name = 0;
+                while (name < size && !std::strchr("/?:", path[name])) ++name;
+                if (url[origin] != '/' || (name < size && path[name] != '?') ||
+                    (name == 1 && path[0] == '.') || (name == 2 && !std::strncmp(path, "..", 2)))
+                    return false;
+                prefix += std::strcspn(url + origin, "?#");
+                while (prefix > origin && url[prefix - 1] != '/') --prefix;
+            }
             if (prefix >= capacity || size >= capacity - prefix) return false;
             for (auto p = path; p < last; ++p)
                 if (static_cast<unsigned char>(*p) <= 32 || *p == '\\' || *p == '#') return false;

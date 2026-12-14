@@ -61,7 +61,11 @@ if __name__ == '__main__':
         tracker.settimeout(120)
         peer.settimeout(20)
         chain = sys.argv[1:] == ['--chain']
-        pages = list(release_pages(descriptor, session or chain or sys.argv[1:] == ['--redirect']))
+        sibling = sys.argv[1:] == ['--sibling']
+        pages = list(release_pages(descriptor, session or chain or sibling or sys.argv[1:] == ['--redirect']))
+        if sibling:
+            pages.insert(-1, (b'/files/start', None))
+            pages[-1] = (b'/files/clip.torrent', descriptor)
         if chain:
             pages.insert(-1, (b'/next', None))
             pages.insert(-1, (b'/next?download=1', None))
@@ -100,6 +104,8 @@ if __name__ == '__main__':
 
                 if body is None:
                     location = b'/clip.torrent'
+                    if sibling:
+                        location = b'/files/start' if path == b'/download/0' else b'clip.torrent'
                     if chain:
                         location = {b'/download/0': b'/next', b'/next': b'?download=1',
                                     b'/next?download=1': b'http://192.168.10.115:48645/clip.torrent'}[path]

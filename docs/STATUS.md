@@ -1,5 +1,48 @@
 # Status
 
+## 2026-12-14 - Cycle 6, RuTor root-relative and sibling redirects on PPSA99456
+
+Clean test/native-playback a423c4d included cd1d8c7 and the post-lift
+test ecd2d45. UDP 42000 and TCP 40000/42000 were denied in that test,
+so discovery remains off. Checked WSL showtime 7.0.273 installedplugins/
+rutorm.zip RuTor.org.js lines 199, 646 and 875 for domain0 and the
+torrent:browse: handoff. No desktop redirect trace. Native plugin_http
+now resolves a sibling filename in the current directory and ignores
+slashes in the previous query. The existing plugins.cpp loop handles both hops.
+
+Standalone C++20 plugin_http_native passed after bounding the filename
+scan to the trimmed header. Includes dot segment and scheme rejection.
+Full movian-build.cmd self-check+build passed 08:10:44 local, unzip -tq OK.
+SHA-256 for PPSA99456
+
+- Prior eboot faaa638b901b8923765bc38a258509bd89d1dd58e7fa8602b6f224cee4a996c1
+- Prior ZIP 7e46f23df86d687c7bd5f891e6a8543aa34826123f4ec2c7b9d2f89d0a974f73
+- Tested eboot 7f23fa4108da90eeb47fb9149456a4e24dfe95148d0ce28d1b0e2618e7b1b655
+- Tested ZIP 33aecf822740db9ca716b4e998915e20ead84a353eadf662258b4f53e6863f2d
+
+PS5Upload MCP only. Jobs 2505f9a1 and 1973fb5d completed, eboot
+8465255 bytes CRC32 170037199 matched. Stop and launch returned 502.
+processes_list confirmed exits and PID 127 with C5 fixture profile.
+movian-dns.txt ntoa=0. Windows tests/console_rutor.py --sibling served
+controlled pages to installed RuTor.org. RP 29 Home L1 Up Up R3 Down
+Cross Cross Cross. movian-ps5.log rows 16/16/1. Server checked /top
+twice, /release/0, /download/0 (302 to /files/start), then 302 to
+clip.torrent resolved as /files/clip.torrent (447 bytes). RP 0.11
+showed three files. Down Cross selected shared/seeded.mp4.
+
+Tracker 200, one peer, 162 blocks. Playback started at 1797232352.
+remote-diagnostics.log first HEVC 1080p hardware frame at 12084879 ms,
+11 pieces verified at 12084918, picture after automatic 3 s seek at
+12085933 and stereo 48 kHz PCM at 12085935. Audio submitted 232831,
+dropped 55937. RP 0.12 age 92 ms and in-app PNG frame 2528 hash
+e3da99d8 showed bars at different positions. E:\ps5-tools\logs\sibling-c6
+holds peer.out, peer.err, eboot.bin and movian-frame.png.
+
+Removed picker, saved download0.dat.fixture-c6-0813 and restored original
+download0.dat while stopped. PID 128, klog named PPSA99456, RP 0.18
+showed Home. Stopped RP. Live site login, keyring restoration and
+authenticated playback remain unverified.
+
 ## 2026-12-14 - RuTor HTTPS cookie order across restart and root-relative 302
 
 Clean test/native-playback ca3529b already contained cd1d8c7 (302) and

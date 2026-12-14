@@ -118,7 +118,7 @@ int main() {
     assert(!std::strcmp(url, "https://mirror.example:443/clip.torrent?id=7"));
     for (auto target : {"http://mirror.example:443/a", "https://mirror.example:4430/a",
                         "https://mirror.example:443@other.example/a", "https://mirror.example:443//x",
-                        "", "//other.example/", "https://other.example/", "/\\other", "/a b",
+                        "", ".", "..?x", "../file", "file:x", "//other.example/", "https://other.example/", "/\\other", "/a b",
                         "/one\r\nLocation: /two", "/abcdefghijklmnopqrstuvwxyz0123456789abcd"}) {
         std::snprintf(redirect.headers, sizeof redirect.headers, "Location: %s\r\n", target);
         assert(!torrent_redirect(url, sizeof url, redirect));
@@ -133,6 +133,10 @@ int main() {
     std::strcpy(url, "https://mirror.example/download/0");
     assert(torrent_redirect(url, sizeof url, redirect));
     assert(!std::strcmp(url, "https://mirror.example/download/0?id=8"));
+    std::strcpy(url, "https://mirror.example/download/0?old=/x");
+    std::strcpy(redirect.headers, "Location: file.torrent?q=/y\r\n");
+    assert(torrent_redirect(url, sizeof url, redirect));
+    assert(!std::strcmp(url, "https://mirror.example/download/file.torrent?q=/y"));
     redirect.status = 304;
     std::strcpy(redirect.headers, "Location: /other\r\n");
     assert(!torrent_redirect(url, sizeof url, redirect));
