@@ -66,6 +66,7 @@ bool torrent_redirect(char *url, std::size_t capacity, const HttpResponse &respo
     if (!scheme) return false;
     const auto origin = scheme + std::strcspn(url + scheme, "/?#");
     if (origin == scheme || origin >= capacity) return false;
+    auto prefix = origin;
     const char *path = nullptr;
     std::size_t size = 0;
     for (const char *line = response.headers; *line; )
@@ -83,15 +84,19 @@ bool torrent_redirect(char *url, std::size_t capacity, const HttpResponse &respo
                 !strncasecmp(path, url, origin) && path[origin] == '/')
                 path += origin;
             size = last - path;
-            if (!size || size >= capacity - origin || path[0] != '/' || path[1] == '/') return false;
+            // A query-only Location replaces the query on the current descriptor path.
+            if (size && path[0] == '?')
+                prefix += std::strcspn(url + origin, "?#");
+            else if (!size || path[0] != '/' || path[1] == '/') return false;
+            if (prefix >= capacity || size >= capacity - prefix) return false;
             for (auto p = path; p < last; ++p)
                 if (static_cast<unsigned char>(*p) <= 32 || *p == '\\' || *p == '#') return false;
         }
         line = *end ? end + 1 : end;
     }
     if (!path) return false;
-    std::memcpy(url + origin, path, size);
-    url[origin + size] = 0;
+    std::memcpy(url + prefix, path, size);
+    url[prefix + size] = 0;
     return true;
 }
 

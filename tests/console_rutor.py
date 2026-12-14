@@ -62,6 +62,7 @@ if __name__ == '__main__':
         pages = list(release_pages(descriptor, session or chain or sys.argv[1:] == ['--redirect']))
         if chain:
             pages.insert(-1, (b'/next', None))
+            pages.insert(-1, (b'/next?download=1', None))
         if session:
             # First start sets the cookie. Stop and relaunch before opening Top again.
             pages.insert(0, pages[0])
@@ -94,10 +95,11 @@ if __name__ == '__main__':
                 if body is None:
                     location = b'/clip.torrent'
                     if chain:
-                        location = b'/next' if path == b'/download/0' else b'http://192.168.10.115:48645/clip.torrent'
+                        location = {b'/download/0': b'/next', b'/next': b'?download=1',
+                                    b'/next?download=1': b'http://192.168.10.115:48645/clip.torrent'}[path]
                     conn.sendall(b'HTTP/1.1 302 Found\r\nConnection: close\r\n'
                                  + extra + b'Location: ' + location + b'\r\nContent-Length: 0\r\n\r\n')
-                    print(path, 302, flush=True)
+                    print(path.partition(b'?')[0], 302, flush=True)
                     continue
                 mime = b'application/x-bittorrent' if body == descriptor else b'text/html; charset=utf-8'
                 conn.sendall(b'HTTP/1.1 200 OK\r\nConnection: close\r\nContent-Type: %s\r\n' % mime

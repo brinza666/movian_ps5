@@ -1,5 +1,49 @@
 # Status
 
+## 2026-12-14 - RuTor query-only redirects and playback on PPSA99456
+
+Clean test/native-playback a81b473 included root-relative 302 support
+(cd1d8c7) and the post-lift bind check (ecd2d45, UDP 42000 and TCP
+40000/42000 denied). Added query-only Location handling in plugin_http.cpp
+and .hpp. Keep the current path and replace its query. The four GETs
+in plugins.cpp suffice for three hops. Checked desktop M7 7.0.273 WSL
+installedplugins/rutorm.zip RuTor.org.js lines 199, 646 and 875 for the
+domain setting and torrent:browse: handoff. No desktop redirect trace.
+The redirect policy is a native choice.
+
+Standalone C++20 tests/plugin_http_native.cpp passed including exact
+capacity, rejected truncation and query replacement. Full movian-build.cmd
+self-check+build passed at 07:59:39 local. unzip -tq passed. SHA-256
+
+- Prior eboot de1c6de3e65ae6f45752eedeb2104304e575f319178a13a2714112c3f6798a11
+- Prior ZIP bd5787dba83a209859fd271a7627f64e47e9ab8eb9201587dfe7ec43cca08062
+- Tested eboot d339f53b3f0a3919d3a3f4a66062b6e91ba885aa31ab9ec566d167673069ceb3
+- Tested ZIP aa926d527598ff969204a2632fb2dcaaa832fe3062c28e580b302d6ae8bb7188
+
+PS5Upload MCP only. Jobs 7e5c4403 and 8d233586 completed. Eboot
+8464839 bytes CRC32 1754884632 and picker CRC32 4179940924 matched.
+Launch returned 502. processes_list confirmed PID 122, klog named
+PPSA99456 and movian-dns.txt showed ntoa=0. Used C3 test profile,
+RuTor.org 0.3.3.5 and tests/console_rutor.py --chain on the Windows
+LAN host. Files under E:\ps5-tools\logs\query-c4 include peer.out,
+peer.err, eboot.bin and movian-frame.png.
+
+RP 27 from Home, L1 Up Up R3 Down Cross Cross Cross. movian-ps5.log
+showed 16/16/1 rows. The server validated /top twice, /release/0,
+then /download/0 to /next, query-only on /next and absolute same-origin
+to /clip.torrent (three 302s then 447 bytes). RP 0.8 showed three files.
+Down Cross played shared/seeded.mp4. Tracker 200, one peer, 162 blocks.
+remote-diagnostics.log recorded first 1080p HEVC hardware frame at
+11407881 ms, 11 verified pieces at 11407908, picture after automatic
+3 s seek at 11408936 and 48 kHz stereo PCM at 11408938. Audio drain
+submitted 233343 and dropped 55425. RP 0.10 age 65 ms and in-app
+frame 2408 hash 7641cfff showed moving bars at different positions.
+
+Confirmed picker removal despite shell 502. While stopped, saved
+download0.dat.fixture-c4-0801 and restored the original download0.dat.
+Relaunch needed a retry. PID 123 and RP 0.22 confirmed Home. Stopped RP.
+Live authenticated playback and keyring restoration remain unverified.
+
 ## 2026-12-14 - RuTor chained descriptor redirects on PPSA99456
 
 Clean test/native-playback ecd2d45 already included root-relative 302
