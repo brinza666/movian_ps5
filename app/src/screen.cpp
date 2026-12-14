@@ -1161,6 +1161,7 @@ static void service_frame_request(std::int64_t flip) noexcept
         jailbreak.enabled, jailbreak.dropped, jailbreak.acknowledged, jailbreak.data_open,
         jailbreak.status, jailbreak.path);
 
+    movian::ui::record_postlift_bind_map(jailbreak.acknowledged && jailbreak.data_open);
     movian_net_dns_probe();
     movian::ui::start_seeded_fixture();
 

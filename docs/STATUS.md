@@ -1,5 +1,55 @@
 # Status
 
+## 2026-12-14 - Post-lift bind results and RuTor redirect replay
+
+Clean test/native-playback from 3f1cf24. The 302 support was already in
+cd1d8c7. Rechecked desktop M7 7.0.273 installedplugins/rutorm.zip,
+RuTor.org.js lines 199, 646 and 875 for domain0 and torrent:browse:.
+No new desktop session or live-site authentication test.
+
+app/src/ui.cpp, ui.hpp and screen.cpp now repeat the startup socket
+matrix after acknowledgement and successful data access. PS5Upload MCP,
+PPSA99456 PID 118, fresh profile. Under PPSA99456_000/download0,
+movian-dns.txt showed ntoa=0, acknowledged=1 data_open=1 status=5.
+Compared movian-bindmap.txt with movian-bindmap-postlift.txt. Both
+reported socket_errno=0 and bind_errno=13 for UDP 42000, TCP 40000
+and TCP 42000. TCP 30000 stayed free. TCP 12000 changed from 0 to 48
+after STPP started on 12000 per movian-stpp-port.txt. Kept direct STPP
+and left UDP discovery off. Other high ports remain untested.
+
+Standalone C++20 plugin_http_native passed. Full movian-build.cmd
+self-check+build passed at 07:50:10 local. unzip -tq passed. SHA-256
+
+- Prior eboot ff31c9eb0a55bf5e295fd45dc1c65578e050050ad86e8b1dcb1259ee2d6b1088
+- Prior ZIP b02371091c86c7dbc6ad727b693b9b930ad8b3225756c364c355ab7091cbed18
+- Tested eboot 4ec644f5473138f8e474c35d55ec2c7eb2a8820a1e390522d92cff261cf13312
+- Tested ZIP 60e473fe3ca5640856fbeb35e22d4039596216d8bb2859c92efb5c3107d66475
+
+Eboot job completed, 8464711 bytes CRC32 168671966 matched. tosaccepted
+job reported refusal but CRC32 matched 2212294583. Launch replies and
+the PID 118 stop returned 502. processes_list confirmed both launches
+and exit between them. No matching EXEC in sampled klog.
+
+RuTor.org 0.3.3.5 CRC32 1363014311, controlled LAN origin, Windows
+tests/console_rutor.py --redirect and picker CRC32 4179940924.
+RP 25, Home L1 Up Up R3 Down Cross Cross Cross. Frame 0.16 showed
+three files. Down Cross selected shared/seeded.mp4. Evidence under
+E:\ps5-tools\logs\bind-c2 includes both maps, DNS, eboot and peer.out
+(/top twice, /release/0, /download/0 302, /clip.torrent 447 bytes,
+verified tracker announce and 162 blocks). movian-ps5.log reported
+tracker 200, one peer and playback at 1797231119. remote-diagnostics.log
+recorded first HEVC hardware frame at 10851552 ms, 11 verified pieces
+at 10851603, picture after seek to 3 s at 10852575 and 48 kHz stereo
+PCM at 10852577. Audio drain submitted 233087 and dropped 55681.
+RP 0.20 age 70 ms showed color bars during playback. In-app frame 2488
+f978a0ce (download.png) showed 19% verified. Frame 3152 e527c57f
+(movian-frame.png) and RP 0.26 showed the final 1080p picture at 0:05.
+
+Removed staged settings and picker, retained download0.dat.fixture-c2-0751
+beside the restored original image in /user/download/PPSA99456.
+PID 119 showed Home (RP 0.37), consumed status 1, no post-lift file
+and STPP 12000. Stopped RP. Live authenticated playback remains open.
+
 ## 2026-12-14 - RuTor HTTPS session survived restart and rotated on 302
 
 Phase 3/4, SPEC 2/3. Clean test/native-playback from 3a84f3a. The

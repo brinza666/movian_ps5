@@ -4528,15 +4528,16 @@ void consider_bridge_request() noexcept
 // Development-mode port map (owner 2026-12-14): once at startup, bind() a small set of ports and record the
 // result in /download0/movian-bindmap.txt. bind_errno 0 = free, 48 (EADDRINUSE) = allowed but taken,
 // 13 (EACCES) = denied by the sandbox. Full map of the larger set tried earlier: docs/VISIBILITY.md.
-void log_bind_matrix() noexcept
+void log_bind_matrix(const char *path) noexcept
 {
-    static bool done = false;
-    if (done) return;
-    done = true;
     struct Probe { int type; unsigned port; };
     const Probe probes[] = {{SOCK_STREAM, 0}, {SOCK_DGRAM, 0}, {SOCK_DGRAM, 42000}, {SOCK_STREAM, 8080}, {SOCK_STREAM, 12000},
                             {SOCK_STREAM, 12001}, {SOCK_STREAM, 12010}, {SOCK_STREAM, 30000}, {SOCK_STREAM, 40000}, {SOCK_STREAM, 42000}};
-    FILE *map = fopen(MOVIAN_DOWNLOAD0 "/movian-bindmap.txt", "w");
+    FILE *map = fopen(path, "w");
+    if (!map) {
+        append_log("[movian-stpp] cannot create bind map");
+        return;
+    }
     for (const auto &probe : probes) {
         int fd = socket(AF_INET, probe.type, 0);
         int socket_errno = fd < 0 ? errno : 0, bind_errno = -1;
@@ -4551,10 +4552,9 @@ void log_bind_matrix() noexcept
             bind_errno = bind(fd, reinterpret_cast<sockaddr *>(&sa), sizeof(sa)) ? errno : 0;
             close(fd);
         }
-        if (map) fprintf(map, "%s %u socket_errno=%d bind_errno=%d\n", probe.type == SOCK_STREAM ? "tcp" : "udp", probe.port, socket_errno, bind_errno);
+        fprintf(map, "%s %u socket_errno=%d bind_errno=%d\n", probe.type == SOCK_STREAM ? "tcp" : "udp", probe.port, socket_errno, bind_errno);
     }
-    if (map) fclose(map);
-    append_log("[movian-stpp] bind map written to /download0/movian-bindmap.txt");
+    if (fclose(map)) append_log("[movian-stpp] bind map write failed");
 }
 
 // STPP/HTTP listener: TCP 12000, then 12001-12010, then an ephemeral port. The sandbox denies TCP 40000 and
@@ -4578,7 +4578,11 @@ void start_property_server() noexcept
         return;
     }
     const auto previous = g_property_server.error();
-    log_bind_matrix();
+    static bool probed = false;
+    if (!probed) {
+        log_bind_matrix(MOVIAN_DOWNLOAD0 "/movian-bindmap.txt");
+        probed = true;
+    }
     const bool listening = listen_on_allowed_port();
     const auto error = g_property_server.error();
     // A denied bind retries every five seconds. Record only state changes.
@@ -4600,6 +4604,13 @@ void start_property_server() noexcept
     }
 }
 } // namespace
+
+void record_postlift_bind_map(bool acknowledged) noexcept
+{
+    constexpr auto path = MOVIAN_DOWNLOAD0 "/movian-bindmap-postlift.txt";
+    if (acknowledged) log_bind_matrix(path);
+    else unlink(path); // A previous launch's results do not describe this process.
+}
 
 void load() noexcept
 {
