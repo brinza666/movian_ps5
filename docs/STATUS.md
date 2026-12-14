@@ -1,5 +1,76 @@
 # Status
 
+## 2026-12-14 - RuTor 302 playback and live search, stream and seek on PPSA99456
+
+Phase 3/4, SPEC 2/3, test/native-playback from 94a058b. This closes the
+pending redirect test below. The two runs exercise different server paths.
+
+### Controlled redirect, PID 99
+
+The working-tree plugin_http.cpp/.hpp and plugins.cpp accept only single
+root-relative Location targets and recompute session headers per request.
+The limit is four GETs total (three redirects). Standalone C++20
+tests/plugin_http_native.cpp passed including rejection cases. Full
+movian-build.cmd self-check+build passed at 07:08:47 local.
+
+On Windows, tests/console_rutor.py --redirect with the staged picker request
+(CRC32 4179940924) and unmodified RuTor.org 0.3.3.5 used the LAN domain
+from the earlier fixture below. RP 19 from Home, L1 Up Up R3, Down Cross,
+Cross, Cross, Down Cross. E:\ps5-tools\logs\redirect1\peer.out recorded
+/top twice, /release/0, /download/0 302, /clip.torrent 447 bytes,
+verified tracker announce and all 162 blocks. Under PPSA99456_000/download0,
+movian-ps5.log at 1797228633 reported three files, one video, largest row 2.
+Tracker 200, one peer, shared/seeded.mp4 playing at 1797228644.
+remote-diagnostics.log recorded first HEVC hardware frame 1920x1080 at
+8376811 ms, 11 pieces verified at 8376825, picture after automatic seek
+to 3 s at 8377796, stereo PCM 48000 Hz at 8377805. Audio drain reported
+218751 submitted and 70017 dropped. Diagnostics disabled at 1797228655.
+RP 0.74 (67 ms old) and in-app frame 2792 hash e3da99d8 both showed
+color bars. Local capture in logs/redirect1/redirect.png.
+
+### Live RuTor, PID 100
+
+Backed up WSL profile and cache in /tmp/m7-redirect1. M7 7.0.273
+~/.cache/movian/log/movian-0.log recorded opening RuTor.org:search:Big Buck Bunny
+at 07:11:49.995 and HTTP-4 GET /search/0/0/000/0/Big+Buck+Bunny then
+200 at 07:11:50.095. Desktop closed. Installed rutorm.zip RuTor.org.js
+lines 313, 402 and function search show that the plugin handles spaces.
+app/src/ui.cpp now opens the keyboard for search rows and appends the
+query to the route. node tests/plugin_rows.js with that ZIP passed the
+20-result search and browse checks. Full build passed at 07:12:52.
+
+Removed the LAN domain override and test descriptor before relaunch.
+RP 21 with keyboard enabled, L1 Up Up R3, Cross, rp_keyboard text then
+accept in separate calls. Big Buck Bunny returned five folders on rutor.info.
+Down Down Cross opened the 1080p release, Cross fetched one MKV, Cross
+started playback. movian-ps5.log recorded depths 2/3 with 5/10 rows,
+one remote torrent, one video at 1797228897, 8388608 bytes RAM allocated,
+playing before completion at 1797228913. Some peers timed out or refused
+connections. Tracker 12 returned 200 with one peer. On exit the cache
+reported 20 workers and 35 verified pieces.
+
+RP 0.48 (79 ms old) and in-app frame 7208 hash 70fe6a3c showed the opening
+landscape (logs/redirect1/live/movian-frame.png). HUD showed HW H.264
+1920x1080. Paused at 0:21, Right reached 0:25. rp_input r2=1 showed
+1:26 before the picture caught up at 1:23 (0.60). Resumed, l2=1 returned
+to the title sequence at 0:27 (0.70). Circle returned to the file list
+(0.75), then rp_stop. No live PCM measurement or audible check. Next P1
+checks are a real plugin magnet and authenticated descriptor across restart.
+
+### Deployment evidence
+
+PS5Upload MCP only. jobs_wait reported ava1_refused_0 even for a new
+temporary copy. A shell copy and lifecycle calls also intermittently returned
+502. Verified installed eboot size and CRC32 after each upload, focus,
+fresh logs, DNS ntoa=0 and both screens. klog -n 16384 had no useful EXEC
+line. Both ZIPs passed unzip -tq. SHA-256 values follow.
+
+- Previous ZIP ee7efeb7e8866e1c32dc229427fc3af8cb29b1478a26d327b2d5c963d5dc782b
+- Previous and redirect eboot 025d8ed357208fa233371625a608fdf544acc656d1e2794b1ec887c6756d4abc (8458551 bytes, CRC32 1101844115)
+- Redirect ZIP d1b6dd4d5fee6572e2e6957cfa4a76d64d94b4f29da8d137d3ef8827c5a84a83
+- Search eboot 4ee9b0ce74f02b1167b334dff46fafe2c3399e7e17639b3c739a26dfd7603981 (8458919 bytes, CRC32 1327729606)
+- Search ZIP 14bf099d4835f962b63a1a51c827c622fa397761e24ae3f64fac4e6d4a4184a1
+
 ## 2026-12-14 - Development mode, game category, Remote Play and bind() evidence
 
 Owner decision 2026-12-14 06:21: speed first, game app category (see AGENTS.md "Development mode"). param.json now applicationCategoryType 0, contentBadgeType 1 (the starter kit lint accepts only (0,1) or (65536,2)), gameIntent launchActivity, attribute 0x62000000, attribute3 0x80040. Full self-check+build exit 0 (06:26 and 06:33). Deployed to /data/homebrew/PPSA99456 via PS5Upload upload_dir, then games_unregister (no source delete) and games_register for PPSA99456 only. Console app.db after re-register: tbl_contentinfo viewCategory=game, categoryType=0, contentBadgeType=1; installed param.json read back with category 0.

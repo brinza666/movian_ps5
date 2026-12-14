@@ -22,7 +22,11 @@ def release_pages(descriptor):
     yield b'/top', top.encode()
     yield b'/top', top.encode()
     yield b'/release/0', details.encode()
-    yield b'/download/0', descriptor
+    if sys.argv[1:] == ['--redirect']:
+        yield b'/download/0', None
+        yield b'/clip.torrent', descriptor
+    else:
+        yield b'/download/0', descriptor
 
 
 def fixture():
@@ -56,6 +60,11 @@ if __name__ == '__main__':
                     assert request.readline(4096).split()[:2] == [b'GET', path]
                     while request.readline(4096).strip():
                         pass
+                if body is None:
+                    conn.sendall(b'HTTP/1.1 302 Found\r\nConnection: close\r\n'
+                                 b'Location: /clip.torrent\r\nContent-Length: 0\r\n\r\n')
+                    print(path, 302, flush=True)
+                    continue
                 mime = b'application/x-bittorrent' if body == descriptor else b'text/html; charset=utf-8'
                 conn.sendall(b'HTTP/1.1 200 OK\r\nConnection: close\r\nContent-Type: %s\r\n'
                              b'Content-Length: %d\r\n\r\n' % (mime, len(body)) + body)

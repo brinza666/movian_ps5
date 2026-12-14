@@ -17,6 +17,9 @@ struct HttpResponse
     char headers[8192]{};
 };
 
+// Follow only root-relative torrent redirects, preserving the original authority.
+bool torrent_redirect(char *url, std::size_t capacity, const HttpResponse &response) noexcept;
+
 // Returns zero unless a single Content-Range confirms the requested slice.
 std::int64_t range_total(const char *headers, std::int64_t start, std::int64_t end) noexcept;
 

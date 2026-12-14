@@ -62,6 +62,10 @@ if (process.argv[2]) {
             '<td align="right">1 MB</td><span>&nbsp;2</span><span>&nbsp;1</span></tr>'
         ).join('') + '</table><!-- bottom banner -->';
     const rows = walk(script, manifest, '', listing);
+    const search = rows.find(url => url === 'RuTor.org:search:');
+    assert(search);
+    const results = walk(script, manifest, search + 'Big Buck Bunny', listing);
+    assert.strictEqual(results.filter(url => url.startsWith('RuTor.org:indexItem:')).length, 20);
     const releases = rows.filter(url => url.startsWith('RuTor.org:indexItem:'));
     assert.strictEqual(new Set(releases).size, 20);
     const details = '<td class="header">Категория</td><td><a href="#">Demo</a></td>' +

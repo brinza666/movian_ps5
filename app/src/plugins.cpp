@@ -901,16 +901,27 @@ bool fetch_torrent(const Plugin &plugin, const char *url) noexcept
     torrent::Metadata metadata;
     if (!std::strncmp(url, "magnet:", 7))
         return torrent::resolve_magnet(url, "", metadata, write_atomic, path);
-    Header headers[1];
-    int count = 0;
-    attach_session(plugin.id, url, headers, count);
+    char current[4096];
+    if (std::strlen(url) >= sizeof current) return false;
+    copy_text(current, sizeof current, url);
     constexpr std::size_t limit = 1024 * 1024;
     auto *body = static_cast<char *>(std::malloc(limit));
-    HttpResponse response;
-    const bool ok = body &&
-        !http_request(url, false, headers, count, nullptr, 0, body, limit, response) &&
-        response.status == 200 && torrent::inspect_bytes(body, response.length, metadata) &&
-        write_atomic(path, body, response.length);
+    bool ok = false;
+    for (int hop = 0; body && hop < 4; ++hop)
+    {
+        Header headers[1];
+        int count = 0;
+        attach_session(plugin.id, current, headers, count);
+        HttpResponse response;
+        if (http_request(current, false, headers, count, nullptr, 0, body, limit, response)) break;
+        if (response.status == 200)
+        {
+            ok = torrent::inspect_bytes(body, response.length, metadata) &&
+                 write_atomic(path, body, response.length);
+            break;
+        }
+        if (!torrent_redirect(current, sizeof current, response)) break;
+    }
     std::free(body);
     return ok;
 #else

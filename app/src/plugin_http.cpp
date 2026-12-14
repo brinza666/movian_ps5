@@ -43,6 +43,43 @@ int sceHttpReadData(int, void *, std::size_t);
 
 namespace movian::plugins
 {
+bool torrent_redirect(char *url, std::size_t capacity, const HttpResponse &response) noexcept
+{
+    switch (response.status)
+    {
+    case 301: case 302: case 303: case 307: case 308: break;
+    default: return false;
+    }
+    const auto scheme = !std::strncmp(url, "https://", 8) ? 8u :
+                        !std::strncmp(url, "http://", 7) ? 7u : 0u;
+    if (!scheme) return false;
+    const auto origin = scheme + std::strcspn(url + scheme, "/?#");
+    if (origin == scheme || origin >= capacity) return false;
+    const char *path = nullptr;
+    std::size_t size = 0;
+    for (const char *line = response.headers; *line; )
+    {
+        const char *end = line + std::strcspn(line, "\n");
+        if (!strncasecmp(line, "Location:", 9))
+        {
+            if (path) return false;
+            path = line + 9;
+            while (*path == ' ' || *path == '\t') ++path;
+            const char *last = end;
+            while (last > path && (last[-1] == '\r' || last[-1] == ' ' || last[-1] == '\t')) --last;
+            size = last - path;
+            if (!size || size >= capacity - origin || path[0] != '/' || path[1] == '/') return false;
+            for (auto p = path; p < last; ++p)
+                if (static_cast<unsigned char>(*p) <= 32 || *p == '\\' || *p == '#') return false;
+        }
+        line = *end ? end + 1 : end;
+    }
+    if (!path) return false;
+    std::memcpy(url + origin, path, size);
+    url[origin + size] = 0;
+    return true;
+}
+
 std::int64_t range_total(const char *headers, std::int64_t start, std::int64_t end) noexcept
 {
     if (start < 0 || end < start) return 0;

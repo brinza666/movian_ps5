@@ -361,6 +361,7 @@ char g_artwork_url[512]{};
 char g_artwork_plugin[64]{};
 std::uint64_t g_artwork_idle = 0;
 char g_plugin_text_key[64]{};
+char g_plugin_search_route[1024]{};
 enum class LoginInput { none, username, password };
 LoginInput g_login_input = LoginInput::none;
 char g_login_origin[264]{};
@@ -2390,6 +2391,13 @@ void update_plugins(unsigned pressed) noexcept
             else
                 screen::notify("Could not save plugin setting");
         }
+        else if (!std::strcmp(item.type, "search") && item.url[0])
+        {
+            if (keyboard::open(item.title, "Search", "", keyboard::max_length))
+                copy_text(g_plugin_search_route, sizeof g_plugin_search_route, item.url);
+            else
+                screen::notify("Keyboard unavailable");
+        }
         else if (!std::strcmp(item.type, "text"))
         {
             snprintf(g_plugin_text_key, sizeof g_plugin_text_key, "%.62s", item.url);
@@ -4393,6 +4401,7 @@ void advance_quit() noexcept
     g_settings_keyboard = g_home_keyboard = g_torrent_peer_input = false;
     g_login_input = LoginInput::none;
     g_plugin_text_key[0] = 0;
+    g_plugin_search_route[0] = 0;
     settings::save();
     const bool saved_network = network::save();
     diagnostics::record("ui", "Quit workers joined; network settings saved=%d", saved_network);
@@ -5052,6 +5061,29 @@ bool update_local() noexcept
             append_log("KinoZal.TV sign-in keyboard failed");
         keyboard::clear();
         clear_login(job);
+        return true;
+    }
+    if (g_plugin_search_route[0])
+    {
+        const auto state = keyboard::poll();
+        if (state == keyboard::State::open) return true;
+        if (state == keyboard::State::accepted)
+        {
+            const char *query = keyboard::text();
+            query += std::strspn(query, " \t\r\n");
+            if (*query)
+            {
+                char route[sizeof g_plugin_job.url];
+                // The plugin handles query encoding after matching its route.
+                const int n = snprintf(route, sizeof route, "%s%s", g_plugin_search_route, query);
+                if (n > 0 && static_cast<std::size_t>(n) < sizeof route)
+                    open_plugin_page(route);
+                else
+                    screen::notify("Search is too long");
+            }
+        }
+        keyboard::clear();
+        g_plugin_search_route[0] = 0;
         return true;
     }
     if (g_plugin_text_key[0])

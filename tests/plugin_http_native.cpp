@@ -61,6 +61,21 @@ int sceHttpReadData(int,void *out,std::size_t size) {
 }
 }
 int main() {
+    movian::plugins::HttpResponse redirect{};
+    char url[64] = "https://mirror.example:443/download/0";
+    redirect.status = 302;
+    std::strcpy(redirect.headers, "HTTP/1.1 302 Found\r\nlocation:\t/clip.torrent?id=7 \r\n");
+    assert(torrent_redirect(url, sizeof url, redirect));
+    assert(!std::strcmp(url, "https://mirror.example:443/clip.torrent?id=7"));
+    for (auto target : {"", "//other.example/", "https://other.example/", "/\\other", "/a b",
+                        "/one\r\nLocation: /two", "/abcdefghijklmnopqrstuvwxyz0123456789abcd"}) {
+        std::snprintf(redirect.headers, sizeof redirect.headers, "Location: %s\r\n", target);
+        assert(!torrent_redirect(url, sizeof url, redirect));
+        assert(!std::strcmp(url, "https://mirror.example:443/clip.torrent?id=7"));
+    }
+    redirect.status = 304;
+    std::strcpy(redirect.headers, "Location: /other\r\n");
+    assert(!torrent_redirect(url, sizeof url, redirect));
     using movian::plugins::range_total;
     assert(range_total("HTTP/1.1 206 OK\r\ncontent-range:\tbytes 0-4095/5000000000\r\n", 0, 4095) == 5000000000LL);
     for (auto value : {"*", "4095", "4096x", "-1", "9223372036854775808", "5000\r\nContent-Range: bytes 0-4095/5000"}) {
