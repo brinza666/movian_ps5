@@ -726,9 +726,33 @@ bool magnet_hash(const char *uri, char (&hash)[41]) noexcept
 {
     constexpr char prefix[] = "xt=urn:btih:";
     if (std::strncmp(uri, "magnet:?", 8)) return false;
-    for (const char *part = uri + 8; *part; )
+    for (const char *part = uri + 8; *part && *part != '#'; )
     {
-        const auto size = std::strcspn(part, "&");
+        const auto size = std::strcspn(part, "&#");
+        if (size == sizeof prefix - 1 + 32 && !strncasecmp(part, prefix, sizeof prefix - 1))
+        {
+            // A 160-bit BTIH is exactly 32 unpadded Base32 symbols.
+            const char *value = part + sizeof prefix - 1;
+            unsigned bits = 0, pending = 0, out = 0;
+            for (int i = 0; i < 32; ++i)
+            {
+                const char c = value[i];
+                unsigned digit;
+                if (c >= 'A' && c <= 'Z') digit = c - 'A';
+                else if (c >= 'a' && c <= 'z') digit = c - 'a';
+                else if (c >= '2' && c <= '7') digit = c - '2' + 26;
+                else return false;
+                bits = (bits << 5) | digit;
+                pending += 5;
+                while (pending >= 4)
+                {
+                    pending -= 4;
+                    hash[out++] = "0123456789abcdef"[(bits >> pending) & 15];
+                }
+            }
+            hash[out] = 0;
+            return true;
+        }
         if (size == sizeof prefix - 1 + 40 && !strncasecmp(part, prefix, sizeof prefix - 1))
         {
             const char *value = part + sizeof prefix - 1;

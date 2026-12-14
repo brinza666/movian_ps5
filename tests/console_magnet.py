@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Serve single- and multi-piece BEP 9 replies to the opt-in PPSA99456 magnet test."""
+import base64
 import hashlib
 import zipfile
 from pathlib import Path
@@ -97,6 +98,10 @@ if __name__ == "__main__":
     damaged = large[:-2] + b"ye"
     # Optional second argument generates the plugin ZIP instead of testing direct peers.
     # --browse installs a distinct service for manual selection in the Plugins tab.
+    encoded = "--base32" in sys.argv
+    if encoded:
+        sys.argv.remove("--base32")
+    btih = base64.b32encode(multi).decode("ascii") if encoded else multi.hex()
     browse = sys.argv[-1] == "--browse"
     if browse:
         sys.argv.pop()
@@ -110,9 +115,9 @@ if __name__ == "__main__":
 require('movian/service').create('Magnet test', 'movian-magnet-test:open', 'video', true);
 var page = require('movian/page');
 new page.Route('movian-magnet-test:open', function (page) {
-    page.appendItem('magnet:?xt=urn:btih:a5563dc336978e0e2195a4ee313a7e6259b4df75&tr=http%3A%2F%2F192.168.10.115%3A48646%2Fannounce', 'directory', {title:'Shared'});
+    page.appendItem('magnet:?xt=urn:btih:HASH&tr=http%3A%2F%2F192.168.10.115%3A48646%2Fannounce', 'directory', {title:'Shared'});
 });
-""".replace("movian-magnet-test", plugin_id).replace("'magnet:", "'torrent:browse:magnet:" if browse else "'magnet:"))
+""".replace("HASH", btih).replace("movian-magnet-test", plugin_id).replace("'magnet:", "'torrent:browse:magnet:" if browse else "'magnet:"))
     host = "192.168.10.115"
     with socket.create_server((host, 48645)) as server, socket.create_server((host, 48646)) as tracker, \
             socket.create_server((host, 48647)) as bad, socket.create_server((host, 48648)) as good:

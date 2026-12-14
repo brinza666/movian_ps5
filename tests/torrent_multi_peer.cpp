@@ -63,6 +63,15 @@ int main(int argc, char **argv)
 {
     using namespace std::chrono_literals;
     using Result = movian::torrent::VerifiedFile::ReadResult;
+    using movian::torrent::magnet_hash;
+    char hash[41];
+    assert(magnet_hash("magnet:?xt=urn:btih:UVLD3QZWS6HA4IMVUTXDCOT6MJM3JX3V&dn=test", hash));
+    assert(!std::strcmp(hash, "a5563dc336978e0e2195a4ee313a7e6259b4df75"));
+    assert(magnet_hash("magnet:?dn=test&xt=urn:btih:uvld3qzws6ha4imvutxdcot6mjm3jx3v#end", hash));
+    assert(!std::strcmp(hash, "a5563dc336978e0e2195a4ee313a7e6259b4df75"));
+    assert(!magnet_hash("magnet:?xt=urn:btih:UVLD3QZWS6HA4IMVUTXDCOT6MJM3JX30", hash));
+    assert(!magnet_hash("magnet:?xt=urn:btih:UVLD3QZWS6HA4IMVUTXDCOT6MJM3JX3", hash));
+    assert(!magnet_hash("magnet:?dn=x#&xt=urn:btih:UVLD3QZWS6HA4IMVUTXDCOT6MJM3JX3V", hash));
     movian::torrent::PeerInfo magnet{};
     movian::torrent::magnet_trackers("magnet:?tr=http%3a%2f%2fa%2fb%3fx%3d1%26y%3d2"
         "&tr=http://bad%00&tr=http://bad%2&tr=http://bad%gg&tr=udp://b:80"

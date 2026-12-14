@@ -1,5 +1,53 @@
 # Status
 
+## 2026-12-14 - Base32 plugin magnets and RuTor 302 playback
+
+Phase 3/4, SPEC 2/3, test/native-playback from a9a2f95. Clean starting
+tree. The redirect was already in cd1d8c7. app/src/torrent.cpp now decodes
+32-symbol Base32 BTIH into the existing hex form and stops parsing at
+fragments. tests/torrent_multi_peer.cpp checks both cases, invalid length,
+invalid alphabet and fragments. tests/console_magnet.py adds --base32.
+
+Desktop M7 7.0.273, profile and cache backup /tmp/m7-c3b32. Opened the
+bare Base32 magnet for the controlled multi-piece metadata. navigator and
+MAGNET in ~/.cache/movian/log/movian-0.log at 07:27:51.010-011 showed
+the Base32 hash. Local observer on 127.0.0.1:48649 reported matched True
+for the announced 20 bytes (a5563dc336978e0e2195a4ee313a7e6259b4df75).
+Desktop closed. No changes to the peer protocol or tracker implementation.
+
+Standalone C++20 plugin_http_native passed. Full movian-build.cmd
+self-check+build passed 07:29:02, unzip -tq passed. SHA-256 follows.
+
+- Prior eboot 210ce50907f77686a73498a6944c42a05e5f5c7bfc8e85adf1263a5d8b913ca0
+- Prior ZIP da792c4a3a7d0f342878e9cccb80890103027a144e6e43e72b3fd4b1f80a71fc
+- Tested eboot 865704f0f74c5a507c1dfd955878e9de22a40eecb530b440e8c400f2f19b36c2
+- Tested ZIP e4da12681ea35550a8ae64e6974fa6f63bba590b1bd1074aa4a5373d46b6cb83
+
+PPSA99456 via PS5Upload MCP, RP 23. jobs_wait reported ava1_refused_0
+for eboot but files_hash matched 8460055 bytes CRC32 3165738644. First
+launch returned 502. Focus and frames confirmed PID 109, DNS ntoa=0.
+No matching EXEC in klog. Evidence in E:\ps5-tools\logs\c3b32 and
+sandbox download0.
+
+- Repeated the RuTor.org 0.3.3.5 LAN recipe below with console_rutor.py
+  --redirect. peer.out shows /top twice, /release/0, /download/0 302,
+  /clip.torrent 447 bytes and 162 blocks. RP 0.27 showed three files.
+  Down Cross played shared/seeded.mp4 at 1797229827 in movian-ps5.log.
+  RP 0.29 age 75 ms and in-app frame 2456 hash 632049f9 (redirect.png)
+  showed color bars. remote-diagnostics.log recorded first HW HEVC frame
+  at 9559257 ms, 11 verified pieces at 9559291, picture after seek to
+  3 s at 9560276 and 48 kHz stereo PCM at 9560279.
+- Removed override and picker. Ran console_magnet.py with the shared
+  request, wrapped-magnet-test.zip, hevc-test.mp4 and --browse --base32.
+  Copied ZIP into plugins-v23 and confirmed stop then relaunch, PID 110.
+  Home L1 Up Up Up R3 Cross opened torrent:browse:magnet: via Magnet test.
+  mag.out shows two verified announces, damaged then valid metadata and
+  162 blocks. RP 0.46 showed three files. Down Cross played seeded.mp4
+  at 1797229876 per movian-ps5.log. RP 0.48 age 59 ms and in-app frame
+  1104 hash 6eff83b3 (movian-frame.png) showed HW HEVC 1920x1080 at 0:01.
+  Removed temporary plugin and descriptor, stopped RP. Live-site magnet
+  selection and authenticated descriptor retrieval across restart remain open.
+
 ## 2026-12-14 - Wrapped plugin magnets and RuTor redirect regression
 
 Phase 3/4, SPEC 2/3 on test/native-playback from cd1d8c7. The redirect
