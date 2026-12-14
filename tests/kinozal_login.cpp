@@ -1,6 +1,7 @@
 #include "plugins.hpp"
 #include "plugin_http.hpp"
 #include "plugin_cookies.hpp"
+#include "plugin_keyring.hpp"
 
 #include <cassert>
 #include <cstring>
@@ -53,11 +54,33 @@ int main()
     char cookies[4096];
     jar.header("https://mirror.example/download/0", cookies, time(nullptr));
     assert(!std::strcmp(cookies, "uid=1; pass=fixture"));
+    // The accepted login is kept in the keyring like Showtime's keyring file.
+    const auto stores = std::filesystem::path(settings).parent_path() / "KinoZal.TV.stores";
+    const auto keyring = stores / "keyring";
+    assert((std::filesystem::status(keyring).permissions() & std::filesystem::perms::others_read)
+           == std::filesystem::perms::none);
+    Keyring key{};
+    std::ifstream saved_keys(keyring, std::ios::binary);
+    assert(saved_keys.read(reinterpret_cast<char *>(&key), sizeof key));
+    assert(!std::strcmp(key.username, "test") && !std::strcmp(key.password, "a&b"));
+    // Restart with the session cookies gone: the stored login re-POSTs itself.
+    assert(std::filesystem::remove(stores / "httpcookies"));
+    assert(kinozal_restore_session("https://mirror.example/download/0") && requests == 2);
+    assert((std::filesystem::status(stores / "httpcookies").permissions() & std::filesystem::perms::others_read)
+           == std::filesystem::perms::none);
+    // Fresh cookies suffice, so no further login request is made.
+    assert(kinozal_restore_session("https://mirror.example/index.php") && requests == 2);
+    // Other origins are ignored.
+    assert(!kinozal_restore_session("https://example.org/download/0") && requests == 2);
+    // Without a keyring there is nothing to restore.
+    assert(std::filesystem::remove(keyring));
+    assert(std::filesystem::remove(stores / "httpcookies"));
+    assert(!kinozal_restore_session("https://mirror.example/download/0") && requests == 2);
     set("domainx", "other.example");
-    assert(!kinozal_login(origin, "test", "a&b", error, sizeof error) && requests == 1);
+    assert(!kinozal_login(origin, "test", "a&b", error, sizeof error) && requests == 2);
     set("domainx", "mirror.example@other.example");
     assert(!kinozal_login_origin(origin));
     set("protocol", "http://");
     set("domainx", "mirror.example");
-    assert(!kinozal_login_origin(origin) && requests == 1);
+    assert(!kinozal_login_origin(origin) && requests == 2);
 }

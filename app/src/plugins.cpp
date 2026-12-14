@@ -5,6 +5,7 @@
 #include "fs.hpp"
 #include "plugin_http.hpp"
 #include "plugin_cookies.hpp"
+#include "plugin_keyring.hpp"
 #include "torrent.hpp"
 #include "input_file.hpp"
 #include "settings.hpp"
@@ -540,6 +541,10 @@ duk_ret_t request_http(duk_context *ctx)
     auto *body = static_cast<char *>(duk_push_fixed_buffer(ctx, capacity));
     const duk_idx_t buffer = duk_get_top_index(ctx);
     HttpResponse response;
+    // Restore a stored KinoZal.TV login when its session cookies are gone or
+    // expired before the plugin script asks for a page.
+    if (!std::strcmp(budget.plugin_id, kinozal_id))
+        kinozal_restore_session(url);
     const auto started = monotonic_ms();
     const int rc = session_request(budget.plugin_id, url, post, headers, count, payload, length, body, capacity, response);
     const auto elapsed = monotonic_ms() - started;
@@ -1219,6 +1224,52 @@ bool kinozal_login_origin(char (&origin)[264]) noexcept
 #endif
 }
 
+namespace
+{
+// The keyring lives beside the cookie jar under <id>.stores and is written
+// through the same 0600 tmp+rename path.
+bool keyring_path(char *path, std::size_t capacity)
+{
+    const int written = std::snprintf(path, capacity, "%s/%s.stores/keyring", installed_dir, kinozal_id);
+    return written > 0 && static_cast<std::size_t>(written) < capacity;
+}
+
+bool kinozal_keyring_save(const char *username, const char *password)
+{
+    Keyring key{};
+    if (!Keyring::text(username, sizeof key.username) || !Keyring::text(password, sizeof key.password))
+        return false;
+    std::memcpy(key.username, username, std::strlen(username));
+    std::memcpy(key.password, password, std::strlen(password));
+    char path[256];
+    const bool ok = keyring_path(path, sizeof path) &&
+                    write_plugin_file(path, reinterpret_cast<const char *>(&key), sizeof key, true);
+    erase(reinterpret_cast<char *>(&key), sizeof key);
+    return ok;
+}
+
+bool kinozal_keyring_load(char *username, std::size_t username_capacity, char *password,
+                          std::size_t password_capacity)
+{
+    char path[256];
+    if (!keyring_path(path, sizeof path))
+        return false;
+    Keyring key{};
+    auto *file = std::fopen(path, "rb");
+    if (!file)
+        return false;
+    const auto size = std::fread(&key, sizeof key, 1, file);
+    const bool ok = size == 1 && std::fgetc(file) == EOF && key.valid();
+    std::fclose(file);
+    if (ok && username_capacity >= sizeof key.username && password_capacity >= sizeof key.password) {
+        std::memcpy(username, key.username, sizeof key.username);
+        std::memcpy(password, key.password, sizeof key.password);
+    }
+    erase(reinterpret_cast<char *>(&key), sizeof key);
+    return ok && username_capacity >= sizeof key.username && password_capacity >= sizeof key.password;
+}
+}
+
 bool kinozal_login(const char *origin, const char *username, const char *password,
                    char *error, int capacity) noexcept
 {
@@ -1286,9 +1337,80 @@ bool kinozal_login(const char *origin, const char *username, const char *passwor
                      response.status, static_cast<unsigned>(rc), ok);
         std::fclose(log);
     }
+    // Keep the accepted credentials like the Showtime keyring so a restart or
+    // an expired session can restore the login without asking again.
+    if (ok)
+        kinozal_keyring_save(username, password);
     erase(uid, sizeof uid);
     erase(pass, sizeof pass);
     erase(response.headers, sizeof response.headers);
     return ok;
+}
+
+bool kinozal_restore_session(const char *url) noexcept
+{
+#ifdef MOVIAN_HAVE_DUKTAPE
+    char origin[264];
+    char host[264];
+    const char *path;
+    if (!kinozal_login_origin(origin) || !CookieJar::origin(url, host, path))
+        return false;
+    // Only the selected KinoZal.TV origin can use the stored login.
+    if (std::strlen(host) + 8 != std::strlen(origin) || strncasecmp(host, origin + 8, std::strlen(host)))
+        return false;
+    char cookies_path[256];
+    std::snprintf(cookies_path, sizeof cookies_path, "%s/%s.stores/httpcookies", installed_dir, kinozal_id);
+    bool authenticated = false;
+    {
+        auto *jar = static_cast<CookieJar *>(std::calloc(1, sizeof(CookieJar)));
+        if (!jar) return false;
+        if (auto *file = std::fopen(cookies_path, "rb")) {
+            if (std::fread(jar, sizeof *jar, 1, file) == 1 && std::fgetc(file) == EOF) {
+                const auto now = time(nullptr);
+                jar->prune(now);
+                bool have_uid = false, have_pass = false;
+                for (const auto &entry : jar->entries)
+                    if (entry.expires > now && !strcasecmp(host, entry.authority)) {
+                        if (!std::strncmp(entry.pair, "uid=", 4)) have_uid = true;
+                        else if (!std::strncmp(entry.pair, "pass=", 5)) have_pass = true;
+                    }
+                authenticated = have_uid && have_pass;
+            }
+            std::fclose(file);
+        }
+        erase(reinterpret_cast<char *>(jar), sizeof *jar);
+        std::free(jar);
+    }
+    if (authenticated)
+        return true;
+    char username[128]{}, password[192]{};
+    if (!kinozal_keyring_load(username, sizeof username, password, sizeof password))
+        return false;
+    // Back off after a rejected login so page loads do not hammer the site.
+    static std::int64_t retry_after = 0;
+    const auto now = time(nullptr);
+    if (now < retry_after) {
+        erase(username, sizeof username);
+        erase(password, sizeof password);
+        return false;
+    }
+    char error[160]{};
+    diagnostics::record("KinoZal.TV", "restoring stored login for %s", host);
+    const bool restored = kinozal_login(origin, username, password, error, sizeof error);
+    retry_after = restored ? 0 : now + 600;
+    if (!restored)
+        diagnostics::record("KinoZal.TV", "stored login failed: %s", error);
+    if (auto *log = std::fopen(MOVIAN_DOWNLOAD0 "/plugin-http.log", "a"))
+    {
+        std::fprintf(log, "v52 KinoZal.TV auto-login restored=%d\n", restored);
+        std::fclose(log);
+    }
+    erase(username, sizeof username);
+    erase(password, sizeof password);
+    return restored;
+#else
+    (void)url;
+    return false;
+#endif
 }
 } // namespace movian::plugins

@@ -60,4 +60,7 @@ bool artwork(const Plugin &plugin, const char *url, image::Image &out) noexcept;
 bool kinozal_login_origin(char (&origin)[264]) noexcept;
 bool kinozal_login(const char *origin, const char *username, const char *password,
                    char *error, int capacity) noexcept;
+// Re-POSTs the stored keyring login when the plugin's session cookies for
+// url are missing or expired. Returns true when the jar is authenticated.
+bool kinozal_restore_session(const char *url) noexcept;
 } // namespace movian::plugins

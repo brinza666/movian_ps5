@@ -1,5 +1,53 @@
 # Status
 
+## 2026-12-14 - Cycle 9, KinoZal keyring persistence and auto re-login (console check pending)
+
+M7 reference: ~/.hts/showtime/settings/keyring stores plugin-<id> username/
+password as clear JSON and the keyring lookup precedes the auth dialog; the
+real KinoZal.TV.js only asks for credentials when logged==false. The native
+app had no credential persistence, so an expired session forced manual entry.
+
+Added app/src/plugin_keyring.hpp (bounded 320-byte Keyring POD, non-empty
+control-free validation) and wired plugins.cpp: a successful kinozal_login
+now saves credentials 0600 to KinoZal.TV.stores/keyring via the existing
+tmp+rename writer, and the new kinozal_restore_session() runs from
+request_http for KinoZal.TV URLs under the validated login origin. It skips
+when the jar still holds unexpired uid/pass for the host, otherwise re-POSTs
+the stored login and backs off 600 s after a failure. Credentials are erased
+after use. plugins.hpp declares the restore entry point.
+
+tests/kinozal_login.cpp now asserts the keyring is written 0600 with the
+accepted pair, that removing the jar makes the next restore re-POST takelogin
+(requests 2) and recreate the jar 0600, that fresh cookies and foreign origins
+trigger no request, and that a missing keyring restores nothing. The host
+test passed with MOVIAN_HOST_PLUGIN_HEADERS set; full movian-build.cmd
+self-check+build PASS 09:32:41 local. SHA-256 for PPSA99456
+
+- Tested eboot 01d21ba9088ef8d8b6fbb1ab45ea655269038dacb006a09108bbdc1d5a569e5b
+- Tested ZIP 1c1238e9eb6d669fead89f8d637386355b6b5a63eb83d869f1849b0ea9edb19c
+
+PS5Upload MCP only. Upload job d0be3346 completed; files_hash then reported
+a stale eba2d685 for the deployed eboot, so the file was downloaded back
+(job f61c1aeb) and hashed on the host: 8467959 bytes matching
+01d21ba9, confirming the deploy. A retry upload was refused (ava1_refused_0)
+and changed nothing. Launch returned 502; processes_list showed PID 138 and
+movian-ps5.log a fresh playlist start with STPP listen=1, so the new build
+boots on console. plugin-http.log still shows the earlier live KinoZal.TV
+login (status=302 authenticated=1) and the 24832-byte session jar remains in
+KinoZal.TV.stores.
+
+The console-side auto re-login runtime check could not complete: a 320-byte
+fixture keyring seed (sha256 22cdae0a) was staged and the session jar was to
+be moved aside, but files_move was refused (fs_move_path_not_allowed) and the
+sandbox download failed while the app was stopped. On relaunch (PID 139) the
+PS5Upload helper stopped answering, ps5upctl elfldr health went absent and
+the console stopped answering ping; two power_wake attempts over about five
+minutes did not bring it back. Live-account re-login across a restart, the
+console restore log lines and playback before transfer completion remain
+unverified pending console power. Next step: after the owner restores console
+access, seed the fixture keyring, move the session jar aside via the in-app
+shell, trigger a KinoZal.TV request and confirm the auto-login log lines.
+
 ## 2026-12-14 - Cycle 8, RuTor redirect and legacy cookie expiry
 
 Clean 56cb9db already had root-relative redirects and the ecd2d45
