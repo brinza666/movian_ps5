@@ -798,7 +798,7 @@ void setting_value(int row, char *dst, std::size_t cap) noexcept
         break;
     case 16:
         copy_text(dst, cap, d.remote_diagnostics ?
-            (diagnostics::lan_enabled() ? "LAN port 42001" : "FTP log") : "off");
+            (diagnostics::lan_enabled() ? "LAN port 12020" : "FTP log") : "off");
         break;
     case settings_menu::extensions:
         copy_text(dst, cap, d.show_extensions ? "On" : "Off");
@@ -931,7 +931,7 @@ void setting_nudge(int row, int delta) noexcept
             d.remote_diagnostics = !d.remote_diagnostics;
             settings::save();
             screen::notify(!d.remote_diagnostics ? "Remote diagnostics off" :
-                diagnostics::lan_enabled() ? "Remote diagnostics listening on port 42001" :
+                diagnostics::lan_enabled() ? "Remote diagnostics listening on port 12020" :
                                              "Remote diagnostics on through FTP");
         }
         else
@@ -3079,7 +3079,7 @@ void start_seeded_playback_test() noexcept
             diagnostics::set_torrent_categories(diagnostics::all_categories);
         diagnostics_deadline = screen::now_ms() + 12000;
         append_log(paired ? "Seeded diagnostics pairing requested" :
-                   diagnostics::lan_enabled() ? "Seeded diagnostics LAN 42001" :
+                   diagnostics::lan_enabled() ? "Seeded diagnostics LAN 12020" :
                                                "Seeded diagnostics file fallback");
     }
     if (budget_probe)
@@ -4563,8 +4563,11 @@ void consider_bridge_request() noexcept
 void log_bind_matrix(const char *path) noexcept
 {
     struct Probe { int type; unsigned port; };
+    // Extended 2026-12-15 (docs/PS5-PORT-BINDING.md): diagnostics TCP 12020, fixed low UDP ports and the 30000-40000 cutoff.
     const Probe probes[] = {{SOCK_STREAM, 0}, {SOCK_DGRAM, 0}, {SOCK_DGRAM, 42000}, {SOCK_STREAM, 8080}, {SOCK_STREAM, 12000},
-                            {SOCK_STREAM, 12001}, {SOCK_STREAM, 12010}, {SOCK_STREAM, 30000}, {SOCK_STREAM, 40000}, {SOCK_STREAM, 42000}};
+                            {SOCK_STREAM, 12001}, {SOCK_STREAM, 12010}, {SOCK_STREAM, 12020}, {SOCK_STREAM, 30000},
+                            {SOCK_STREAM, 35000}, {SOCK_STREAM, 39999}, {SOCK_STREAM, 40000}, {SOCK_STREAM, 42000},
+                            {SOCK_DGRAM, 1900}, {SOCK_DGRAM, 5353}, {SOCK_DGRAM, 6881}, {SOCK_DGRAM, 12000}, {SOCK_DGRAM, 12020}};
     FILE *map = fopen(path, "w");
     if (!map) {
         append_log("[movian-stpp] cannot create bind map");

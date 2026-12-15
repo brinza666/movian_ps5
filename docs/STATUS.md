@@ -1,5 +1,13 @@
 # Status
 
+## 2026-12-15 - Port rules settled; diagnostics moved 42001 -> TCP 12020, bind map extended
+
+Research of working PS5 payloads (etaHEN 1337/9021/9081/9090/12800/9028-local, ftpsrv 2121, websrv 8080, shsrv 2323, klogsrv 3232, gdbsrv 2159, ShadowMountPlus 10101, ps5upload 9120 + UDP 41641 with forged debugger authid) shows they all use plain bind/listen in 1024-13000 from payload context; only escalated-credential payloads bind >= 40000. The etaHEN file-drop lift does not give Movian those credentials (P1b map identical pre/post). New mandatory rules: AGENTS.md "Ports (mandatory)", notes in docs/PS5-PORT-BINDING.md.
+
+Source change (not built or deployed yet): app/src/diagnostics.hpp port 42001 -> 12020 (42001 always failed with errno 13, so LAN diagnostics never worked), matching UI strings in app/src/ui.cpp, tests/diagnostics_outbound.py host listener 12020. log_bind_matrix now also probes tcp 12020/35000/39999 and udp 1900/5353/6881/12000/12020. STPP stays TCP 12000-12010; Discovery::start (sends to UDP 42000, no bind) unchanged.
+
+Next for the loop: include this in the next normal build/deploy (bump contentVersion), then read movian-bindmap.txt for the new lines and confirm "LAN port 12020" when Remote diagnostics is enabled. P1 KinoZal playback stays the priority.
+
 ## 2026-12-15 - v70 32e6f31 watch row not reached: terms page after the one relaunch
 
 Console-only check of deployed v70, no source edit and no upload. PS5Upload MCP only. engine_status then engine_events_recent. kstuff.elf pid 89 and elfldr.elf pid 99, one of each. Remote Play session 25. Deployed eboot /data/homebrew/PPSA99456/eboot.bin stayed 8474183 bytes, mtime 1797322724, SHA-256 a80d5c7d992648fc51c9ed9dada79e96e2e62af46bd979cf4a23c69d2244b37a.

@@ -3,6 +3,18 @@
 Port Movian playback and the verified desktop behavior to the native PS5 test title.
 At project chat start report provider, model, local date, host and build OS from session metadata. Mark an undisclosed exact model unknown. Update the report if the provider or model changes.
 
+
+## Ports (mandatory, 2026-12-15)
+
+Full notes and evidence: [docs/PS5-PORT-BINDING.md](docs/PS5-PORT-BINDING.md). Do not re-measure 42000; it is settled.
+
+- Listen only on TCP/UDP 1024-30000. Ports >= 40000 (including Movian's classic 42000/42001) return errno 13 (EACCES) in the PPSA99456 title sandbox, before AND after the etaHEN lift. The lift (/download0/etahen_jailbreak) does not open high ports; do not retry it for that purpose.
+- Port map: STPP/remote control TCP 12000 -> 12001-12010 -> ephemeral (port file /download0/movian-stpp-port.txt); remote diagnostics TCP 12020 (was 42001); built-in FTP TCP 7777 (keep <= 30000). Bind 0.0.0.0.
+- Discovery: keep the outgoing STPP query to 239.255.255.250:42000 from an ephemeral socket. Answering discovery on UDP 42000 is impossible in-title; use stpp://192.168.10.238:12000. A UDP-42000 responder payload or etaHEN IPC (127.0.0.1:9028) elevation is optional research after P1 playback, not now.
+- Do not use ports owned by other tools on this console: 1337, 2121, 2159, 2323, 3232, 8080, 8081, 9020, 9021, 9028, 9081, 9090, 9120, 10101, 12800.
+- Changing a default port means changing all of: the constant (ui.cpp listen_on_allowed_port, diagnostics.hpp port, network.hpp ftp_port), UI strings, log_bind_matrix probes, host clients/tests (scripts/stpp-*.sh/.py/.ps1, tests/diagnostics_outbound.py, E:\ps5-tools watch-dashboard.py), docs (this section, PS5-PORT-BINDING.md, STATUS.md, README.md, skill mirrors) and E:\ps5-tools\PRIORITIES.md.
+- Verify only by reading /mnt/sandbox/PPSA99456_000/download0/movian-bindmap.txt (0 ok, 48 allowed but taken, 13 denied) and movian-stpp-port.txt through the PS5Upload MCP, or by a real STPP/diagnostics session. No Test-NetConnection, nc -z or bare TCP opens, never against 9021.
+
 ## Current state and evidence
 
 M1 passed on the console. The resolver returned `ntoa=0` for `example.com` and the opt-in access check reported `enabled=1 dropped=1 acknowledged=1 data_open=1 status=5`. Preserve [DNS evidence](docs/M1_DNS_PROBE.md) and [access evidence](docs/M1_SANDBOX.md). The PS5 torrent path uses `sceNetResolver`. The earlier bind failure in [v64](docs/STPP_V64_CONSOLE.md) predates M1.

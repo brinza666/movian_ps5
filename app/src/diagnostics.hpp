@@ -5,7 +5,7 @@
 
 namespace movian::diagnostics
 {
-inline constexpr unsigned port = 42001;
+inline constexpr unsigned port = 12020; // TCP; 40000+ is EACCES in the title sandbox (docs/PS5-PORT-BINDING.md)
 // Per-piece and disk tracing are opt-in.
 enum TorrentCategory : unsigned
 {

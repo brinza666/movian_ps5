@@ -6,7 +6,7 @@ import time
 
 
 def check(bind_ip, console):
-    with socket.create_server((bind_ip, 42001)) as listener:
+    with socket.create_server((bind_ip, 12020)) as listener:
         listener.settimeout(90)
         print("Ready", flush=True)
         client, address = listener.accept()
