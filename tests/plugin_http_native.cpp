@@ -13,6 +13,7 @@
 namespace {
 constexpr int refused = static_cast<int>(0x8041013du);
 int init_calls=0, live=0, serial=0, read_count=0;
+unsigned resolve_timeout=0, connect_timeout=0, send_timeout=0, recv_timeout=0;
 const char *bad="";
 std::string diagnostic;
 std::vector<std::string> calls;
@@ -39,10 +40,10 @@ int sceHttpTerm(int id) {return drop(id);}
 int sceHttpCreateTemplate(int,const char *,int,int) {return call("template create",true);}
 int sceHttpDeleteTemplate(int id) {return drop(id);}
 int sceHttpSetAutoRedirect(int,int) {return call("redirect option");}
-int sceHttpSetResolveTimeOut(int,unsigned) {return call("resolve timeout");}
-int sceHttpSetConnectTimeOut(int,unsigned) {return call("connect timeout");}
-int sceHttpSetSendTimeOut(int,unsigned) {return call("send timeout");}
-int sceHttpSetRecvTimeOut(int,unsigned) {return call("receive timeout");}
+int sceHttpSetResolveTimeOut(int, unsigned value) {resolve_timeout=value;return call("resolve timeout");}
+int sceHttpSetConnectTimeOut(int, unsigned value) {connect_timeout=value;return call("connect timeout");}
+int sceHttpSetSendTimeOut(int, unsigned value) {send_timeout=value;return call("send timeout");}
+int sceHttpSetRecvTimeOut(int, unsigned value) {recv_timeout=value;return call("receive timeout");}
 struct CaData { const char *data; std::size_t size; };
 int sceHttpsLoadCert(int, int count, const CaData **certs, const CaData *, const CaData *) {
     assert(count == 1 && certs[0]->size == std::strlen(certs[0]->data));
@@ -173,6 +174,8 @@ int main() {
     assert(request()==refused && init_calls==1 && calls.empty() && live==0);
     assert(diagnostic.find("stage=net init")!=std::string::npos);
     assert(request()==0 && init_calls==2 && live==0 && response.status==200 && response.length==3);
+    assert(resolve_timeout==15000000u && connect_timeout==15000000u &&
+           send_timeout==15000000u && recv_timeout==15000000u);
     for(const char *stage:{"pool create","ssl init","http init","template create","redirect option",
         "resolve timeout","connect timeout","send timeout","receive timeout","tls options",
         "connection create","request create","request header","send request","status","response read"}) {

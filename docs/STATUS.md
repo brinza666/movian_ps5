@@ -1,5 +1,13 @@
 # Status
 
+## 2026-12-15 - Local v68 timeout bump, dirty build kept for clean deploy
+
+Diagnosis of the v67 release-open failure: footer `v67 1325038`, pid 149, Cross on the first release row left `Error: HTTP request failed (80431068) at send request` (SCE_HTTP_ERROR_TIMEOUT). The older plugin-http line for the same failure was `status=0 rc=0x80431068 bytes=0 ms=3073`. From WSL on 2026-12-15 the KinoZal primary mirror answered the index details.php fetch with HTTP 200 in 4.94 s (novinki.php?sid=0 in 1.21 s), and the plugin index route GETs the details URL twice. http_request used a 3000000 us (3 s) resolve/connect/send/receive timeout and an 8000 ms read deadline, so sceHttpSendRequest returned before the headers arrived. This is not 8095f00c (ISRG Root X2 is already loaded for the mirror) and not a Plugin HTTP request limit.
+
+Change: app/src/plugin_http.cpp raises the four sceHttpSet*TimeOut values to 15000000 us (15 s) and the response read deadline to 20000 ms, with a comment recording the 5 s details measurement. tests/plugin_http_native.cpp records the unsigned argument of sceHttpSetResolveTimeOut, sceHttpSetConnectTimeOut, sceHttpSetSendTimeOut and sceHttpSetRecvTimeOut and asserts each is 15000000u on the successful request path; the stage-name asserts, including "send timeout", are unchanged. app/sce_sys/param.json contentVersion is 01.000.068. The KinoZal CA load is unchanged.
+
+Full self-check and build passed at 2026-12-15 07:25 (exit 0; the native HTTP test printed its passed line with the new timeout asserts). Build ID line: `Build ID: 346b82b+dirty 2026-12-15 07:25`; the built-in version is v68. The tree was uncommitted at build time, so the ID carries +dirty and does not match a single commit; per the owner rule the deployed build must be a clean commit. Pre-rebuild eboot saved to E:\ps5-tools\logs\movian-v67-eboot.bin, SHA-256 0DF790904D55C9DF8F7D94054E94BB00EC47DB2DEF4C7CF0A2365EE8C80EB7A8 (8471559 bytes). New eboot SHA-256 25e98029a77c621e8f0150398fa95f981501d4439846da0ac4689e99c0ef8522 (8471559 bytes), zip SHA-256 576759a0a4d0e6f02c14521806d43c1302f84ad497433c5f18102aa8c57240a0 (7286296 bytes). No console interaction this cycle. P1b post-lift bind is still open. The console check is the clean v68 deploy in the following cycle after the orchestrator commit.
+
 ## 2026-12-15 - Grok v67 release open, send failed 80431068
 
 Remote Play session 19 on PPSA99456 showed footer `v67 1325038 2026-12-15 06:23` with no `+dirty` (frames 0.564, 0.576, 0.600, 0.605, and 0.608).

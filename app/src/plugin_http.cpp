@@ -205,7 +205,7 @@ int http_request(const char *url, bool post, const Header *headers, int count,
     const std::size_t authority_length = std::strcspn(authority, "/?#");
     if (!authority_length || std::memchr(authority, '@', authority_length))
         return -1;
-    const auto deadline = now_ms() + 8000;
+    const auto deadline = now_ms() + 20000;
     // Limit each separately provisioned CA to its fixed fixture request.
     // Keep its bytes alive until this request's HTTP context has been destroyed.
     std::unique_ptr<char, decltype(&std::free)> ca(nullptr, std::free);
@@ -252,7 +252,9 @@ int http_request(const char *url, bool post, const Header *headers, int count,
         result = step("KinoZal CA", sceHttpsLoadCert(req.http, 1, list, nullptr, nullptr));
     }
     if (result >= 0) result = req.tmpl = step("template create", sceHttpCreateTemplate(req.http, "Movian/PS5", 2, 0));
-    constexpr unsigned timeout = 3000000;
+    // details.php on the KinoZal mirror took about 5 s; a 3 s timeout made
+    // sceHttpSendRequest return 0x80431068 before the response headers.
+    constexpr unsigned timeout = 15000000;
     if (result >= 0) result = step("redirect option", sceHttpSetAutoRedirect(req.tmpl, 0));
     if (result >= 0) result = step("resolve timeout", sceHttpSetResolveTimeOut(req.tmpl, timeout));
     if (result >= 0) result = step("connect timeout", sceHttpSetConnectTimeOut(req.tmpl, timeout));
