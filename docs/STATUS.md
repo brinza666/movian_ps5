@@ -1,5 +1,42 @@
 # Status
 
+## 2026-12-15 - Cycle 1, KinoZal automatic login attempt on PPSA99456
+
+Full self-check and build passed at 04:35:31 from clean 73a1197 including
+45ea305. PS5Upload job 656b8dc1 completed. The engine checksum differed,
+so download c2533606 verified all 8467959 bytes by host SHA-256
+964e72acb5d4977621533db71e22760b29cef594e52b43ad9810437d46a4ad7a.
+Remote Play Home frame 0.4 showed v65 73a1197 2026-12-15 04:35.
+movian-ps5.log recorded STPP on 12000. The previous binary was
+4c5b94f7d04515ce08c72db2ef6e0defb49dd6a21b24b67aa9515e5362280a4b.
+
+The active image initially lacked plugins-v23. M7 7.0.273 in WSL had
+installedplugins/kinozal.tv.zip 0.1.3.10 with a full URL in domain0.
+Used the console's 0.1.7 package and kinozal.me for the native test.
+No desktop login was exercised. The standalone kinozal_login host test
+passed including simulated successful restore.
+
+Staged the cycle 9 synthetic keyring without httpcookies. Accept plugin
+terms reported a setting write failure, so the selected setting was
+seeded manually. After games_stop confirmed exit and games_launch,
+Home > Plugins > KinoZal.TV > R3 opened without credential entry.
+The active sandbox changed from PPSA99456_000 to PPSA99456_001.
+download0/plugin-http.log showed login status=403 rc=0 authenticated=0,
+auto-login restored=0 and page status=200. Remote Play frame 0.54 showed
+the failed login and browse rows. No jar was created. This verifies the
+restart attempt only. Successful live re-login still requires an accepted
+account. Reopening with R3 showed Could not load plugin manifest (frame
+0.63), preventing a retry-delay check. Investigate file access after the
+first plugin page. Removed the fixture from the store and overwrote its
+disabled copy with one byte. Removed temporary app0 staging files.
+
+P1b evidence from the running title before deployment came from the same
+_000 download0 mount. movian-dns.txt showed acknowledged=1 data_open=1
+status=5. movian-bindmap-postlift.txt showed bind_errno=13 for UDP 42000
+and TCP 40000 and 42000, 0 for TCP 12001, 12010 and 30000. Discovery
+stays disabled. The rebuilt title reported status=1 path=consumed, so
+these measurements belong to the preceding run.
+
 ## 2026-12-14 - Cycle 9, KinoZal keyring persistence and auto re-login (console check pending)
 
 M7 reference: ~/.hts/showtime/settings/keyring stores plugin-<id> username/
