@@ -102,4 +102,17 @@ int main()
     set("protocol", "http://");
     set("domainx", "mirror.example");
     assert(!kinozal_login_origin(origin) && requests == 2);
+    // After prepare_file_access, unlinking the files makes openat return
+    // ENOENT. Only the startup cache can still answer domain0.
+    set("protocol", "https://");
+    set("domain", "xdomain0");
+    set("domain0", "https://cached.example");
+    set("tosaccepted", "1");
+    prepare_file_access();
+    const auto settings_dir = std::filesystem::path(settings);
+    assert(std::filesystem::remove(settings_dir / "protocol"));
+    assert(std::filesystem::remove(settings_dir / "domain"));
+    assert(std::filesystem::remove(settings_dir / "domain0"));
+    assert(std::filesystem::remove(settings_dir / "tosaccepted"));
+    assert(kinozal_login_origin(origin) && !std::strcmp(origin, "https://cached.example"));
 }

@@ -424,18 +424,82 @@ bool option_path(char *path, std::size_t capacity, const char *id, const char *k
     return written > 0 && static_cast<std::size_t>(written) < capacity;
 }
 
+// KinoZal settings read while fopen still works. A later openat on the
+// startup directory fd can miss these files; the cached bytes then answer.
+struct KinozalStartupSlot
+{
+    const char *key;
+    char value[256];
+    bool present;
+};
+
+KinozalStartupSlot kinozal_startup_slots[] = {
+    {"tosaccepted", {}, false},
+    {"domain", {}, false},
+    {"domain0", {}, false},
+    {"domainx", {}, false},
+    {"protocol", {}, false},
+};
+
+KinozalStartupSlot *kinozal_startup_slot(const char *key) noexcept
+{
+    if (!key) return nullptr;
+    for (auto &slot : kinozal_startup_slots)
+        if (!std::strcmp(slot.key, key))
+            return &slot;
+    return nullptr;
+}
+
+void kinozal_startup_clear() noexcept
+{
+    for (auto &slot : kinozal_startup_slots)
+    {
+        slot.present = false;
+        std::memset(slot.value, 0, sizeof slot.value);
+    }
+}
+
+void kinozal_startup_store(const char *key, const char *text) noexcept
+{
+    auto *slot = kinozal_startup_slot(key);
+    if (!slot || !text) return;
+    const auto length = std::strlen(text);
+    if (length >= sizeof slot->value) return;
+    std::memset(slot->value, 0, sizeof slot->value);
+    if (length) std::memcpy(slot->value, text, length);
+    slot->present = true;
+}
+
 bool read_option(const char *id, const char *key, char (&value)[256])
 {
     char path[256];
     if (!option_path(path, sizeof path, id, key)) return false;
     auto *file = plugin_read(path);
-    if (!file) return false;
+    if (!file)
+    {
+        if (!id || std::strcmp(id, kinozal_id)) return false;
+        const auto *slot = kinozal_startup_slot(key);
+        if (!slot || !slot->present) return false;
+        std::memcpy(value, slot->value, sizeof value);
+        return true;
+    }
     const auto length = std::fread(value, 1, sizeof value, file);
     const bool ok = length < sizeof value && !std::ferror(file) &&
                     !std::memchr(value, 0, length);
     std::fclose(file);
     value[ok ? length : 0] = 0;
     return ok;
+}
+
+void remember_kinozal_startup() noexcept
+{
+    kinozal_startup_clear();
+    for (const auto &slot : kinozal_startup_slots)
+    {
+        char value[256];
+        if (read_option(kinozal_id, slot.key, value))
+            kinozal_startup_store(slot.key, value);
+    }
 }
 
 bool store_path(char *path, std::size_t capacity, const char *id, const char *name)
@@ -887,6 +951,7 @@ void prepare_file_access() noexcept
     std::size_t size = 0;
     if (read_source(bootstrap, host_source, sizeof host_source, size))
         host_source_size = size;
+    remember_kinozal_startup();
 #endif
 }
 
@@ -1242,7 +1307,10 @@ bool set_option(const Plugin &plugin, const char *assignment) noexcept
     char path[256];
     if (!option_path(path, sizeof path, plugin.id, key))
         return false;
-    return write_atomic(path, sep + 1, std::strlen(sep + 1));
+    const bool written = write_atomic(path, sep + 1, std::strlen(sep + 1));
+    if (written && !std::strcmp(plugin.id, kinozal_id))
+        kinozal_startup_store(key, sep + 1);
+    return written;
 #else
     (void)plugin;
     (void)assignment;
