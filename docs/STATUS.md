@@ -1,5 +1,15 @@
 # Status
 
+## 2026-12-15 - Grok v67 release open, send failed 80431068
+
+Remote Play session 19 on PPSA99456 showed footer `v67 1325038 2026-12-15 06:23` with no `+dirty` (frames 0.564, 0.576, 0.600, 0.605, and 0.608).
+
+Pid 147 was already on the KinoZal consent page at about 167 s (frame 0.564). That page was left unaccepted and the title was stopped. The next launch, pid 148, was Home at 23 s (frame 0.576) and the plugin catalog at 50 s (frame 0.586, KinoZal.TV 0.1.3.10). That was past the window where terms can be saved, so it was stopped before R3.
+
+The following launch was pid 149, app id 8215, same Remote Play session. R3 on KinoZal.TV 0.1.3.10 at uptime 9 s opened the plugin root with the folder list, no terms prompt, and no credential prompt (frame 0.600). The first folder listed release rows at uptime 22 s (frame 0.605). Cross on the first release left that list on screen. Frame 0.608 at uptime 29 s showed `Error: HTTP request failed (80431068) at send request`. That frame is not a release page. It shows `80431068` and stage `send request`. It does not show `8095f00c` or `Plugin HTTP request limit`.
+
+The active mount was `PPSA99456_039`. `movian-ps5.log` for this pid ends at 1797314928 with `Plugin page depth=1 rows=11 selected=1 remote_torrents=0`. `plugin-http.log` was not appended during this launch (size 2891, mtime 1797310495). Its newest line is `v52 KinoZal.TV HTTP status=200 rc=0 bytes=20051 ms=158 stage=-`. There is no new line with stage `send request`. Older lines in that file, without a stage field, include `v52 KinoZal.TV HTTP status=0 rc=0x80431068 bytes=0 ms=3073`. No credential prompt appeared. P1b post-lift bind is still open. The source tree was left unchanged apart from this note. Remote Play session 19 was stopped. All console calls used PS5Upload MCP.
+
 ## 2026-12-15 - Codex cycle 14, restart and release verification
 
 PPSA99456 showed footer v66 c580252 2026-12-15 05:44 on Remote
