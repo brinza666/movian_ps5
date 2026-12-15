@@ -22,6 +22,9 @@ struct HttpResponse
 // Borrow the underlying magnet or wrapped HTTP URL from a plugin item.
 const char *remote_torrent_url(const char *uri) noexcept;
 
+// Keep a torrent:browse: or torrent:video: prefix. A relative remainder is joined to an https origin.
+bool absolute_torrent_item(const char *item_url, const char *origin, char *out, std::size_t cap) noexcept;
+
 // Follow sibling filename, query-only, root-relative and same-origin absolute torrent redirects, preserving the original authority.
 bool torrent_redirect(char *url, std::size_t capacity, const HttpResponse &response) noexcept;
 

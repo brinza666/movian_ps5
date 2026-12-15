@@ -126,6 +126,23 @@ int main() {
     assert(!remote_torrent_url("https://example.org/video"));
     assert(!std::strcmp(remote_torrent_url("torrent:video:https://example.org/a.torrent"),
                         "https://example.org/a.torrent"));
+    using movian::plugins::absolute_torrent_item;
+    char resolved[256];
+    const char *origin = "https://kinozal.cloudns.nz";
+    assert(absolute_torrent_item("torrent:browse:/download.php?id=1", origin, resolved, sizeof resolved));
+    assert(!std::strcmp(resolved, "torrent:browse:https://kinozal.cloudns.nz/download.php?id=1"));
+    assert(remote_torrent_url(resolved) == resolved + std::strlen("torrent:browse:"));
+    assert(!std::strcmp(remote_torrent_url(resolved), "https://kinozal.cloudns.nz/download.php?id=1"));
+    assert(absolute_torrent_item("torrent:browse:download.php?id=1", origin, resolved, sizeof resolved));
+    assert(!std::strcmp(resolved, "torrent:browse:https://kinozal.cloudns.nz/download.php?id=1"));
+    assert(absolute_torrent_item("torrent:video:/a.torrent", origin, resolved, sizeof resolved));
+    assert(!std::strcmp(resolved, "torrent:video:https://kinozal.cloudns.nz/a.torrent"));
+    const char *already = "torrent:browse:https://kinozal.cloudns.nz/download.php?id=1";
+    assert(absolute_torrent_item(already, origin, resolved, sizeof resolved));
+    assert(!std::strcmp(resolved, already));
+    assert(!absolute_torrent_item("torrent:browse://other.example/a", origin, resolved, sizeof resolved));
+    assert(!absolute_torrent_item("torrent:browse:/download.php?id=1", "http://kinozal.cloudns.nz",
+                                  resolved, sizeof resolved));
     movian::plugins::HttpResponse redirect{};
     char url[64] = "https://mirror.example:443/download/0";
     redirect.status = 302;

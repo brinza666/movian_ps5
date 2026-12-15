@@ -54,6 +54,70 @@ const char *remote_torrent_url(const char *uri) noexcept
     return !std::strncmp(url, "https://", 8) || !std::strncmp(url, "http://", 7) ? url : nullptr;
 }
 
+bool absolute_torrent_item(const char *item_url, const char *origin, char *out, std::size_t cap) noexcept
+{
+    if (!item_url || !origin || !out || !cap || std::strncmp(origin, "https://", 8))
+        return false;
+    const char *host = origin + 8;
+    if (!*host)
+        return false;
+    for (const char *p = host; *p; ++p)
+        if (*p == '/' || *p == '@' || *p == '?' || *p == '#' || *p == '\\' ||
+            static_cast<unsigned char>(*p) <= 32)
+            return false;
+
+    std::size_t prefix = 0;
+    if (!std::strncmp(item_url, "torrent:browse:", 15))
+        prefix = 15;
+    else if (!std::strncmp(item_url, "torrent:video:", 14))
+        prefix = 14;
+    else
+        return false;
+    const char *rest = item_url + prefix;
+    if (!*rest || (rest[0] == '/' && rest[1] == '/'))
+        return false;
+
+    const bool passthrough = !std::strncmp(rest, "magnet:", 7) ||
+                             !std::strncmp(rest, "https://", 8) ||
+                             !std::strncmp(rest, "http://", 7);
+    if (!passthrough && rest[0] != '/')
+    {
+        const char *p = rest;
+        if ((*p < 'A' || *p > 'Z') && (*p < 'a' || *p > 'z'))
+            p = nullptr;
+        else
+        {
+            ++p;
+            while ((*p >= 'A' && *p <= 'Z') || (*p >= 'a' && *p <= 'z') ||
+                   (*p >= '0' && *p <= '9') || *p == '+' || *p == '-' || *p == '.')
+                ++p;
+            if (*p != ':')
+                p = nullptr;
+        }
+        if (p)
+            return false;
+    }
+
+    const char *middle = passthrough ? "" : origin;
+    const bool insert_slash = !passthrough && rest[0] != '/';
+    const auto middle_len = std::strlen(middle);
+    const auto rest_len = std::strlen(rest);
+    if (prefix >= cap || middle_len >= cap - prefix)
+        return false;
+    const auto after_middle = prefix + middle_len;
+    if (insert_slash && after_middle + 1 >= cap)
+        return false;
+    if (rest_len >= cap - after_middle - (insert_slash ? 1 : 0))
+        return false;
+    std::memcpy(out, item_url, prefix);
+    std::memcpy(out + prefix, middle, middle_len);
+    auto pos = after_middle;
+    if (insert_slash)
+        out[pos++] = '/';
+    std::memcpy(out + pos, rest, rest_len + 1);
+    return true;
+}
+
 bool torrent_redirect(char *url, std::size_t capacity, const HttpResponse &response) noexcept
 {
     switch (response.status)

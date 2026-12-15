@@ -2387,7 +2387,18 @@ void update_plugins(unsigned pressed) noexcept
         else if (plugins::remote_torrent_url(item.url))
             open_plugin_job(PluginJob::Action::torrent, item.url, true);
         else if (!std::strncmp(item.url, "torrent:", 8))
-            open_local_torrent_uri(item.url);
+        {
+            char resolved[sizeof item.url];
+            char origin[264];
+            // KinoZal.TV 0.1.3.10 stores a root-relative href after torrent:browse:.
+            if (!std::strcmp(g_installed_plugins[g_active_plugin].id, "KinoZal.TV") &&
+                plugins::kinozal_login_origin(origin) &&
+                plugins::absolute_torrent_item(item.url, origin, resolved, sizeof resolved) &&
+                plugins::remote_torrent_url(resolved))
+                open_plugin_job(PluginJob::Action::torrent, resolved, true);
+            else
+                open_local_torrent_uri(item.url);
+        }
         else if (!std::strcmp(item.type, "directory") || !std::strcmp(item.type, "movie") ||
                  !std::strcmp(item.type, "hook") ||
                  (!std::strcmp(item.type, "video") &&
