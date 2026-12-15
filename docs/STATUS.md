@@ -1,5 +1,42 @@
 # Status
 
+## 2026-12-15 - Codex cycle 7, KinoZal browsing after restart
+
+The full self-check and build passed from clean aff3719. The preserved
+pre-rebuild eboot SHA-256 was
+35ae51e4b625bdb6be9aa5ded280c0e0794e9e6dded89deb7fea73481ea85212.
+The deployed eboot SHA-256 was
+4450bfc227e6593853294f751a893abcc43d080e301939177ec502d9006959e0.
+The package ZIP SHA-256 was
+52c2723e4e234d4bbdec99e58f7991f6e5904fbba496ed526552a35acaeaf2a5.
+PS5Upload job 95aea7f7 completed with readback on and 8470151 bytes.
+The installed eboot stat matched that size. Remote Play frame 0.1
+showed the Home footer v66 aff3719 2026-12-15 05:20 on PPSA99456.
+
+The owner ZIP and installed WSL M7 7.0.273 ZIP still matched SHA-256
+6c886427fefd964a42c5115ee80cb5ceb189d5d97cbea0724acee7624bca46ce.
+Frame 0.2 showed KinoZal.TV 0.1.3.10. Frame 0.5 showed the primary
+HTTPS mirror. Category attempts at 17, 24 and 51 seconds returned
+8095f00c (frames 0.8, 0.11 and 0.21). The route reached HTTP at the
+point where cycle 6 had seen archive reopen errno 78. Reopening KinoZal
+at 62 seconds showed its terms prompt again (frame 0.26).
+
+After a full title stop and relaunch, KinoZal opened without a credential
+prompt, and the category listed release folders at 7 seconds (frames
+0.32 and 0.34). Selecting a release returned 8095f00c at 13 seconds
+(frame 0.37). After another full stop and relaunch, an earlier release
+selection returned 80431068 at 10 seconds (frame 0.43). In the active
+_017 mount, the plugin HTTP log recorded successful 200 responses and
+the release failure with status=0 and rc=0x80431068. File metadata
+confirmed the existing owner profile still held a 320-byte keyring,
+a 24832-byte cookie jar and the 213795-byte archive. Authenticated-only
+browsing after restart and torrent playback remain open.
+
+The launches used standard app access. The cycle 1 bind measurements
+remain the P1b evidence (UDP 42000 and TCP 40000/42000 returned errno 13).
+All console operations used PS5Upload MCP. Remote Play was stopped
+after verification.
+
 ## 2026-12-15 - Codex cycle 6, v66 and KinoZal archive reopen
 
 Full self-check and build passed from clean 58976e0. The eboot used for
