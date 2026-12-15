@@ -1,5 +1,15 @@
 # Status
 
+## 2026-12-15 - v68 relaunch, KinoZal release page opened (v68 timeout bump verified)
+
+Console-only check of the deployed v68, no source edit. Old pid 153 (app id 32791) was stopped; first relaunch was pid 154 (app id 40983). R3 on KinoZal.TV 0.1.3.10 landed on the terms page at uptime about 12 s; Cross there produced "Could not save plugin setting", which per the plan ends that process. One relaunch the same way gave pid 155 (app id 49175). Remote Play session 21 throughout, PS5Upload MCP only.
+
+Pid 155: R3 on the KinoZal.TV catalog row at uptime about 3 s (frame 0.111 already showed the plugin root at uptime 3 s, no terms page, no credential prompt, no second notify). A stray Cross opened the search keyboard (uptime 7 s); Circle once, Down, Cross on `Новинки кинопроката` listed releases at uptime about 80 s. Cross on the first release row rendered the release page: `Приговорённый / 2021 / РУ, СТ / IPTV` with video, YouTube, YouTube трейлер, Yohoho, Искать везде and Подобные раздачи rows. Release frame id 0.165, selection left still. The frame shows none of 80431068, 8095f00c or Plugin HTTP request limit. Footer on every frame: `v68 8f66f5a 2026-12-15 07:34` with no `+dirty`.
+
+Active mount PPSA99456_044. movian-ps5.log for this launch ends 1797318877 with `v59 plugin artwork decoded` and `Plugin page depth=1 rows=11 selected=1 remote_torrents=0`. plugin-http.log grew during this launch; its newest lines are all `v52 KinoZal.TV HTTP status=200 rc=0 bytes>0 ms<600 stage=-` (latest for the release open: status=200 rc=0 bytes=20051 ms=158 stage=-; novinki/details fetches 28898/17806 bytes also 200). No new 80431068, 8095f00c, stage=send request or stage=KinoZal CA line. The v68 15 s sceHttp timeouts fixed the 3 s send failure: redacted line `KinoZal.TV HTTP status=200 rc=0 bytes=28898 ms=518 stage=-`.
+
+Deployed eboot /data/homebrew/PPSA99456/eboot.bin: 8471559 bytes, mtime 1797316491, SHA-256 bf14f6b89a443b2a4a1647d0e8c8c2f19b933e1c5650f87ff284680d8fcbacb6. Remote Play session 21 stopped. P1b post-lift bind is the next open test; torrent playback from the release page follows.
+
 ## 2026-12-15 - v68 relaunch missed the 10 s KinoZal open
 
 Console check of deployed v68, no source edit. Footer on every Movian frame was `v68 8f66f5a 2026-12-15 07:34` with no `+dirty`. Eboot SHA-256 bf14f6b89a443b2a4a1647d0e8c8c2f19b933e1c5650f87ff284680d8fcbacb6. Remote Play session 20. Prior frame 0.388 was the pid 150 terms page at uptime 1256 s. kstuff.elf stayed pid 89 and elfldr.elf stayed pid 99, one of each. PS5Upload MCP only.
