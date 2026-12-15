@@ -579,14 +579,21 @@ duk_ret_t load_option(duk_context *ctx)
 
 int session_request(const char *id, const char *url, bool post, Header *headers, int count,
                     const char *payload, std::size_t length, char *body, std::size_t capacity,
-                    HttpResponse &response)
+                    HttpResponse &response, int *cookie_sent = nullptr)
 {
     if (std::strncmp(url, "https://", 8) || !storage::valid_id(id))
+    {
+        if (cookie_sent) *cookie_sent = 0;
         return http_request(url, post, headers, count, payload, length, body, capacity, response);
+    }
     char path[256];
     std::snprintf(path, sizeof path, "%s/%s.stores/httpcookies", installed_dir, id);
     auto *jar = static_cast<CookieJar *>(std::calloc(1, sizeof(CookieJar)));
-    if (!jar) return -1;
+    if (!jar)
+    {
+        if (cookie_sent) *cookie_sent = 0;
+        return -1;
+    }
     if (auto *file = plugin_read(path)) {
         if (std::fread(jar, sizeof *jar, 1, file) != 1 || std::fgetc(file) != EOF)
             *jar = {};
@@ -598,9 +605,10 @@ int session_request(const char *id, const char *url, bool post, Header *headers,
     bool explicit_cookie = false;
     for (int i = 0; i < count; ++i)
         if (!strcasecmp(headers[i].name, "Cookie")) explicit_cookie = true;
+    bool cookie_appended = false;
     if (!explicit_cookie) {
         jar->header(url, cookies, now);
-        if (*cookies) headers[count++] = {"Cookie", cookies};
+        if (*cookies) { headers[count++] = {"Cookie", cookies}; cookie_appended = true; }
     }
     const int rc = http_request(url, post, headers, count, payload, length, body, capacity, response);
     if (!rc) changed |= jar->update(url, response.headers, time(nullptr));
@@ -609,6 +617,7 @@ int session_request(const char *id, const char *url, bool post, Header *headers,
     erase(cookies, sizeof cookies);
     erase(reinterpret_cast<char *>(jar), sizeof *jar);
     std::free(jar);
+    if (cookie_sent) *cookie_sent = cookie_appended ? 1 : 0;
     return rc;
 }
 
@@ -1078,34 +1087,117 @@ bool open(const Plugin &plugin, const char *url, Page &page, char *error, int ca
 #endif
 }
 
+#ifdef MOVIAN_HAVE_DUKTAPE
+static void log_torrent_fetch(int hop, int status, int rc, std::size_t bytes,
+    const char *stage, const char *reason, int cookie, char body, const char *url) noexcept
+{
+    char shape[160];
+    shape[0] = '-';
+    shape[1] = 0;
+    if (url && url[0]) {
+        const char *start = std::strstr(url, "://");
+        start = start ? start + 3 : url;
+        const char *stop = start;
+        while (*stop && *stop != '?' && *stop != '#') ++stop;
+        const auto n = std::min<std::size_t>(static_cast<std::size_t>(stop - start), sizeof shape - 1);
+        std::memcpy(shape, start, n);
+        shape[n] = 0;
+    }
+    if (auto *log = std::fopen(MOVIAN_DOWNLOAD0 "/plugin-http.log", "a")) {
+        std::fprintf(log,
+            "v70 torrent-fetch hop=%d status=%d rc=%d bytes=%zu stage=%s reason=%s cookie=%d body=%c path=%s\n",
+            hop, status, rc, bytes, stage && *stage ? stage : "-", reason, cookie, body ? body : '-', shape);
+        std::fclose(log);
+    }
+    diagnostics::record("http",
+        "v70 torrent-fetch hop=%d status=%d rc=%d bytes=%zu stage=%s reason=%s cookie=%d body=%c",
+        hop, status, rc, bytes, stage && *stage ? stage : "-", reason, cookie, body ? body : '-');
+}
+#endif
+
 bool fetch_torrent(const Plugin &plugin, const char *url) noexcept
 {
 #ifdef MOVIAN_HAVE_DUKTAPE
     char path[256];
-    if (!torrent_cache_path(plugin.id, path, sizeof path)) return false;
+    if (!torrent_cache_path(plugin.id, path, sizeof path))
+    {
+        log_torrent_fetch(0, 0, 0, 0, nullptr, "cache-path", 0, 0, url);
+        return false;
+    }
     torrent::Metadata metadata;
     if (!std::strncmp(url, "magnet:", 7))
-        return torrent::resolve_magnet(url, "", metadata, write_atomic, path);
+    {
+        const bool magnet_ok = torrent::resolve_magnet(url, "", metadata, write_atomic, path);
+        log_torrent_fetch(0, 0, 0, 0, nullptr, magnet_ok ? "magnet-ok" : "magnet-fail", 0, 0, url);
+        return magnet_ok;
+    }
     char current[4096];
-    if (std::strlen(url) >= sizeof current) return false;
+    if (std::strlen(url) >= sizeof current)
+    {
+        log_torrent_fetch(0, 0, 0, 0, nullptr, "url-length", 0, 0, url);
+        return false;
+    }
     copy_text(current, sizeof current, url);
     constexpr std::size_t limit = 1024 * 1024;
     auto *body = static_cast<char *>(std::malloc(limit));
+    if (!body)
+    {
+        log_torrent_fetch(0, 0, 0, 0, nullptr, "no-memory", 0, 0, url);
+        return false;
+    }
     bool ok = false;
-    for (int hop = 0; body && hop < 4; ++hop)
+    const char *reason = "hops";
+    const char *stage = nullptr;
+    int hop = 0;
+    int status = 0;
+    int rc = 0;
+    int cookie = 0;
+    std::size_t bytes = 0;
+    for (; hop < 4; ++hop)
     {
         Header headers[1];
         HttpResponse response;
-        if (session_request(plugin.id, current, false, headers, 0, nullptr, 0, body, limit, response)) break;
-        if (response.status == 200)
+        cookie = 0;
+        rc = session_request(plugin.id, current, false, headers, 0, nullptr, 0, body, limit, response, &cookie);
+        status = response.status;
+        bytes = response.length;
+        if (rc)
         {
-            ok = torrent::inspect_bytes(body, response.length, metadata) &&
-                 write_atomic(path, body, response.length);
+            reason = "transport";
+            stage = response.failure_stage;
             break;
         }
-        if (!torrent_redirect(current, sizeof current, response)) break;
+        if (response.status == 200)
+        {
+            if (!torrent::inspect_bytes(body, response.length, metadata))
+            {
+                reason = "inspect";
+                break;
+            }
+            if (!write_atomic(path, body, response.length))
+            {
+                reason = "write";
+                break;
+            }
+            ok = true;
+            reason = "ok";
+            break;
+        }
+        if (!torrent_redirect(current, sizeof current, response))
+        {
+            reason = "status";
+            break;
+        }
+        reason = "redirect";
     }
+    if (!ok && !std::strcmp(reason, "redirect")) reason = "hops";
+    char body_class = 0;
+    if (!bytes) body_class = 'e';
+    else if (body[0] == 'd') body_class = 'd';
+    else if (body[0] == '<') body_class = 'h';
+    else body_class = 'o';
     std::free(body);
+    log_torrent_fetch(hop, status, rc, bytes, stage, reason, cookie, body_class, url);
     return ok;
 #else
     (void)plugin; (void)url;
