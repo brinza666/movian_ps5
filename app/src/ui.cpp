@@ -4638,6 +4638,8 @@ void load() noexcept
     g_started_ms = screen::now_ms();
     mkdir(MOVIAN_DOWNLOAD0, 0777);
     plugins::prepare_file_access();
+    // Scan while the startup mounts are readable, even if Plugins is opened later.
+    open_plugin_job(PluginJob::Action::catalog, nullptr);
     settings::load();
     network::load();
     if(network::config().ftp_server && !network::restart_server()) screen::notify("FTP server could not start");

@@ -1,5 +1,37 @@
 # Status
 
+## 2026-12-15 - Codex cycle 8, plugin catalog at startup
+
+The full self-check and build passed from clean e773fe6. Pre-rebuild
+eboot SHA-256 2a1f70e596064afe4ce66f829fd8732dbfe4d0e6ff81dc3b325269bce141e223.
+Deployed eboot SHA-256
+04fa57a0c8549e17ffebfa743a8695b4e5ecfa73954b2432b7633e8a91dface4.
+PS5Upload job 1f8d1ba6 completed with readback on for 8470151 bytes.
+Remote Play frame 0.2 showed v66 e773fe6 2026-12-15 05:25 on PPSA99456.
+
+Opening Plugins at 13 seconds showed catalog stat errno 2 for both
+app and data (frame 0.3). After a full stop and relaunch, opening
+Plugins at 2 seconds showed KinoZal.TV 0.1.3.10 (frame 0.6). Its ZIP
+matches the owner ZIP and installed Movian M7 7.0.273 package at
+SHA-256 6c886427fefd964a42c5115ee80cb5ceb189d5d97cbea0724acee7624bca46ce.
+The existing owner profile opened the primary HTTPS mirror without a
+credential prompt and listed release folders (frames 0.8 and 0.10).
+Release selection failed with 8095f00c (frame 0.11). A second full
+restart again listed releases, then returned 80431068 at 10 seconds
+(frame 0.32). The active _020 plugin-http.log recorded HTTP 200 for
+the category and status=0 rc=0x80431068 after 3079 ms for the failure.
+Authenticated-only browsing and playback remain open. The title ran
+with standard access and Remote Play was stopped after testing.
+
+The catalog now starts its existing background job during UI startup,
+after preparing plugin file access. This addresses the delayed first
+catalog scan. Explicit reload still rescans the catalog. The local
+build-only pass retained the v66 footer and produced eboot SHA-256
+8e96508b1c3becbfa9dedc59780b607566c74ae141d3cb3fa258b7737288e6d4.
+The catalog change awaits the orchestrator commit and a clean
+deployment. The prior P1b observation remains the bind evidence.
+
+
 ## 2026-12-15 - Codex cycle 7, KinoZal browsing after restart
 
 The full self-check and build passed from clean aff3719. The preserved
