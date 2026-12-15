@@ -68,3 +68,30 @@ Takeaways:
 4. Host-side clients/tests: scripts/stpp-mirror.sh, scripts/stpp-bridge-*.py/.ps1, tests/diagnostics_outbound.py, E:\ps5-tools watch-dashboard.py / Cockpit if it shows a port.
 5. Docs: this file, AGENTS.md "Ports (mandatory)", docs/STATUS.md entry, README.md, .agents/skills/*/SKILL.md mirror lines, E:\ps5-tools\PRIORITIES.md.
 6. Verify on console (PPSA99456 only): read /mnt/sandbox/PPSA99456_000/download0/movian-bindmap.txt (bind_errno 0 ok, 48 allowed-but-taken, 13 denied) and movian-stpp-port.txt via PS5Upload MCP; connect with stpp-mirror.sh. Never verify with Test-NetConnection / nc -z / bare TCP opens, and never against 9021.
+
+
+## Addendum (second research pass, 2026-12-15): corroboration, ranked options, remaining >= 40000 spots
+
+### Independent corroboration that this is a title-sandbox port policy
+- PS5LM (a PS5 title, game category) measured the same limit on a console: "a PS5 title gets Permission denied for 40000 and up ... use 1024-39999", workers on 30052/8082: https://github.com/cobanov/PS5LM/blob/main/docs/FLEET.md . It also binds an explicit private IPv4, not 0.0.0.0, but that is its own hardening, not a workaround.
+- ProsperoWeb native title: Media category (65536) refuses even loopback listen(); Games category (0) allows it - same reason we stay on category 0: https://github.com/kvaps/ProsperoWeb/blob/main/docs/native-title.md
+- Payload privilege model (elfldr): rootdir -> root vnode, jaildir -> 0, uid 0, caps all 0xff, authid preserved: https://deepwiki.com/ps5-payload-dev/elfldr/4.5-privilege-management . Our etaHEN file-drop lift is the jail/rootdir part and did not move the port limit.
+- ps5upload's payload sets ucred authid 0x4800000000000006 (kernel R/W via kstuff) and its tailnet node reuses UDP 41641 (payload/src/main.c in https://github.com/phantomptr/ps5upload). That is the only >= 40000 listener found, and it is a payload with a forged authid, so the limit is probably tied to process credentials/authid rather than to a socket flag. Not verified by a bind result on our console.
+- etaHEN's official app jailbreak is JAILBREAK_CMD over 127.0.0.1:9028 (HijackerCommand, magic 0xDEADBEEF; needs the toolbox "Network and Legacy CMD server" setting): https://deepwiki.com/etaHEN/etaHEN/4.1-ipc-and-jailbreak-api . Which credentials it sets is not documented; unknown whether it lifts the port rule.
+- Itemzflow's daemon avoids TCP for local IPC and uses an AF_UNIX socket (/system_tmp/IPC_Socket): https://raw.githubusercontent.com/LightningMods/Itemzflow/main/itemz-daemon/source/net.cpp . Use that pattern (or loopback TCP 12200) for any title-to-helper channel.
+- NOT evidence: search-engine summaries citing a "PS5-14.10-Research" repo ("1024-32767, sandbox not ucred"); the URLs returned 404. Our own data says 30000 binds, PS5LM says 39999.
+- Not expected to matter (EACCES is a policy result): SO_REUSEADDR, INADDR_ANY vs a specific IP, sceNetBind vs libc bind. Test once in the bind map (cheap), never assume.
+
+### Ranked options (speed x likelihood)
+1. DONE/keep: every title listener on 1024..30000. STPP 12000-12010, diagnostics 12020, FTP 7777. ~100%, minutes.
+2. Next, optional, one cycle: announce-only discovery. Desktop Movian listens on UDP 42000 and unicast-replies to the sender's source port (docs/REMOTE_CONTROL_STPP.md: Android sender used an ephemeral source port, responders reply from 42000). So the PS5 can send the 88-byte STPP packet from an EPHEMERAL socket to 239.255.255.250:42000 with byte 20 = 3, byte 21 = 3 (offer listener; the current query uses 1 = no listener), bytes 22-23 = big-endian 12000, name at offset 24, every ~5 s while remote control is on (IP_MULTICAST_TTL 1). No bind on 42000 needed. Likelihood medium: flag meanings are static deductions. Prove with tshark and by checking whether desktop Movian lists "Movian PS5". If not, stop; stpp://IP:12000 remains the supported route. Do after P1 playback, not before.
+3. Optional one-shot experiment (after P1): tiny ps5-payload-sdk ELF that binds UDP 42000 / TCP 42000 as a privileged payload and logs errno (PS5Upload payloads_send; never a bare 9021 probe). Bind OK -> helper payload answers STPP probes with port 12000; EACCES -> record "payload also denied" and close the topic.
+4. Last resort, <15% expected: etaHEN JAILBREAK_CMD via 9028, then rerun the bind map.
+
+### Remaining hardcoded >= 40000 in the repo (audit 2026-12-15, HEAD d091a4b)
+In-title listeners: none left (diagnostics 42001 -> 12020 done; STPP is on 12000).
+Still wrong or misleading, all small, for the loop to fix in a normal step:
+- app/src/network.cpp:261 and app/src/ui.cpp:5013,5019: FTP port setting accepts 1024..65535, so the user can type a port that will EACCES. Clamp to 1024..30000 and change the notify text.
+- app/src/stpp.cpp:362 destination UDP 42000: send-only, correct, keep.
+- app/src/ui.cpp:3036 udp://127.0.0.1:48641/announce, app/src/torrent_peer.cpp:417,522 (48646) and tests/console_*: outgoing connections to LAN-host test fixtures, not title listeners; fine.
+- Host side only (not subject to the PS5 sandbox): scripts/stpp-bridge-relay.ps1 (42111), stpp-bridge-wsl.py (48644), tests/console_stpp.py --viewer 42000 (desktop Movian HTTP). Leave.

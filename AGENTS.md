@@ -14,6 +14,7 @@ Full notes and evidence: [docs/PS5-PORT-BINDING.md](docs/PS5-PORT-BINDING.md). D
 - Do not use ports owned by other tools on this console: 1337, 2121, 2159, 2323, 3232, 8080, 8081, 9020, 9021, 9028, 9081, 9090, 9120, 10101, 12800.
 - Changing a default port means changing all of: the constant (ui.cpp listen_on_allowed_port, diagnostics.hpp port, network.hpp ftp_port), UI strings, log_bind_matrix probes, host clients/tests (scripts/stpp-*.sh/.py/.ps1, tests/diagnostics_outbound.py, E:\ps5-tools watch-dashboard.py), docs (this section, PS5-PORT-BINDING.md, STATUS.md, README.md, skill mirrors) and E:\ps5-tools\PRIORITIES.md.
 - Verify only by reading /mnt/sandbox/PPSA99456_000/download0/movian-bindmap.txt (0 ok, 48 allowed but taken, 13 denied) and movian-stpp-port.txt through the PS5Upload MCP, or by a real STPP/diagnostics session. No Test-NetConnection, nc -z or bare TCP opens, never against 9021.
+- Remaining port work (docs/PS5-PORT-BINDING.md Addendum): no >= 40000 title listener is left; clamp the FTP port setting to 1024..30000 (network.cpp:261, ui.cpp:5013/5019). Optional after P1 playback, one cycle each: announce-only discovery from an ephemeral UDP socket (byte 21=3, port 12000), a payload bind experiment for 42000, etaHEN IPC 9028. Never probe random 40000+ ports.
 
 ## Current state and evidence
 
