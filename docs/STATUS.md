@@ -1,5 +1,32 @@
 # Status
 
+## 2026-12-15 - P1b post-lift bind map on v68: udp 42000 and tcp 40000/42000 still denied (errno 13), discovery stays off
+
+Console-only measurement on the deployed v68, no source edit. Session started with engine_status and engine_events_recent, PS5Upload MCP only. kstuff.elf pid 89 and elfldr.elf pid 99 were already running, one of each, so no payload launch. Stopped pid 155 (app id 49175).
+
+Deployed eboot /data/homebrew/PPSA99456/eboot.bin confirmed 8471559 bytes, mtime 1797316491, SHA-256 bf14f6b89a443b2a4a1647d0e8c8c2f19b933e1c5650f87ff284680d8fcbacb6; copied to E:\ps5-tools\logs\eboot-v68-8f66f5a.bin before the test. /data/homebrew/PPSA99456/etahen-jailbreak-test.request was absent (fs_stat errno 2); wrote the 10-byte app0 request `PPSA99456\n` with files_write and confirmed size 10. /user/download/PPSA99456 held only download0.dat (336789504 bytes); the older download0.dat.bak-20261214 no longer exists, nothing to preserve. With the title stopped, moved download0.dat to download0.dat.bak-v68-kinozal and launched on a fresh image: pid 157, app id 57367, active mount PPSA99456_045.
+
+Pass conditions met. movian-dns.txt (mtime 1797319772) jail line: `[movian-jail] enabled=1 dropped=1 acknowledged=1 data_open=1 status=5 path=/download0/etahen_jailbreak` (path is not consumed; probe line `ready=1 pool=3001 resolver=17 ntoa=0 addr=104.20.23.154`). movian-bindmap-postlift.txt exists; the three measured lines plus context:
+
+```
+udp 42000 socket_errno=0 bind_errno=13
+tcp 40000 socket_errno=0 bind_errno=13
+tcp 42000 socket_errno=0 bind_errno=13
+tcp 12000 socket_errno=0 bind_errno=48   (STPP's own listener, in use by this app)
+tcp 12001 socket_errno=0 bind_errno=0
+tcp 12010 socket_errno=0 bind_errno=0
+tcp 30000 socket_errno=0 bind_errno=0
+tcp 8080  socket_errno=0 bind_errno=48
+```
+
+Matching pre-lift lines from movian-bindmap.txt (same mount): `udp 42000 ... bind_errno=13`, `tcp 40000 ... bind_errno=13`, `tcp 42000 ... bind_errno=13`, `tcp 12000 ... bind_errno=0`. The acknowledged lift does not open udp 42000 or tcp 40000/42000 on v68; the result matches the 2026-12-14 standard-access map. Per the plan, with udp 42000 bind_errno 13, stpp.cpp Discovery::start is unchanged and discovery stays off; STPP keeps listening on TCP 12000 only.
+
+Frames: first boot Home frame id 0.7 (frame_age_ms 80) and restored-image boot frame id 0.74 both show footer `v68 8f66f5a 2026-12-15 07:34` with no `+dirty`. Evidence downloaded to E:\ps5-tools\logs: movian-dns-p1b.txt, movian-bindmap-postlift-p1b.txt, movian-bindmap-pre-p1b.txt (copies left in /data on the console).
+
+Restored state: stopped pid 157, archived the fresh image as /user/download/PPSA99456/download0.dat.p1b-20261215 (336789504 bytes), moved download0.dat.bak-v68-kinozal back to download0.dat, relaunched (pid 158, app id 23) and confirmed the KinoZal image boots to Home with footer `v68 8f66f5a 2026-12-15 07:34`. The title was left running on the restored image. Remote Play session 22 stopped.
+
+Next: P1, open the restored KinoZal release and play the torrent item (torrent:/magnet:, file list, video, seek). P2 restart-without-login-prompt stays after that play check.
+
 ## 2026-12-15 - v68 relaunch, KinoZal release page opened (v68 timeout bump verified)
 
 Console-only check of the deployed v68, no source edit. Old pid 153 (app id 32791) was stopped; first relaunch was pid 154 (app id 40983). R3 on KinoZal.TV 0.1.3.10 landed on the terms page at uptime about 12 s; Cross there produced "Could not save plugin setting", which per the plan ends that process. One relaunch the same way gave pid 155 (app id 49175). Remote Play session 21 throughout, PS5Upload MCP only.
