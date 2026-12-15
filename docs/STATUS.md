@@ -1,5 +1,11 @@
 # Status
 
+## 2026-12-15 - v74 wake still ava1_unreachable, KinoZal unopened
+
+PS5Upload MCP only. engine_status then engine_events_recent. Engine 13.1.38 knows 192.168.10.238, can_wake true, nothing streaming, last Remote Play end code=lost. One power_wake at 2026-12-15 11:10:15 local (request sent; the call does not mean the console answered). consoles_status at 11:10:30, 11:10:50, 11:11:11, 11:11:38 and 11:12:03 was HTTP 502 reason ava1_unreachable: the PS5 is not answering (off, on another network, or rest mode with network features off). Still unreachable more than 90 s after that one wake. KinoZal was not opened. No launch, no watch-row Cross, no v73 cross-branch line. The deployed eboot was left at /data/homebrew/PPSA99456/eboot.bin (commit 6e43bed, 8480199 bytes, not re-uploaded).
+
+Next: when 192.168.10.238 answers, confirm one kstuff.elf and one elfldr.elf, relaunch PPSA99456 if Home uptime is already over 6 s, open KinoZal, and classify the watch row from the v73 cross-branch line. The startup cache is unproven on the console.
+
 ## 2026-12-15 - v74 6e43bed footer confirmed, console dropped before KinoZal open
 
 Host `kinozal-login` exited 0. After `prepare_file_access`, unlinking `protocol`, `domain`, `domain0` and `tosaccepted` still returned origin `https://cached.example`.
