@@ -54,6 +54,43 @@ const char *remote_torrent_url(const char *uri) noexcept
     return !std::strncmp(url, "https://", 8) || !std::strncmp(url, "http://", 7) ? url : nullptr;
 }
 
+const char *torrent_item_class(const char *url) noexcept
+{
+    if (!url || !*url ||
+        (std::strncmp(url, "magnet:", 7) && std::strncmp(url, "torrent:", 8)))
+        return "other";
+    if (!std::strncmp(url, "magnet:", 7))
+        return "magnet";
+    if (remote_torrent_url(url))
+        return "remote";
+
+    const char *rest = url + 8;
+    int kind = 0;
+    if (!std::strncmp(url, "torrent:browse:", 15))
+    {
+        rest = url + 15;
+        kind = 1;
+    }
+    else if (!std::strncmp(url, "torrent:video:", 14))
+    {
+        rest = url + 14;
+        kind = 2;
+    }
+    int shape = 3;
+    if (!*rest)
+        shape = 0;
+    else if (rest[0] == '/' && rest[1] == '/')
+        shape = 1;
+    else if (rest[0] == '/')
+        shape = 2;
+    static const char *const label[3][4] = {
+        {"plain-empty", "plain-scheme-rel", "plain-root", "plain-rel"},
+        {"browse-empty", "browse-scheme-rel", "browse-root", "browse-rel"},
+        {"video-empty", "video-scheme-rel", "video-root", "video-rel"},
+    };
+    return label[kind][shape];
+}
+
 bool absolute_torrent_item(const char *item_url, const char *origin, char *out, std::size_t cap) noexcept
 {
     if (!item_url || !origin || !out || !cap || std::strncmp(origin, "https://", 8))

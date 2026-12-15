@@ -1891,7 +1891,13 @@ void open_plugin_job(PluginJob::Action action, const char *url, bool replace = f
     }
     const int target = g_plugin_depth - (replace ? 1 : 0);
     if (job.busy || target < 0 || target >= plugin_page_limit)
+    {
+        char line[96];
+        snprintf(line, sizeof line, "v71 plugin-job skipped busy=%d target=%d action=%d",
+                 job.busy ? 1 : 0, target, static_cast<int>(action));
+        append_log(line);
         return;
+    }
     job.plugin = source ? *source : action == PluginJob::Action::remove ? g_detail_plugin : g_installed_plugins[g_active_plugin];
     job.action = action;
     job.dismissed = false;
@@ -2238,6 +2244,14 @@ void move_plugin_selection(unsigned pressed, int &selected, int count) noexcept
 
 void update_plugins(unsigned pressed) noexcept
 {
+    if (pressed & pad::cross)
+    {
+        char line[128];
+        snprintf(line, sizeof line, "v71 cross enter depth=%d busy=%d import=%d categories=%d",
+                 g_plugin_depth, g_plugin_job.busy ? 1 : 0, g_plugin_import ? 1 : 0,
+                 g_repo_categories ? 1 : 0);
+        append_log(line);
+    }
     if (g_plugin_job.busy && (pressed & pad::circle) && !g_plugin_job.dismissed)
     {
         g_plugin_job.dismissed = true;
@@ -2358,6 +2372,13 @@ void update_plugins(unsigned pressed) noexcept
     if (pressed & (repository ? pad::cross | pad::square : pad::cross))
     {
         const auto &item = page.items[selected];
+        char cross_line[160];
+        snprintf(cross_line, sizeof cross_line,
+                 "v71 cross type=%.24s class=%s depth=%d row=%d busy=%d",
+                 item.type, plugins::torrent_item_class(item.url), g_plugin_depth, selected + 1,
+                 g_plugin_job.busy ? 1 : 0);
+        append_log(cross_line);
+        const char *branch = "other";
         if (!std::strcmp(item.type, "package"))
         {
             g_detail_item = item;
@@ -2385,7 +2406,10 @@ void update_plugins(unsigned pressed) noexcept
                  !std::strncmp(item.url + prefix, ":torrent:", 9))
             open_plugin_page(item.url);
         else if (plugins::remote_torrent_url(item.url))
+        {
+            branch = "remote";
             open_plugin_job(PluginJob::Action::torrent, item.url, true);
+        }
         else if (!std::strncmp(item.url, "torrent:", 8))
         {
             char resolved[sizeof item.url];
@@ -2395,16 +2419,25 @@ void update_plugins(unsigned pressed) noexcept
                 plugins::kinozal_login_origin(origin) &&
                 plugins::absolute_torrent_item(item.url, origin, resolved, sizeof resolved) &&
                 plugins::remote_torrent_url(resolved))
+            {
+                branch = "join-ok";
                 open_plugin_job(PluginJob::Action::torrent, resolved, true);
+            }
             else
+            {
+                branch = "local";
                 open_local_torrent_uri(item.url);
+            }
         }
         else if (!std::strcmp(item.type, "directory") || !std::strcmp(item.type, "movie") ||
                  !std::strcmp(item.type, "hook") ||
                  (!std::strcmp(item.type, "video") &&
                   !std::strncmp(item.url, g_installed_plugins[g_active_plugin].id,
                                 std::strlen(g_installed_plugins[g_active_plugin].id))))
+        {
+            branch = "page";
             open_plugin_page(item.url);
+        }
         else if (!std::strcmp(item.type, "option") || !std::strcmp(item.type, "consent") ||
                  !std::strcmp(item.type, "page-option"))
         {
@@ -2440,22 +2473,30 @@ void update_plugins(unsigned pressed) noexcept
             {
                 append_log("KinoZal.TV sign-in target rejected");
                 screen::notify("Select the KinoZal.TV domain and HTTPS in plugin settings");
-                return;
             }
-            snprintf(title, sizeof title, "Username for %s", g_login_origin);
-            if (keyboard::open(title, "Username", "", 60))
-                g_login_input = LoginInput::username;
             else
             {
-                append_log("KinoZal.TV username keyboard did not open");
-                screen::notify("Keyboard unavailable");
+                snprintf(title, sizeof title, "Username for %s", g_login_origin);
+                if (keyboard::open(title, "Username", "", 60))
+                    g_login_input = LoginInput::username;
+                else
+                {
+                    append_log("KinoZal.TV username keyboard did not open");
+                    screen::notify("Keyboard unavailable");
+                }
             }
         }
         else if (std::strcmp(item.type, "video") == 0 &&
                  std::strcmp(item.url, "file:///app0/assets/hevc-test.mp4") == 0)
             play_path(MOVIAN_APP0 "/assets/hevc-test.mp4", item.title, true);
         else
+        {
+            branch = "planned";
             menu_info(item.title, "This plugin action is planned for a later PS5 build.");
+        }
+        char branch_line[48];
+        snprintf(branch_line, sizeof branch_line, "v71 cross-branch %s", branch);
+        append_log(branch_line);
     }
 }
 
@@ -5175,6 +5216,8 @@ bool update_local() noexcept
                 }
             }
         }
+        if (pressed & pad::cross)
+            append_log("v71 cross swallowed overlay");
         if (pressed) handle_overlay(pressed);
         return (player::active() && player::tick()) || dirty;
     }

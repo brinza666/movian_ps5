@@ -22,6 +22,9 @@ struct HttpResponse
 // Borrow the underlying magnet or wrapped HTTP URL from a plugin item.
 const char *remote_torrent_url(const char *uri) noexcept;
 
+// Label a plugin item URL for logs. Returns a string literal, never the URL.
+const char *torrent_item_class(const char *url) noexcept;
+
 // Keep a torrent:browse: or torrent:video: prefix. A relative remainder is joined to an https origin.
 bool absolute_torrent_item(const char *item_url, const char *origin, char *out, std::size_t cap) noexcept;
 

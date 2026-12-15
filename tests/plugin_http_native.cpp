@@ -143,6 +143,19 @@ int main() {
     assert(!absolute_torrent_item("torrent:browse://other.example/a", origin, resolved, sizeof resolved));
     assert(!absolute_torrent_item("torrent:browse:/download.php?id=1", "http://kinozal.cloudns.nz",
                                   resolved, sizeof resolved));
+    using movian::plugins::torrent_item_class;
+    assert(!std::strcmp(torrent_item_class("torrent:browse:/download.php?id=1"), "browse-root"));
+    assert(!std::strcmp(torrent_item_class("torrent:browse:download.php?id=1"), "browse-rel"));
+    assert(!std::strcmp(torrent_item_class("torrent:browse:https://kinozal.cloudns.nz/download.php?id=1"),
+                        "remote"));
+    assert(!std::strcmp(torrent_item_class("torrent:browse://other.example/a"), "browse-scheme-rel"));
+    assert(!std::strcmp(torrent_item_class("torrent:browse:"), "browse-empty"));
+    assert(!std::strcmp(torrent_item_class("torrent:video:/a.torrent"), "video-root"));
+    assert(!std::strcmp(torrent_item_class(
+                            "magnet:?xt=urn:btih:0123456789012345678901234567890123456789"),
+                        "magnet"));
+    assert(!std::strcmp(torrent_item_class("https://example.org/a"), "other"));
+    assert(!std::strcmp(torrent_item_class(nullptr), "other"));
     movian::plugins::HttpResponse redirect{};
     char url[64] = "https://mirror.example:443/download/0";
     redirect.status = 302;
