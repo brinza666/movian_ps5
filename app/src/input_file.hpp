@@ -13,7 +13,8 @@
 namespace movian::input {
 // Small descriptors/packages only. The caller owns the returned allocation.
 // Network payloads stay in memory; media still uses the seekable stream reader.
-inline char *read_bounded(const char *path, std::size_t limit, std::size_t &size) noexcept
+inline char *read_bounded(const char *path, std::size_t limit, std::size_t &size,
+                          std::FILE *(*open_read)(const char *) = nullptr) noexcept
 {
     size = 0;
     if (!path || !*path || !limit) return nullptr;
@@ -38,11 +39,16 @@ inline char *read_bounded(const char *path, std::size_t limit, std::size_t &size
     }
 #endif
     struct stat st{};
-    if (stat(path, &st) || !S_ISREG(st.st_mode) || st.st_size <= 0 ||
-        static_cast<std::uint64_t>(st.st_size) > limit) return nullptr;
+    auto *file = open_read ? open_read(path) : nullptr;
+    if (open_read && !file) return nullptr;
+    if ((file ? fstat(fileno(file), &st) : stat(path, &st)) || !S_ISREG(st.st_mode) ||
+        st.st_size <= 0 || static_cast<std::uint64_t>(st.st_size) > limit) {
+        if (file) std::fclose(file);
+        return nullptr;
+    }
     auto *data = static_cast<char *>(std::malloc(static_cast<std::size_t>(st.st_size)));
-    auto *file = data ? std::fopen(path, "rb") : nullptr;
-    const bool ok = file && std::fread(data, 1, static_cast<std::size_t>(st.st_size), file) ==
+    if (data && !file) file = std::fopen(path, "rb");
+    const bool ok = data && file && std::fread(data, 1, static_cast<std::size_t>(st.st_size), file) ==
                            static_cast<std::size_t>(st.st_size) && !std::ferror(file);
     if (file) std::fclose(file);
     if (ok) { size = static_cast<std::size_t>(st.st_size); return data; }

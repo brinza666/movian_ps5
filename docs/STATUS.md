@@ -1,5 +1,29 @@
 # Status
 
+## 2026-12-15 - Cycle 3, delayed plugin reads on PPSA99456
+
+Clean aa5762d passed full self-check and build. PS5Upload job ae9cdd2c
+completed with 8468439 bytes, readback on. Host eboot SHA-256
+0ed49a0f98e2ff47e7297c9a309f51a28fcf8190a9306cb79e8ce7fd0ecaf23c.
+RP Home 0.5 showed v65 aa5762d 2026-12-15 04:46. Klog identified PID 110.
+In _005, movian-ps5.log recorded STPP 12000 and catalog count=2 at +10 s.
+movian-dns.txt reported status=1 path=consumed, acknowledged=0.
+
+Home > Plugins > Down > R3 opened KinoZal 0.1.7 with browse rows and
+the login failure message (RP 0.9, uptime 15 s). Circle > R3 showed
+archive read failed, reopen errno=2 (0.12, 21 s). The helper still
+listed the 371761-byte ZIP in download0/plugins-v23. Local samples
+also returned errno=2 for its manifest (0.24, 56 s). Returned Home
+and stopped RP. No account used or new desktop behavior inferred.
+
+Added startup handles for bundled assets and the title profile.
+Plugin reads retry ENOENT relative to these directories. Full build
+and standalone WSL kinozal_login passed including a renamed profile
+with mirror settings and valid cookies restored without another POST.
+This tests reads only. Catalog enumeration and writes still use paths.
+After orchestrator commit, deploy clean and repeat early catalog then
+both delayed R3 opens. Live authenticated restore remains unverified.
+
 ## 2026-12-15 - Cycle 2, timed plugin reopen on PPSA99456
 
 Clean a1e5cba full build passed. PS5Upload job 216798ce sent 8467959

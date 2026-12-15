@@ -70,6 +70,12 @@ int main()
            == std::filesystem::perms::none);
     // Fresh cookies suffice, so no further login request is made.
     assert(kinozal_restore_session("https://mirror.example/index.php") && requests == 2);
+    // Simulate loss of the original profile path after an early successful open.
+    prepare_file_access();
+    std::filesystem::rename("download0", "held-profile");
+    assert(kinozal_login_origin(origin) && !std::strcmp(origin, "https://mirror.example"));
+    assert(kinozal_restore_session("https://mirror.example/index.php") && requests == 2);
+    std::filesystem::rename("held-profile", "download0");
     // Other origins are ignored.
     assert(!kinozal_restore_session("https://example.org/download/0") && requests == 2);
     // Without a keyring there is nothing to restore.

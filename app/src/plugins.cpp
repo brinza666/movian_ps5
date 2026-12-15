@@ -180,6 +180,46 @@ struct Engine
     }
 };
 
+// Both title paths can start returning ENOENT after the first page.
+// Retain directory handles only. Read fresh files on every plugin open.
+struct PluginRoots
+{
+    static constexpr int flags = O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC;
+    storage::Fd assets{::open(MOVIAN_APP0 "/assets/plugins", flags)};
+    storage::Fd profile{::open(MOVIAN_DOWNLOAD0, flags)};
+};
+
+const PluginRoots &plugin_roots()
+{
+    static const PluginRoots roots;
+    return roots;
+}
+
+std::FILE *plugin_read(const char *path)
+{
+    auto *file = std::fopen(path, "rb");
+    if (file || errno != ENOENT) return file;
+
+    constexpr char assets[] = MOVIAN_APP0 "/assets/plugins/";
+    constexpr char packages[] = MOVIAN_PLUGIN_DIR "/";
+    int base;
+    const char *relative;
+    if (!std::strncmp(path, assets, sizeof assets - 1)) {
+        base = plugin_roots().assets.value;
+        relative = path + sizeof assets - 1;
+    } else if (!std::strncmp(path, packages, sizeof packages - 1)) {
+        base = plugin_roots().profile.value;
+        relative = path + sizeof(MOVIAN_DOWNLOAD0 "/") - 1;
+    } else return nullptr;
+    if (base < 0 || !*relative || *relative == '/' || std::strstr(relative, "../"))
+        return nullptr;
+    const int fd = openat(base, relative, O_RDONLY | O_NOFOLLOW | O_CLOEXEC | O_NONBLOCK);
+    if (fd < 0) return nullptr;
+    file = fdopen(fd, "rb");
+    if (!file) ::close(fd);
+    return file;
+}
+
 struct Archive
 {
     unsigned char *data = nullptr;
@@ -189,7 +229,9 @@ struct Archive
 
     bool load(const char *path)
     {
-        data = reinterpret_cast<unsigned char *>(input::read_bounded(path, max_archive, size));
+        const bool installed = path && !std::strncmp(path, MOVIAN_PLUGIN_DIR "/", sizeof installed_dir);
+        data = reinterpret_cast<unsigned char *>(
+            input::read_bounded(path, max_archive, size, installed ? plugin_read : nullptr));
         if (!data)
             return false;
         ready = mz_zip_reader_init_mem(&zip, data, size, 0) != 0;
@@ -309,7 +351,7 @@ bool read_option(const char *id, const char *key, char (&value)[256])
 {
     char path[256];
     if (!option_path(path, sizeof path, id, key)) return false;
-    auto *file = std::fopen(path, "rb");
+    auto *file = plugin_read(path);
     if (!file) return false;
     const auto length = std::fread(value, 1, sizeof value, file);
     const bool ok = length < sizeof value && !std::ferror(file) &&
@@ -435,7 +477,7 @@ duk_ret_t read_store(duk_context *ctx)
         return 0;
     constexpr std::size_t limit = 32 * 1024 + 1;
     auto *buf = static_cast<char *>(duk_push_fixed_buffer(ctx, limit));
-    auto *file = std::fopen(path, "rb");
+    auto *file = plugin_read(path);
     if (!file)
         return 0;
     const auto size = std::fread(buf, 1, limit, file);
@@ -483,7 +525,7 @@ int session_request(const char *id, const char *url, bool post, Header *headers,
     std::snprintf(path, sizeof path, "%s/%s.stores/httpcookies", installed_dir, id);
     auto *jar = static_cast<CookieJar *>(std::calloc(1, sizeof(CookieJar)));
     if (!jar) return -1;
-    if (auto *file = std::fopen(path, "rb")) {
+    if (auto *file = plugin_read(path)) {
         if (std::fread(jar, sizeof *jar, 1, file) != 1 || std::fgetc(file) != EOF)
             *jar = {};
         std::fclose(file);
@@ -596,7 +638,7 @@ void install_bindings(duk_context *ctx)
 
 bool read_source(const char *path, char *buffer, std::size_t capacity, std::size_t &size) noexcept
 {
-    std::FILE *file = std::fopen(path, "rb");
+    std::FILE *file = plugin_read(path);
     if (!file)
         return false;
     size = std::fread(buffer, 1, capacity, file);
@@ -736,6 +778,13 @@ duk_ret_t read_page(duk_context *ctx, void *userdata)
 }
 #endif
 } // namespace
+
+void prepare_file_access() noexcept
+{
+#ifdef MOVIAN_HAVE_DUKTAPE
+    (void)plugin_roots();
+#endif
+}
 
 int catalog(Plugin (&entries)[max_installed]) noexcept
 {
@@ -882,7 +931,7 @@ bool open(const Plugin &plugin, const char *url, Page &page, char *error, int ca
         // File logging may fail at the same time. Keep the UI diagnostic path-free.
         const char *stage = loaded ? "manifest" : archive.data ? "ZIP" : "archive read";
         const char *path = plugin.archive[0] ? plugin.archive : manifest;
-        auto *probe = std::fopen(path, "rb");
+        auto *probe = plugin_read(path);
         const int access_error = probe ? 0 : errno;
         if (probe) std::fclose(probe);
         char detail[96];
@@ -1269,7 +1318,7 @@ bool kinozal_keyring_load(char *username, std::size_t username_capacity, char *p
     if (!keyring_path(path, sizeof path))
         return false;
     Keyring key{};
-    auto *file = std::fopen(path, "rb");
+    auto *file = plugin_read(path);
     if (!file)
         return false;
     const auto size = std::fread(&key, sizeof key, 1, file);
@@ -1378,7 +1427,7 @@ bool kinozal_restore_session(const char *url) noexcept
     {
         auto *jar = static_cast<CookieJar *>(std::calloc(1, sizeof(CookieJar)));
         if (!jar) return false;
-        if (auto *file = std::fopen(cookies_path, "rb")) {
+        if (auto *file = plugin_read(cookies_path)) {
             if (std::fread(jar, sizeof *jar, 1, file) == 1 && std::fgetc(file) == EOF) {
                 const auto now = time(nullptr);
                 jar->prune(now);

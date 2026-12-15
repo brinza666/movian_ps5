@@ -5,6 +5,7 @@
 
 namespace movian::plugins
 {
+void prepare_file_access() noexcept;
 constexpr int max_items = 16;
 constexpr int max_installed = 16;
 
