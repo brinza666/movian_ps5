@@ -1,5 +1,15 @@
 # Status
 
+## 2026-12-15 - v68 relaunch missed the 10 s KinoZal open
+
+Console check of deployed v68, no source edit. Footer on every Movian frame was `v68 8f66f5a 2026-12-15 07:34` with no `+dirty`. Eboot SHA-256 bf14f6b89a443b2a4a1647d0e8c8c2f19b933e1c5650f87ff284680d8fcbacb6. Remote Play session 20. Prior frame 0.388 was the pid 150 terms page at uptime 1256 s. kstuff.elf stayed pid 89 and elfldr.elf stayed pid 99, one of each. PS5Upload MCP only.
+
+Stopped pid 150 (app id 16407). First relaunch was pid 152, app id 24599, helper clock 13244067 ms. Its first frame, 0.440, was Home at uptime 19 s, so that process was stopped without R3.
+
+Second relaunch was pid 153, app id 32791, helper clock 13346071 ms. First frame 0.466 was Home at uptime 4 s. R1, R1, R1, Down landed on Plugins. Frame 0.468 at uptime 15 s showed KinoZal.TV 0.1.3.10 highlighted (catalog count 2, with Local samples 1.0.0 under it). R3 then opened the plugin. Frame 0.469 at uptime 17 s is the KinoZal terms page with "Accept plugin terms" highlighted. R3 was between those frames, so uptime at R3 was about 16 s, not under 10 s. No credential prompt. Cross was not pressed: the terms row was already past 15 s. "Could not save plugin setting" did not appear. A third launch was not taken.
+
+No release page. Active mount PPSA99456_042. movian-ps5.log for this process ends at 1797318180 with `v59 plugin catalog ready count=2` and has no plugin-page line. plugin-http.log was not appended (size 2891). Its newest line is still `v52 KinoZal.TV HTTP status=200 rc=0 bytes=20051 ms=158 stage=-`, not from this open. No 80431068, 8095f00c, or Plugin HTTP request limit on the frames. P1b post-lift bind is the next open test (existing profile kept; download0.dat.bak-20261214 is the older backup). Remote Play session 20 was stopped.
+
 ## 2026-12-15 - Local v68 timeout bump, dirty build kept for clean deploy
 
 Diagnosis of the v67 release-open failure: footer `v67 1325038`, pid 149, Cross on the first release row left `Error: HTTP request failed (80431068) at send request` (SCE_HTTP_ERROR_TIMEOUT). The older plugin-http line for the same failure was `status=0 rc=0x80431068 bytes=0 ms=3073`. From WSL on 2026-12-15 the KinoZal primary mirror answered the index details.php fetch with HTTP 200 in 4.94 s (novinki.php?sid=0 in 1.21 s), and the plugin index route GETs the details URL twice. http_request used a 3000000 us (3 s) resolve/connect/send/receive timeout and an 8000 ms read deadline, so sceHttpSendRequest returned before the headers arrived. This is not 8095f00c (ISRG Root X2 is already loaded for the mirror) and not a Plugin HTTP request limit.
