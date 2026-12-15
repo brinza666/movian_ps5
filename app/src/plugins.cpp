@@ -200,7 +200,13 @@ const PluginRoots &plugin_roots()
 std::FILE *plugin_read(const char *path)
 {
     auto *file = std::fopen(path, "rb");
-    if (file || errno != ENOENT) return file;
+    if (file)
+        return file;
+    const int open_error = errno;
+    // Path lookup later returns ENOENT or ENOSYS (FreeBSD 78). The directory
+    // fds from prepare_file_access were opened while lookup still worked.
+    if (open_error != ENOENT && open_error != ENOSYS)
+        return nullptr;
 
     constexpr char assets[] = MOVIAN_APP0 "/assets/plugins/";
     constexpr char packages[] = MOVIAN_PLUGIN_DIR "/";
@@ -212,20 +218,29 @@ std::FILE *plugin_read(const char *path)
     } else if (!std::strncmp(path, packages, sizeof packages - 1)) {
         base = plugin_roots().profile.value;
         relative = path + sizeof(MOVIAN_DOWNLOAD0 "/") - 1;
-    } else return nullptr;
-    if (base < 0 || !*relative || *relative == '/' || std::strstr(relative, "../"))
+    } else {
+        errno = open_error;
         return nullptr;
-    // The PS5 loader can leave openat unresolved. Check the actual import
-    // slot even when the SDK declares the function unconditionally.
+    }
+    if (base < 0 || !*relative || *relative == '/' || std::strstr(relative, "../")) {
+        errno = open_error;
+        return nullptr;
+    }
     auto *volatile open_relative = &::openat;
     if (!open_relative) {
         errno = ENOSYS;
         return nullptr;
     }
     const int fd = open_relative(base, relative, O_RDONLY | O_NOFOLLOW | O_CLOEXEC | O_NONBLOCK);
-    if (fd < 0) return nullptr;
+    if (fd < 0) {
+        errno = open_error;
+        return nullptr;
+    }
     file = fdopen(fd, "rb");
-    if (!file) ::close(fd);
+    if (!file) {
+        ::close(fd);
+        errno = open_error;
+    }
     return file;
 }
 

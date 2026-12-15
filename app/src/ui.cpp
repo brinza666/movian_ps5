@@ -1895,7 +1895,7 @@ void open_plugin_job(PluginJob::Action action, const char *url, bool replace = f
     if (job.busy || target < 0 || target >= plugin_page_limit)
     {
         char line[96];
-        snprintf(line, sizeof line, "v72 plugin-job skipped busy=%d target=%d action=%d",
+        snprintf(line, sizeof line, "v73 plugin-job skipped busy=%d target=%d action=%d",
                  job.busy ? 1 : 0, target, static_cast<int>(action));
         append_log(line);
         return;
@@ -2249,7 +2249,7 @@ void update_plugins(unsigned pressed) noexcept
     if (pressed & pad::cross)
     {
         char line[128];
-        snprintf(line, sizeof line, "v72 cross enter depth=%d busy=%d import=%d categories=%d",
+        snprintf(line, sizeof line, "v73 cross enter depth=%d busy=%d import=%d categories=%d",
                  g_plugin_depth, g_plugin_job.busy ? 1 : 0, g_plugin_import ? 1 : 0,
                  g_repo_categories ? 1 : 0);
         append_log(line);
@@ -2376,7 +2376,7 @@ void update_plugins(unsigned pressed) noexcept
         const auto &item = page.items[selected];
         char cross_line[160];
         snprintf(cross_line, sizeof cross_line,
-                 "v72 cross type=%.24s class=%s depth=%d row=%d busy=%d",
+                 "v73 cross type=%.24s class=%s depth=%d row=%d busy=%d",
                  item.type, plugins::torrent_item_class(item.url), g_plugin_depth, selected + 1,
                  g_plugin_job.busy ? 1 : 0);
         append_log(cross_line);
@@ -2497,14 +2497,14 @@ void update_plugins(unsigned pressed) noexcept
             menu_info(item.title, "This plugin action is planned for a later PS5 build.");
         }
         char branch_line[48];
-        snprintf(branch_line, sizeof branch_line, "v72 cross-branch %s", branch);
+        snprintf(branch_line, sizeof branch_line, "v73 cross-branch %s", branch);
         append_log(branch_line);
         if (!std::strcmp(item.type, "video") ||
             !std::strncmp(item.url, "torrent:", 8) ||
             !std::strncmp(item.url, "magnet:", 7))
         {
             char shown[64];
-            snprintf(shown, sizeof shown, "v72 %s %s",
+            snprintf(shown, sizeof shown, "v73 %s %s",
                      plugins::torrent_item_class(item.url), branch);
             screen::notify(shown);
             fprintf(stderr, "%s\n", shown);
@@ -2513,7 +2513,7 @@ void update_plugins(unsigned pressed) noexcept
             else
             {
                 char err_line[48];
-                snprintf(err_line, sizeof err_line, "v72 log-open errno=%d", errno);
+                snprintf(err_line, sizeof err_line, "v73 log-open errno=%d", errno);
                 append_log(err_line);
             }
         }
@@ -5237,7 +5237,7 @@ bool update_local() noexcept
             }
         }
         if (pressed & pad::cross)
-            append_log("v72 cross swallowed overlay");
+            append_log("v73 cross swallowed overlay");
         if (pressed) handle_overlay(pressed);
         return (player::active() && player::tick()) || dirty;
     }
