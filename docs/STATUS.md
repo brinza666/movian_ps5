@@ -1,5 +1,15 @@
 # Status
 
+## 2026-12-15 - v74 6e43bed footer confirmed, console dropped before KinoZal open
+
+Host `kinozal-login` exited 0. After `prepare_file_access`, unlinking `protocol`, `domain`, `domain0` and `tosaccepted` still returned origin `https://cached.example`.
+
+Clean commit 6e43bed (`Cache KinoZal startup settings so a late open skips terms`), then build-only. Build ID `6e43bed 2026-12-15 11:01` with no `+dirty`. Host build PASS, exit 0, mode build-only. Local and deployed eboot 8480199 bytes, SHA-256 b0c96b84b2a10a3dfdec9e71e663cd09675eec9c2ded420eb8e2ef263d776c8f. The on-disk eboot before this rebuild was not the deployed v73 hash, so it was copied to E:\ps5-tools\logs\eboot-pre-v74.bin: 8476775 bytes, SHA-256 1db620183ae28c445769926038c4f37c70508ffa6b9c04c74b83e4b5d5689c8f. contentVersion 01.000.074. PS5Upload MCP only. engine_status then engine_events_recent. kstuff.elf pid 89 and elfldr.elf pid 99, one of each. Stopped pid 173. Upload job 9981ac57-41af-4a6a-98db-97528c33ecc0 done, files_stat size 8480199. Launch pid 174, app id 23 (launch rc 0x17). Remote Play session 30.
+
+Frame 0.2 (frame_age_ms 133) was Home at uptime 7 s, footer `v74 6e43bed 2026-12-15 11:01` with no `+dirty`. That first Home was already over 6 s, so one relaunch was required. games_stop then failed HTTP 502 `ava1_unreachable`. Session 30 ended: the console stopped sending for 15 s (`code=lost`). Two power_wake calls were sent. The console stayed unreachable: ARP has no 192.168.10.238, and ping from 192.168.10.115 gets destination host unreachable. KinoZal was not opened. No watch-row Cross, no v73 cross-branch line, no plugin-http tail. The deployed eboot was left at /data/homebrew/PPSA99456/eboot.bin. Session 30 was already ended, so rp_stop had nothing to stop.
+
+Next: when 192.168.10.238 answers, confirm one kstuff.elf and one elfldr.elf, relaunch PPSA99456 if Home uptime is already over 6 s, open KinoZal, and classify the watch row from the v73 cross-branch line. The startup cache is unproven on the console.
+
 ## 2026-12-15 - v73 89e2a4f late open still shows Accept plugin terms
 
 Clean commit 89e2a4f (`Read plugin files through the startup directory fd on ENOSYS`), then build-only. Build ID `89e2a4f 2026-12-15 10:53` with no `+dirty`. Host build PASS, exit 0, mode build-only. Local and deployed eboot 8476775 bytes, SHA-256 c0fb462915520beb2bc943837ae912aae391b5a1190c510629ac328c5bafc59b. Preserved v72 copy E:\ps5-tools\logs\eboot-v72-b2a2f52.bin is 8476759 bytes, SHA-256 f43f76cf469a74c79cc90ff3616577664160ec556cb15629c7d86d8ed6121f93 (matches the deployed v72). contentVersion 01.000.073. PS5Upload MCP only. engine_status then engine_events_recent. kstuff.elf pid 89 and elfldr.elf pid 99, one of each. Stopped pid 172. Remote Play session 29.
