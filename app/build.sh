@@ -64,6 +64,14 @@ fi
 rm -rf "$kit/movian"
 mkdir -p "$kit/movian/assets/fonts" "$kit/movian/stubs"
 cp -r "$here/src" "$here/sce_sys" "$kit/movian/"
+# Visible build ID: short commit (+dirty) and local build time, shown in the
+# app footer so a deployed build can be told apart on screen.
+build_commit=$(git -C "$here" rev-parse --short=7 HEAD 2>/dev/null || echo nogit)
+[[ -z $(git -C "$here" status --porcelain --untracked-files=no 2>/dev/null) ]] || build_commit+="+dirty"
+build_time=$(date '+%Y-%m-%d %H:%M')
+printf '#pragma once\n#define MOVIAN_BUILD_ID "%s %s"\n' "$build_commit" "$build_time" \
+    > "$kit/movian/src/build_id.h"
+echo "Build ID: $build_commit $build_time"
 # STPP uses the public SDK's string implementation. Keep the kit allocation
 # runtime, use pthreads in the server, and discard unused SDK library sections.
 mkdir -p "$kit/movian-cxx"
