@@ -1,5 +1,17 @@
 # Status
 
+## 2026-12-15 - v69 5783d01 watch row: Could not fetch torrent descriptor
+
+Clean commit 5783d01, then build-only. Build ID `5783d01 2026-12-15 08:55` with no `+dirty`. Local and deployed eboot 8472455 bytes, SHA-256 67e75a595bba0dbdbd104dc93bce1554d4b1f90b52f1749b8e6e3ac467cdf768, copy E:\ps5-tools\logs\eboot-v69-5783d01.bin. v68 copy E:\ps5-tools\logs\eboot-v68-8f66f5a.bin still 8471559 bytes, SHA-256 bf14f6b89a443b2a4a1647d0e8c8c2f19b933e1c5650f87ff284680d8fcbacb6. PS5Upload MCP only. engine_status then engine_events_recent. kstuff.elf pid 89 and elfldr.elf pid 99, one of each. Stopped pid 161. Replaced /data/homebrew/PPSA99456/eboot.bin (prior size 8471559). Remote Play session 24.
+
+Pid 162 (app id 32791) was Home at uptime 2 s with footer `v69 5783d01 2026-12-15 08:55` and no `+dirty` (frame 0.3). R3 landed on the KinoZal terms page at uptime 16 s (frame 0.7). Cross was not pressed. One relaunch: pid 163, app id 40983, mount PPSA99456_051. R3 before 10 s opened the plugin root at uptime 8 s, folders and no credential prompt (frame 0.17). `Новинки кинопроката` listed releases (frame 0.27, uptime 36 s). Cross on the first row opened `Приговорённый / 2021 / РУ, СТ / IPTV` with the watch row highlighted, then YouTube, YouTube трейлер and Yohoho (frame 0.33, uptime 53 s). No 80431068, 8095f00c, or Plugin HTTP request limit.
+
+The watch row is type video. The first Cross left that page up through frames 0.41 (uptime 75 s) and 0.57 (uptime 129 s) with no toast in those frames. A second Cross showed the system notify `Could not fetch torrent descriptor` (frames 0.73 and 0.75, uptime 177 s and 180 s). That notify is the remote-fetch failure, so the joined item was a remote torrent URL rather than a local path. The exact URL was not logged. Same plugin 0.1.3.10 still builds the watch item as `torrent:browse:` plus a root-relative href; this build joins the stored https origin before the fetch. No `v59 opened torrent file list` and no `Torrent files=` line.
+
+plugin-http.log was not appended (size 2891, mtime 1797310495). Newest line, from before this launch: status=200 rc=0 bytes=20051 ms=158 stage=-. movian-ps5.log for pid 163 still ends at 1797321419 with `Plugin page depth=1 rows=11 selected=1 remote_torrents=0`. Footer on these frames stayed `v69 5783d01 2026-12-15 08:55` with no `+dirty`. Remote Play session 24 stopped. Pid 163 left running on the same download0.dat. absolute_torrent_item stays as committed.
+
+Next: the fetch failure `Could not fetch torrent descriptor`. P2, stop and relaunch with no login prompt, stays after a play result.
+
 ## 2026-12-15 - KinoZal watch row is a relative torrent:browse: item; absolute join compiled, not deployed
 
 Console play on the already-deployed v68. PS5Upload MCP only. engine_status then engine_events_recent. kstuff.elf pid 89 and elfldr.elf pid 99, one of each. Remote Play session 23. Pid 158 (app id 23) was Home with footer `v68 8f66f5a 2026-12-15 07:34` and no `+dirty` (frame 0.2). Deployed eboot /data/homebrew/PPSA99456/eboot.bin stayed 8471559 bytes, mtime 1797316491, SHA-256 bf14f6b89a443b2a4a1647d0e8c8c2f19b933e1c5650f87ff284680d8fcbacb6, copy E:\ps5-tools\logs\eboot-v68-8f66f5a.bin. R3 at uptime 606 s opened the KinoZal terms page (frame 0.12). Cross was not pressed. Two later boots also hit terms when R3 was after 10 s (uptime 19 s). The boot that opened the plugin before that window is pid 161, app id 24599, mount PPSA99456_049.
