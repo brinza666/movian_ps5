@@ -197,6 +197,7 @@ int http_request(const char *url, bool post, const Header *headers, int count,
     const char *stage = "net init";
     auto step = [&](const char *name, int value) { stage = name; return value; };
     auto failed = [&](int value) {
+        response.failure_stage = stage;
         diagnostics::record("http", "stage=%s transport=sce-http tls=%d rc=0x%x status=%d bytes=%zu",
                             stage, tls, static_cast<unsigned>(value), response.status, response.length);
         return value;

@@ -1,5 +1,104 @@
 # Status
 
+## 2026-12-15 - Codex cycle 11, first KinoZal open after catalog scan
+
+On the installed PPSA99456 build, Remote Play session 13 frame 0.16
+showed Home after a full stop and relaunch with footer v66 d9a70d7
+2026-12-15 05:29. Frame 0.25 showed KinoZal.TV 0.1.3.10 installed.
+At 31 seconds, opening the installed plugin for the first time failed
+with archive reopen errno 78 (frame 0.27).
+
+After a second full stop and relaunch, opening KinoZal at two seconds
+succeeded (frame 0.42). The new releases category listed results on the
+existing owner profile with no credential prompt (frame 0.45).
+Opening a release displayed HTTP error 8095f00c (frame 0.46). The
+available profile HTTP log showed successful category responses but
+did not identify the native call stage for this failure. Authenticated-only
+browsing after restart and torrent playback remain open. Console calls
+used PS5Upload MCP. Remote Play was stopped.
+
+The catalog now retains the validated KinoZal ZIP when the existing
+one-package cache is empty. A late first route open can reuse that
+archive on ENOSYS. Runtime archive validation and install/remove
+invalidation still apply. The patch also retains the prior cycle's
+six-request Films budget and HTTP call-stage reporting.
+
+Full self-check and PPSA99456 build passed at 05:42:50. Initial eboot
+SHA-256 was 35167fd989a0c789c29d8caaf0c457dd542955a96fecb54e39010ed4e969b725.
+The pre-patch rebuild SHA-256 was
+9fcfc38770ef536b4aee5b6cb8e1b9ed4e0e03c3cdc04d29081e5d4b6cd85f06.
+The patched eboot SHA-256 is
+4c0a8afc5c94610f33e9cad5d5d30a31b5bc9faab3a7d283c833735c7bcef5b5.
+The package ZIP SHA-256 is
+c81038f29361dd44bbe16563f23b4056a0b99f28cbbed5b5d01b2d98a9560709.
+The generated ID is v66 d9a70d7+dirty 2026-12-15 05:42. Console
+verification of the patch requires the orchestrator commit and a
+clean rebuild. No fresh P1b measurement was taken.
+
+## 2026-12-15 - Codex cycle 10, KinoZal Films request budget
+
+Reused the deployed v66 d9a70d7 build and existing owner test profile on
+PPSA99456. Remote Play frame 0.17 confirmed the visible build ID and
+KinoZal.TV 0.1.3.10. After a full stop and relaunch, frame 0.28 showed
+new releases at two seconds with no credential prompt. Selecting a
+different release reproduced 0x80431068 (frame 0.31). The _024 plugin
+HTTP log recorded status=0, bytes=0 and 3089 ms. Enabling remote
+diagnostics through Settings failed (frame 0.54).
+
+A subsequent restart followed by Films reached the plugin request limit
+(frame 0.74). The _025 plugin HTTP log recorded four HTTP 200 responses
+before the error. The owner ZIP matched the installed WSL M7 7.0.273
+ZIP at SHA-256 6c886427fefd964a42c5115ee80cb5ceb189d5d97cbea0724acee7624bca46ce.
+Its Films route invokes two loaders with three GETs each. The native
+KinoZal request limit is now six per route. Native request failures also
+display the fixed call-stage label in the UI when file diagnostics are
+unavailable. The native HTTP host test checks the stage and its reset.
+
+The full self-check and build passed. Before rebuilding, the cycle 9
+diagnostic eboot SHA-256 was
+1353f390aa606d01c4e22df1ab780b67ac1f03c0c8eb1882b0eb13bfa785cb55.
+The cycle 10 eboot SHA-256 is
+830f159cca754e759aceaa5070c5f06aa04696ec3bf0c84ba6e5d6d19950ba11.
+The changed binary awaits the orchestrator commit and clean rebuild for
+deployment. All live calls used PS5Upload MCP. Remote Play was stopped.
+
+Authenticated-only browsing after restart, release details, and torrent
+playback remain open. The existing P1b measurement recorded errno 13
+for UDP 42000 and TCP 40000/42000 after acknowledgement. There was no
+fresh P1b measurement this cycle.
+
+## 2026-12-15 - Codex cycle 9, KinoZal release HTTP diagnostics
+
+Full self-check and build passed from clean d9a70d7. The pre-rebuild
+eboot SHA-256 was dd6f2774b31fdfcde57b3b155cc57b642575ba4532327ea71b325c2f68cf17ff.
+The deployed eboot SHA-256 was
+d55d76ce0231a4d91fab1fc2d2da84350688b98b8e042e7fc401e19e60c53183.
+PS5Upload job 6ef33912 completed with readback on for 8470167 bytes.
+Remote Play frame 0.2 showed v66 d9a70d7 2026-12-15 05:29 on PPSA99456.
+Frame 0.3 showed KinoZal.TV 0.1.3.10 in the catalog at six seconds.
+The owner archive and the installed WSL Movian M7 7.0.273 archive
+matched SHA-256 6c886427fefd964a42c5115ee80cb5ceb189d5d97cbea0724acee7624bca46ce.
+
+KinoZal opened on the primary HTTPS mirror with the existing owner profile
+and no credential prompt (frame 0.5). The new releases category returned
+8095f00c on the first launch (frame 0.8). After a full stop and relaunch,
+the category listed releases at five seconds (frame 0.15). Selecting a
+release returned 80431068 (frame 0.18). The active _022 plugin HTTP log
+recorded HTTP 200 responses followed by status=0, rc=0x80431068 and
+3073 ms. Helper klog returned no lines. Authenticated-only browsing,
+torrent item selection and playback remain unverified. Console calls used
+PS5Upload MCP. The title ran under standard access and Remote Play was
+stopped afterward. No new P1b measurement was taken.
+
+Native HTTP now reports the failed call stage in the plugin HTTP log as
+well as the existing diagnostics stream. The stage is a fixed label and
+the log contains no URL, headers or cookies. Full self-check and build
+passed with the diagnostic change, eboot SHA-256
+1353f390aa606d01c4e22df1ab780b67ac1f03c0c8eb1882b0eb13bfa785cb55.
+The changed binary awaits the orchestrator commit and clean rebuild for
+console verification.
+
+
 ## 2026-12-15 - Codex cycle 8, plugin catalog at startup
 
 The full self-check and build passed from clean e773fe6. Pre-rebuild

@@ -173,13 +173,14 @@ int main() {
         "connection create","request create","request header","send request","status","response read"}) {
         bad=stage;response.length=9;std::strcpy(response.headers,"stale");calls.clear();
         assert(request()==refused && init_calls==2 && live==0);
+        assert(response.failure_stage && !std::strcmp(response.failure_stage, stage));
         assert(diagnostic.find(std::string("stage=")+stage+" ")!=std::string::npos);
         assert(diagnostic.find("fixture.invalid")==std::string::npos);
         if(std::strcmp(stage,"response read")) assert(response.length==0 && response.headers[0]==0);
     }
     bad="";assert(request()==0 && response.length==3 && live==0);
     assert(http_request(nullptr,false,nullptr,0,nullptr,0,body,sizeof body,response)==-1);
-    assert(response.status==0 && response.length==0);
+    assert(response.status==0 && response.length==0 && !response.failure_stage);
     const std::string fixture = std::string(test_retracker) + test_announce + "test";
     assert(http_request(fixture.c_str(),false,nullptr,0,nullptr,0,body,sizeof body,response)==-1);
     assert(diagnostic.find("stage=fixture CA")!=std::string::npos && live==0);

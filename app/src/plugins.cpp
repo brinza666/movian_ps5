@@ -288,10 +288,11 @@ struct Archive
         return ready && mz_zip_reader_get_num_files(&zip) <= 1024;
     }
 
-    void remember(const char *path)
+    void remember(const char *path, bool only_if_empty = false)
     {
         if (std::strlen(path) >= sizeof active_package.path) return;
         const std::lock_guard<ActivePackage> lock(active_package);
+        if (only_if_empty && active_package.data) return;
         auto *copy = static_cast<unsigned char *>(std::realloc(active_package.data, size));
         if (!copy) return;
         std::memcpy(copy, data, size);
@@ -640,7 +641,10 @@ duk_ret_t request_http(duk_context *ctx)
     duk_memory_functions mem{};
     duk_get_memory_functions(ctx, &mem);
     auto &budget = *static_cast<PluginBudget *>(mem.udata);
-    if (budget.requests++ >= 4 || monotonic_ms() >= budget.deadline)
+    const bool kinozal = !std::strcmp(budget.plugin_id, kinozal_id);
+    // KinoZal 0.1.3.10's Films route runs two loaders with three GETs each.
+    const unsigned request_limit = kinozal ? 6 : 4;
+    if (budget.requests++ >= request_limit || monotonic_ms() >= budget.deadline)
         return duk_error(ctx, DUK_ERR_RANGE_ERROR, "Plugin HTTP request limit reached");
     constexpr std::size_t capacity = 1024 * 1024;
     auto *body = static_cast<char *>(duk_push_fixed_buffer(ctx, capacity));
@@ -648,24 +652,30 @@ duk_ret_t request_http(duk_context *ctx)
     HttpResponse response;
     // Count session restoration and the page fetch as HTTP wait time.
     const auto started = monotonic_ms();
-    if (!std::strcmp(budget.plugin_id, kinozal_id))
+    if (kinozal)
         kinozal_restore_session(url);
     const int rc = session_request(budget.plugin_id, url, post, headers, count, payload, length, body, capacity, response);
     const auto elapsed = monotonic_ms() - started;
     budget.deadline += elapsed;
-    if (!std::strcmp(budget.plugin_id, kinozal_id))
+    if (kinozal)
         diagnostics::record("KinoZal.TV", "HTTP status=%d result=%#x bytes=%zu ms=%llu",
                             response.status, static_cast<unsigned>(rc), response.length,
                             static_cast<unsigned long long>(elapsed));
     if (auto *log = std::fopen(MOVIAN_DOWNLOAD0 "/plugin-http.log", "a"))
     {
-        std::fprintf(log, "v52 %s HTTP status=%d rc=%#x bytes=%zu ms=%llu\n",
+        std::fprintf(log, "v52 %s HTTP status=%d rc=%#x bytes=%zu ms=%llu stage=%s\n",
                      budget.plugin_id, response.status, static_cast<unsigned>(rc),
-                     response.length, static_cast<unsigned long long>(elapsed));
+                     response.length, static_cast<unsigned long long>(elapsed),
+                     response.failure_stage ? response.failure_stage : "-");
         std::fclose(log);
     }
     if (rc < 0)
+    {
+        if (response.failure_stage)
+            return duk_error(ctx, DUK_ERR_ERROR, "HTTP request failed (%x) at %s",
+                             static_cast<unsigned>(rc), response.failure_stage);
         return duk_error(ctx, DUK_ERR_ERROR, "HTTP request failed (%x)", static_cast<unsigned>(rc));
+    }
     duk_push_object(ctx);
     duk_push_int(ctx, response.status);
     duk_put_prop_string(ctx, -2, "status");
@@ -882,6 +892,8 @@ int catalog(Plugin (&entries)[max_installed]) noexcept
         if (archive.load(files[i].path) && read_manifest(engine.ctx, plugin, entry, &archive))
         {
             copy_text(plugin.archive, sizeof plugin.archive, files[i].path);
+            // Preserve the validated KinoZal ZIP for a late first route open.
+            if (!std::strcmp(plugin.id, kinozal_id)) archive.remember(plugin.archive, true);
             entries[count++] = plugin;
         }
     }

@@ -15,6 +15,7 @@ struct HttpResponse
     int status = 0;
     std::size_t length = 0;
     char headers[8192]{};
+    const char *failure_stage = nullptr;
 };
 
 // Borrow the underlying magnet or wrapped HTTP URL from a plugin item.
