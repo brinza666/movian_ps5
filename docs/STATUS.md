@@ -1,5 +1,11 @@
 # Status
 
+## 2026-12-15 - v74 second wake still ava1_unreachable, KinoZal unopened
+
+PS5Upload MCP only. engine_status then engine_events_recent. Engine 13.1.38 knows 192.168.10.238, can_wake true, nothing streaming, last Remote Play end code=lost. Recent events are the same status 502s (status_failed, ava1_unreachable). One power_wake at 2026-12-15 11:15:54 +01:00 (request sent; the call does not mean the console answered). consoles_status at 11:16:12, 11:16:34, 11:16:56, 11:17:18 and 11:17:33 was HTTP 502 reason ava1_unreachable: the PS5 is not answering (off, on another network, or rest mode with network features off). Still unreachable 99 s after that one wake. KinoZal was not opened. No launch, no R3, no watch-row Cross, no v73 cross-branch line, no toast. The deployed eboot was left at /data/homebrew/PPSA99456/eboot.bin (commit 6e43bed, expected 8480199 bytes, SHA-256 b0c96b84b2a10a3dfdec9e71e663cd09675eec9c2ded420eb8e2ef263d776c8f, not re-stat'd and not re-uploaded). The host eboot (SHA-256 3e7c0450..., id e7a9708+dirty) stayed on the host.
+
+Next: when 192.168.10.238 answers, confirm one kstuff.elf and one elfldr.elf, files_stat the deployed eboot (8480199 bytes), launch PPSA99456, and send R3 only after Home uptime is at least 20 s. The startup cache is unproven on the console.
+
 ## 2026-12-15 - v74 wake still ava1_unreachable, KinoZal unopened
 
 PS5Upload MCP only. engine_status then engine_events_recent. Engine 13.1.38 knows 192.168.10.238, can_wake true, nothing streaming, last Remote Play end code=lost. One power_wake at 2026-12-15 11:10:15 local (request sent; the call does not mean the console answered). consoles_status at 11:10:30, 11:10:50, 11:11:11, 11:11:38 and 11:12:03 was HTTP 502 reason ava1_unreachable: the PS5 is not answering (off, on another network, or rest mode with network features off). Still unreachable more than 90 s after that one wake. KinoZal was not opened. No launch, no watch-row Cross, no v73 cross-branch line. The deployed eboot was left at /data/homebrew/PPSA99456/eboot.bin (commit 6e43bed, 8480199 bytes, not re-uploaded).
