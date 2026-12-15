@@ -1,5 +1,17 @@
 # Status
 
+## 2026-12-15 - v70 32e6f31 watch row not reached: terms page after the one relaunch
+
+Console-only check of deployed v70, no source edit and no upload. PS5Upload MCP only. engine_status then engine_events_recent. kstuff.elf pid 89 and elfldr.elf pid 99, one of each. Remote Play session 25. Deployed eboot /data/homebrew/PPSA99456/eboot.bin stayed 8474183 bytes, mtime 1797322724, SHA-256 a80d5c7d992648fc51c9ed9dada79e96e2e62af46bd979cf4a23c69d2244b37a.
+
+Pid 166 (app id 23, mount PPSA99456_054) was still inside the lost page open. movian-frame.request stayed present (size 0, mtime 1797323647) and movian-ps5.log stayed at `1797323506 Plugin page depth=1 rows=11 selected=1 remote_torrents=0` on checks spanning 90 s. That is a stuck compositor, so the one allowed relaunch ran. games_stop closed pid 166. games_launch started pid 167, app id 8215, mount PPSA99456_055. R1, R1, R1, Down, R3 (hold 100 ms, wait 300 ms, R3 wait 1500 ms) completed in 3295 ms.
+
+Frame 0.311 (frame_age_ms 152) is the KinoZal terms page with `Accept plugin terms` highlighted, uptime 18 s. Footer `v70 32e6f31 2026-12-15 09:18` with no `+dirty`. R3 was after the 10 s window, so the attempt ends. Cross was not pressed. No second relaunch. No credential prompt. No 80431068, 8095f00c, or Plugin HTTP request limit on the frame. No other on-screen notify.
+
+This launch's movian-ps5.log starts at 1797323910 with `v59 plugin catalog ready count=2` and has no plugin-page line. plugin-http.log has no `v70 torrent-fetch` line. Newest line is still `v52 KinoZal.TV HTTP status=200 rc=0 bytes=20051 ms=158 stage=-`. No `v59 opened torrent file list` and no `Torrent files=` line. Remote Play session 25 stopped. Pid 167 left running on the same download0.dat.
+
+Next: the watch-row fetch was not reached because the open landed on the terms page after 10 s. The following cycle needs R3 before 10 s so KinoZal opens past terms, then the watch-row Cross and the `v70 torrent-fetch` line. P2 stays after a play result.
+
 ## 2026-12-15 - v69 5783d01 watch row: Could not fetch torrent descriptor
 
 Clean commit 5783d01, then build-only. Build ID `5783d01 2026-12-15 08:55` with no `+dirty`. Local and deployed eboot 8472455 bytes, SHA-256 67e75a595bba0dbdbd104dc93bce1554d4b1f90b52f1749b8e6e3ac467cdf768, copy E:\ps5-tools\logs\eboot-v69-5783d01.bin. v68 copy E:\ps5-tools\logs\eboot-v68-8f66f5a.bin still 8471559 bytes, SHA-256 bf14f6b89a443b2a4a1647d0e8c8c2f19b933e1c5650f87ff284680d8fcbacb6. PS5Upload MCP only. engine_status then engine_events_recent. kstuff.elf pid 89 and elfldr.elf pid 99, one of each. Stopped pid 161. Replaced /data/homebrew/PPSA99456/eboot.bin (prior size 8471559). Remote Play session 24.
