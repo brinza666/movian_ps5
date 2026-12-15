@@ -57,6 +57,7 @@ void install_html(duk_context *ctx);
 namespace
 {
 constexpr char kinozal_id[] = "KinoZal.TV";
+constexpr char kinozal_primary_host[] = "kinozal.cloudns.nz";
 
 void erase(char *data, std::size_t length)
 {
@@ -213,7 +214,14 @@ std::FILE *plugin_read(const char *path)
     } else return nullptr;
     if (base < 0 || !*relative || *relative == '/' || std::strstr(relative, "../"))
         return nullptr;
-    const int fd = openat(base, relative, O_RDONLY | O_NOFOLLOW | O_CLOEXEC | O_NONBLOCK);
+    // The PS5 loader can leave openat unresolved. Check the actual import
+    // slot even when the SDK declares the function unconditionally.
+    auto *volatile open_relative = &::openat;
+    if (!open_relative) {
+        errno = ENOSYS;
+        return nullptr;
+    }
+    const int fd = open_relative(base, relative, O_RDONLY | O_NOFOLLOW | O_CLOEXEC | O_NONBLOCK);
     if (fd < 0) return nullptr;
     file = fdopen(fd, "rb");
     if (!file) ::close(fd);
@@ -584,11 +592,10 @@ duk_ret_t request_http(duk_context *ctx)
     auto *body = static_cast<char *>(duk_push_fixed_buffer(ctx, capacity));
     const duk_idx_t buffer = duk_get_top_index(ctx);
     HttpResponse response;
-    // Restore a stored KinoZal.TV login when its session cookies are gone or
-    // expired before the plugin script asks for a page.
+    // Count session restoration and the page fetch as HTTP wait time.
+    const auto started = monotonic_ms();
     if (!std::strcmp(budget.plugin_id, kinozal_id))
         kinozal_restore_session(url);
-    const auto started = monotonic_ms();
     const int rc = session_request(budget.plugin_id, url, post, headers, count, payload, length, body, capacity, response);
     const auto elapsed = monotonic_ms() - started;
     budget.deadline += elapsed;
@@ -619,6 +626,8 @@ duk_ret_t request_http(duk_context *ctx)
 
 void install_bindings(duk_context *ctx)
 {
+    duk_push_string(ctx, kinozal_primary_host);
+    duk_put_global_string(ctx, "__movianKinozalPrimaryHost");
     duk_push_c_function(ctx, load_option, 1);
     duk_put_global_string(ctx, "__movianLoadOption");
     duk_push_c_function(ctx, request_http, 4);
@@ -1265,9 +1274,10 @@ bool kinozal_login_origin(char (&origin)[264]) noexcept
     if (first || !std::strcmp(domain, "xdomainx"))
     {
         if (!read_option(kinozal_id, first ? "domain0" : "domainx", domain) && first)
-            copy_text(domain, sizeof domain, "kinozal.cloudns.nz");
+            copy_text(domain, sizeof domain, kinozal_primary_host);
     }
-    const char *host = domain;
+    // KinoZal.TV 0.1.3.10 stores its mirror choices as HTTPS origins.
+    const char *host = !std::strncmp(domain, "https://", 8) ? domain + 8 : domain;
     if (!*host || std::strlen(host) > 253 || !std::strchr(host, '.')) return false;
     for (const char *label = host; *label;)
     {

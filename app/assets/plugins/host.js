@@ -174,6 +174,9 @@
         var stored = loadOption(id);
         function choiceKey(choice) {
             if (Plugin.id === 'KinoZal.TV' && id === 'domain') {
+                // In 0.1.3.10 the first choice is the configurable domain0 URL.
+                if (choice === choices[0] && choice[2] && /^https?:\/\//.test(choice[0]))
+                    return 'xdomain0';
                 if (choice[1] === 'Домен #1') return 'xdomain0';
                 if (choice[1] === 'Домен #X') return 'xdomainx';
             }
@@ -269,6 +272,11 @@
         },
         createString: function (id, title, initial, changed) {
             var value = loadOption(id);
+            if (Plugin.id === 'KinoZal.TV' && id === 'domain0') {
+                var fullUrl = /^https?:\/\//.test(initial);
+                if (typeof value === 'undefined') value = global.__movianKinozalPrimaryHost || initial;
+                if (fullUrl && value.indexOf('://') === -1) value = 'https://' + value;
+            }
             if (typeof value === 'undefined') value = initial;
             if (changed) changed(value);
             if (id !== 'userCookie') options.push({title: title, type: 'text',

@@ -1,5 +1,76 @@
 # Status
 
+## 2026-12-15 - Codex cycle 4, KinoZal primary mirror and v66 build
+
+The owner ZIP and the M7 7.0.273 installed ZIP have the same SHA-256
+(6c886427fefd964a42c5115ee80cb5ceb189d5d97cbea0724acee7624bca46ce).
+Its 0.1.3.10 script initializes BASE_URL from the first mirror option.
+The host now supplies the same default host used by native sign-in,
+kinozal.cloudns.nz. The domain0 setting remains editable, and the
+plugin's other mirror options remain selectable. The first option
+uses a stable setting value so it follows subsequent domain0 edits.
+
+An offline run of the unmodified owner ZIP with the packaged JS host
+selected the primary HTTPS origin, a saved custom origin, and a saved
+fallback. The native keyring and cookie fixture and JS mirror regression
+passed in the full self-check and PPSA99456 build. Game category 0 and
+the footer build ID remain in the package. Content version is 01.000.066.
+
+Local build 6e1aa5c+dirty 2026-12-15 05:04. Eboot SHA-256
+3980faccc8c8a04be7d201586d3f2e9f483c968c9ee8632a4fc14b826ed3b7cf.
+ZIP SHA-256 45d1e9084a6bff87e76e328f0d2230b0a027acc27460af01f8732d8c807b3246.
+Pre-rebuild eboot SHA-256
+af4f60972d375ac7c59fa97b655483ebf0ec92346c515d8cd4b16307638fbd87.
+
+PS5Upload engine status and recent events were read. Deployment and
+on-screen confirmation await the orchestrator commit and clean v66
+rebuild. The full folder carries the changed JS host and version metadata.
+Owner-account sign-in, restart persistence and playback are still open.
+The earlier P1b bind measurements are recorded in the Cycle 1 entry.
+
+## 2026-12-15 - Codex cycle 3, KinoZal re-login time budget
+
+Kept the pending archive-read and HTTPS mirror fixes. The native plugin
+handler now counts the KinoZal re-login POST and page fetch together as HTTP
+wait time. Previously, a re-login could consume the 300 ms script budget
+before the page handler resumed. This follows from source inspection. The
+owner's 0.1.3.10 ZIP again matched the WSL M7 7.0.273 installed package.
+
+Full self-check and PPSA99456 build passed, along with the standalone WSL
+KinoZal keyring and cookie test. The standalone test uses a mock HTTPS
+response and does not exercise script timing. Local build ID
+6e1aa5c+dirty 2026-12-15 05:00, eboot SHA-256
+2dc71d1732607b76acc9f9a1e24103aaaefc0c21bdc5eefe27e483f63605854c.
+Pre-rebuild eboot SHA-256
+3168ca7a5434a60599a465bbd7bf1f02ebc0702eaa39f327dbd47101afae570f.
+
+PS5Upload engine 13.1.38 reported no running game. Console checks were
+read-only. A clean committed build is required before deploy. On-screen
+build ID, owner-account sign-in and restart persistence remain unverified.
+
+## 2026-12-15 - Codex cycle 2, KinoZal 0.1.3.10 mirror and keyring
+
+Cycle 1's build passed before the executor stopped. Its pending source edits
+were still present. The owner ZIP matches WSL M7 7.0.273's installed
+kinozal.tv.zip (SHA-256 6c886427fefd964a42c5115ee80cb5ceb189d5d97cbea0724acee7624bca46ce).
+The packaged JavaScript uses full URLs for the mirror options and POSTs to
+the selected origin's takelogin.php. This is package inspection evidence.
+
+The native selector accepts a full HTTPS mirror URL with the existing
+hostname validation. The expanded host check removes the protocol option
+and the cookie jar, then verifies that keyring restore POSTs to the saved
+HTTPS origin. It checks cookie reuse on the next request, rejection of
+HTTP and path-bearing origins, and compatibility with legacy settings.
+
+Full self-check and PS5 packaging passed. Local build ID
+6e1aa5c+dirty 2026-12-15 04:57. PPSA99456 eboot SHA-256
+680a41960506d58a2146aa28d47d13411d7a47cf7df2530e7100601f30f8875d.
+Deployment awaits the orchestrator commit and a clean rebuild so the
+visible footer identifies the tested commit. PS5Upload reported no running
+game. Console checks were read-only. Owner-account authentication,
+delayed plugin reopening, restart persistence and playback remain
+unverified for 0.1.3.10. The earlier bind results are recorded below.
+
 ## 2026-12-15 - Cycle 3, delayed plugin reads on PPSA99456
 
 Clean aa5762d passed full self-check and build. PS5Upload job ae9cdd2c

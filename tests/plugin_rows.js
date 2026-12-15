@@ -52,6 +52,32 @@ const emitLinks = `
 assert.deepStrictEqual(walk(emitLinks, '{"id":"RuTor.org"}'), [fixed, ...unchanged]);
 assert.deepStrictEqual(walk(emitLinks), [broken, ...unchanged]);
 
+function kinozalSettings(saved) {
+    const ctx = vm.createContext({
+        Plugin: {id: 'KinoZal.TV', manifest: '{}', path: ''},
+        __movianKinozalPrimaryHost: 'primary.example',
+        __movianLoadOption: key => saved[key],
+        __movianReadStore: () => "", __movianSaveStore: () => true
+    });
+    vm.runInContext(host, ctx);
+    vm.runInContext(`
+        var settings = require('movian/settings').globalSettings();
+        var domain0, selected;
+        settings.createString('domain0', 'Primary', 'https://old.example',
+            function (value) { domain0 = value; });
+        settings.createMultiOpt('domain', 'Mirror', [
+            [domain0, domain0, true], ['https://old.example', 'Old mirror']
+        ], function (value) { selected = value; });`, ctx);
+    const items = ctx.openPluginPage('#settings').items;
+    return {selected: ctx.selected, next: items.find(item => item.type === 'option').url};
+}
+assert.deepStrictEqual(kinozalSettings({}),
+    {selected: 'https://primary.example', next: 'domain=https://old.example'});
+assert.deepStrictEqual(kinozalSettings({domain: 'https://old.example'}),
+    {selected: 'https://old.example', next: 'domain=xdomain0'});
+assert.deepStrictEqual(kinozalSettings({domain: 'xdomain0', domain0: 'custom.example'}),
+    {selected: 'https://custom.example', next: 'domain=https://old.example'});
+
 if (process.argv[2]) {
     const read = name => require('child_process').execFileSync('unzip', ['-p', process.argv[2], name], {encoding:'utf8'});
     const script = read('RuTor.org.js'), manifest = read('plugin.json');

@@ -39,6 +39,7 @@ int main()
     using namespace movian::plugins;
     char origin[264]{}, error[160]{};
     std::filesystem::create_directories(settings);
+    assert(kinozal_login_origin(origin) && !std::strcmp(origin, "https://kinozal.cloudns.nz"));
     set("domain", "xdomainx");
     set("domainx", "mirror.example");
     set("protocol", "https://");
@@ -63,13 +64,25 @@ int main()
     std::ifstream saved_keys(keyring, std::ios::binary);
     assert(saved_keys.read(reinterpret_cast<char *>(&key), sizeof key));
     assert(!std::strcmp(key.username, "test") && !std::strcmp(key.password, "a&b"));
-    // Restart with the session cookies gone: the stored login re-POSTs itself.
+    // Version 0.1.3.10 selects the full HTTPS origin, with no protocol option.
+    set("domain", "https://mirror.example");
+    assert(std::filesystem::remove(std::filesystem::path(settings) / "protocol"));
+    assert(kinozal_login_origin(origin) && !std::strcmp(origin, "https://mirror.example"));
+    // With no session cookies, restore must POST to that configured origin.
     assert(std::filesystem::remove(stores / "httpcookies"));
     assert(kinozal_restore_session("https://mirror.example/download/0") && requests == 2);
     assert((std::filesystem::status(stores / "httpcookies").permissions() & std::filesystem::perms::others_read)
            == std::filesystem::perms::none);
     // Fresh cookies suffice, so no further login request is made.
     assert(kinozal_restore_session("https://mirror.example/index.php") && requests == 2);
+    set("domain", "https://mirror.example/other");
+    assert(!kinozal_login_origin(origin));
+    set("domain", "http://mirror.example");
+    assert(!kinozal_login_origin(origin));
+    set("domain", "xdomain0");
+    set("domain0", "https://mirror.example");
+    assert(kinozal_login_origin(origin) && !std::strcmp(origin, "https://mirror.example"));
+    set("domain", "xdomainx");
     // Simulate loss of the original profile path after an early successful open.
     prepare_file_access();
     std::filesystem::rename("download0", "held-profile");
