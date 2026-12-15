@@ -14,6 +14,7 @@
 #include <strings.h>
 
 #include <algorithm>
+#include <cerrno>
 #include <cstdint>
 #include <cstddef>
 #include <cstdio>
@@ -870,10 +871,23 @@ bool open(const Plugin &plugin, const char *url, Page &page, char *error, int ca
     Plugin checked{};
     char entry[96];
     auto *ctx = engine.ctx;
-    if (!ctx || (plugin.archive[0] && !archive.load(plugin.archive)) ||
-        !read_manifest(ctx, checked, entry, plugin.archive[0] ? &archive : nullptr, true))
+    if (!ctx)
     {
-        copy_text(error, capacity, "Could not load plugin manifest");
+        copy_text(error, capacity, "Plugin engine creation failed");
+        return false;
+    }
+    const bool loaded = !plugin.archive[0] || archive.load(plugin.archive);
+    if (!loaded || !read_manifest(ctx, checked, entry, plugin.archive[0] ? &archive : nullptr, true))
+    {
+        // File logging may fail at the same time. Keep the UI diagnostic path-free.
+        const char *stage = loaded ? "manifest" : archive.data ? "ZIP" : "archive read";
+        const char *path = plugin.archive[0] ? plugin.archive : manifest;
+        auto *probe = std::fopen(path, "rb");
+        const int access_error = probe ? 0 : errno;
+        if (probe) std::fclose(probe);
+        char detail[96];
+        std::snprintf(detail, sizeof detail, "Plugin %s failed (reopen errno=%d)", stage, access_error);
+        copy_text(error, capacity, detail);
         return false;
     }
     char path[sizeof root + sizeof entry];

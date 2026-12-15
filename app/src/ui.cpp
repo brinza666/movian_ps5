@@ -1855,6 +1855,14 @@ void *load_plugin_page(void *userdata) noexcept
         break;
     case PluginJob::Action::catalog:
         job.installed_count = plugins::catalog(job.installed);
+        if (!job.installed_count)
+        {
+            struct stat st{};
+            const int app = stat(MOVIAN_APP0 "/assets/plugins/host.js", &st) ? errno : 0;
+            const int data = stat(MOVIAN_DOWNLOAD0, &st) ? errno : 0;
+            if (app || data)
+                snprintf(job.error, sizeof job.error, "Plugin catalog stat errno: app=%d data=%d", app, data);
+        }
         job.success = true;
         break;
     case PluginJob::Action::login:
@@ -1944,6 +1952,7 @@ bool finish_plugin_page() noexcept
     if (job.action == PluginJob::Action::catalog)
     {
         apply_installed_catalog(job);
+        if (*job.error) screen::notify(job.error);
         char event[64];
         snprintf(event, sizeof event, "v59 plugin catalog ready count=%d", g_installed_count);
         append_log(event);

@@ -1,5 +1,29 @@
 # Status
 
+## 2026-12-15 - Cycle 2, timed plugin reopen on PPSA99456
+
+Clean a1e5cba full build passed. PS5Upload job 216798ce sent 8467959
+bytes, host eboot SHA-256
+f5bed73050a80a7b83eca62586abc290c9fd6ed848692ee51ecda607627c7896.
+RP 0.2 confirmed v65 a1e5cba 2026-12-15 04:42. STPP listened on 12000.
+At 12 s the catalog was empty despite the ZIP in _002/download0.
+After restart _003 listed both plugins. KinoZal opened, then both it
+and Local samples failed to load their manifests (RP 0.16 and 0.19).
+A frame request remained pending until restart (frame 8, hash 5fc6d546).
+
+On _004, movian-ps5.log started at 1797306244, catalog count=2 at +2 s.
+Home > Plugins > down > R3 then Circle > R3 produced two 15-row pages
+at +3 and +5 s (RP 0.29 and 0.30). Circle > R3 at 14 s showed manifest
+failure (0.32), absent from the log. Klog identified PPSA99456 PID 109.
+Returned Home and stopped RP. No account or synthetic keyring used.
+Successful authentication remains unverified. Timing alone does not
+establish why reads fail. No new desktop behavior inferred.
+
+Added path-free UI diagnostics for empty catalog stat failures and
+plugin engine, archive read, ZIP or manifest failures with reopen errno.
+Full self-check and build passed locally. Pending orchestrator commit
+and clean redeploy. Repeat the early and delayed opens after commit.
+
 ## 2026-12-15 - Cycle 1, KinoZal automatic login attempt on PPSA99456
 
 Full self-check and build passed at 04:35:31 from clean 73a1197 including
