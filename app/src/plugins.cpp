@@ -59,7 +59,6 @@ void install_html(duk_context *ctx);
 namespace
 {
 constexpr char kinozal_id[] = "KinoZal.TV";
-constexpr char kinozal_primary_host[] = "kinozal.cloudns.nz";
 
 void erase(char *data, std::size_t length)
 {

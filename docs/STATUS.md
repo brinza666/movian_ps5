@@ -1,5 +1,104 @@
 # Status
 
+## 2026-12-15 - Codex cycle 14, restart and release verification
+
+PPSA99456 showed footer v66 c580252 2026-12-15 05:44 on Remote
+Play. After a confirmed stop and relaunch from PID 138 to 139, the
+catalog showed KinoZal.TV 0.1.3.10 (session 16, frame 0.12). The
+plugin showed its consent prompt at 16 seconds and reported
+"Could not save plugin setting" when selected (frames 0.15 and 0.17).
+The helper found the existing owner profile's keyring and cookie jar
+by filename in the active _031 mount.
+
+After a second full stop and relaunch (PID 140, _032), the same
+plugin opened at five seconds and listed new releases at nine seconds
+without a credential prompt (frames 0.31 and 0.32). Release selection
+still failed during HTTP send with 0x8095f00c (frame 0.34).
+Public category access alone does not establish authentication after
+restart. No torrent item reached playback. All console calls used
+PS5Upload MCP. Remote Play was stopped.
+
+The standard-access bind map in _032 showed errno 13 on UDP 42000
+and TCP 40000 and 42000. TCP 12000 bound successfully. This was a
+standard launch with the lift request absent.
+
+The full self-check and PPSA99456 build passed at 05:53:20. The
+rebuilt TLS patch has footer ID c580252+dirty 2026-12-15 05:53 and
+was kept local under the owner's clean build ID requirement. The
+orchestrator commit and clean rebuild are needed for live validation.
+
+- Pre-rebuild eboot SHA-256: cac08ec9672a02bc9c991c2a1b8a51287e05cd1f10458756d1baee7c6c7676ed
+- Rebuilt eboot SHA-256: a0533ca529da61a95428c5d3b6d8e5df25a5ef6294dfa8ac538daeede2fb00db
+- Rebuilt ZIP SHA-256: 5ded8120e8faa975bc82be524f0ece7c57f3e97a98dd313512826e0e1e0fc87d
+
+
+## 2026-12-15 - Codex cycle 13, KinoZal TLS trust
+
+PS5Upload MCP showed PPSA99456 PID 138. Remote Play session 15 frame 0.3
+showed the primary mirror and footer v66 c580252 2026-12-15 05:44.
+Opening New Releases on this running baseline returned 0x8095f00c at
+"send request" in frame 0.7. Remote Play was stopped. The same code is
+documented as [SCE_SSL_ERROR_UNKNOWN_CA](https://www.psdevwiki.com/ps4/CE).
+
+The owner KinoZal.TV 0.1.3.10 ZIP matched cycle 12's SHA-256. Its release
+route fetches the selected detail URL through movian/http. From WSL the
+public category and a linked release detail both returned successfully.
+OpenSSL verified the primary mirror's hostname and certificate chain
+against ISRG Root X2 alone with TLS 1.2 and TLS 1.3. The native HTTP
+context now loads that [root](https://letsencrypt.org/certs/isrg-root-x2.pem)
+for the primary HTTPS host on port 443 before sending a request. Native
+HTTP self-checks covered authority matching and failure before send
+when certificate loading fails.
+
+Full self-check and PPSA99456 build passed at 05:50:46 local with footer
+ID c580252+dirty 2026-12-15 05:50. The owner requires a clean commit ID
+for deployment, and the orchestrator owns the local commit. The patched
+binary awaits that clean rebuild and console verification. Authenticated
+release and torrent playback remain open. No new P1b measurement was
+taken. The existing record reports bind errno 13 on UDP 42000 and TCP
+40000 and 42000.
+
+- Pre-rebuild eboot SHA-256: 0cfc0140e874b0dfa1822b092cdd0c71344c70ab1ea428907280654eed31ff1e
+- Patched eboot SHA-256: 901b8d53b0b4df8c648ad239df826631b7830bbad684d012d4654879002a5e36
+- Patched ZIP SHA-256: bd4901cf8ef544f16076cd53f325bfc09caaa7590cbe57a569a1f904536bd1c1
+
+
+## 2026-12-15 - Codex cycle 12, delayed KinoZal open and HTTP send failure
+
+Full self-check and build passed from clean c580252. PS5Upload job
+ae72475b-5226-448f-bca4-16a7b6274bfd transferred 8470503 bytes to
+PPSA99456 with readback on. Remote Play session 14 frame 0.6 showed
+the footer v66 c580252 2026-12-15 05:44. Frame 0.7 showed installed
+KinoZal.TV 0.1.3.10. The owner ZIP and installed WSL Movian M7
+7.0.273 ZIP both had SHA-256
+6c886427fefd964a42c5115ee80cb5ceb189d5d97cbea0724acee7624bca46ce.
+
+KinoZal executed its opening route after startup and again at 38
+seconds (frames 0.11 and 0.16). Both attempts reached the plugin
+terms page ahead of the archive reopen failure seen last cycle.
+Trying to accept the terms at 28 seconds displayed "Could not save
+plugin setting" (frame 0.12). After stopping PPSA99456, confirming its
+process had exited, and relaunching, the existing owner profile
+opened KinoZal at four seconds and listed new releases at nine
+seconds without a credential prompt (frames 0.20 and 0.21).
+Selecting a release failed with native HTTP 0x8095f00c at "send
+request" (frame 0.23). A separate restart showed the primary HTTPS
+mirror in frame 0.33 and five new HTTP 200 entries in the active
+_030 plugin-http.log during the Films attempt. Films stayed on the
+KinoZal menu, and a later attempt showed the same send error
+(frame 0.40). Klog supplied no matching HTTP error detail.
+
+The owner profile was reused. Authenticated-only browsing, torrent
+selection and playback remain open. No new P1b measurement was
+taken. All console calls used PS5Upload MCP. Remote Play was stopped.
+
+Pre-rebuild eboot SHA-256 was
+435009e0c2ea399a4e6f9edfbba18f23b4fdfe568eb1dfda658eea041c453f39.
+Deployed eboot SHA-256 was
+0b9b4d77c79516e3e3f0d054342a6af66b26b28d61fe9cb9ef969d438e98f8db.
+Built package ZIP SHA-256 was
+dd85673d22771e79abc563052ef6abb7e3ffa1b02d1c0550d20cb6aa91224991.
+
 ## 2026-12-15 - Codex cycle 11, first KinoZal open after catalog scan
 
 On the installed PPSA99456 build, Remote Play session 13 frame 0.16

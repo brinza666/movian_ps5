@@ -141,6 +141,23 @@ std::int64_t range_total(const char *headers, std::int64_t start, std::int64_t e
 #ifndef MOVIAN_HOST_PREVIEW
 namespace
 {
+// ISRG Root X2 from https://letsencrypt.org/certs/isrg-root-x2.pem.
+constexpr char kinozal_root_pem[] = R"PEM(-----BEGIN CERTIFICATE-----
+MIICGzCCAaGgAwIBAgIQQdKd0XLq7qeAwSxs6S+HUjAKBggqhkjOPQQDAzBPMQsw
+CQYDVQQGEwJVUzEpMCcGA1UEChMgSW50ZXJuZXQgU2VjdXJpdHkgUmVzZWFyY2gg
+R3JvdXAxFTATBgNVBAMTDElTUkcgUm9vdCBYMjAeFw0yMDA5MDQwMDAwMDBaFw00
+MDA5MTcxNjAwMDBaME8xCzAJBgNVBAYTAlVTMSkwJwYDVQQKEyBJbnRlcm5ldCBT
+ZWN1cml0eSBSZXNlYXJjaCBHcm91cDEVMBMGA1UEAxMMSVNSRyBSb290IFgyMHYw
+EAYHKoZIzj0CAQYFK4EEACIDYgAEzZvVn4CDCuwJSvMWSj5cz3es3mcFDR0HttwW
++1qLFNvicWDEukWVEYmO6gbf9yoWHKS5xcUy4APgHoIYOIvXRdgKam7mAHf7AlF9
+ItgKbppbd9/w+kHsOdx1ymgHDB/qo0IwQDAOBgNVHQ8BAf8EBAMCAQYwDwYDVR0T
+AQH/BAUwAwEB/zAdBgNVHQ4EFgQUfEKWrt5LSDv6kviejM9ti6lyN5UwCgYIKoZI
+zj0EAwMDaAAwZQIwe3lORlCEwkSHRhtFcP9Ymd70/aTSVaYgLXTWNLxBo1BfASdW
+tL4ndQavEi51mI38AjEAi/V3bNTIZargCyzuFJ0nN6T5U6VR5CmD1/iQMVtCnwr1
+/q4AaOeMSQ+2b1tbFfLn
+-----END CERTIFICATE-----
+)PEM";
+
 struct Request
 {
     int pool = -1, ssl = -1, http = -1, tmpl = -1, connection = -1, request = -1;
@@ -222,6 +239,17 @@ int http_request(const char *url, bool post, const Header *headers, int count,
         cert.data = ca.get();
         const CaData *list[] = {&cert};
         result = step("fixture CA", ca ? sceHttpsLoadCert(req.http, 1, list, nullptr, nullptr) : -1);
+    }
+    constexpr std::size_t host_length = sizeof kinozal_primary_host - 1;
+    const bool kinozal = tls && authority_length >= host_length &&
+        !strncasecmp(authority, kinozal_primary_host, host_length) &&
+        (authority_length == host_length ||
+         (authority_length == host_length + 4 &&
+          !std::memcmp(authority + host_length, ":443", 4)));
+    if (result >= 0 && kinozal) {
+        cert = {kinozal_root_pem, sizeof kinozal_root_pem - 1};
+        const CaData *list[] = {&cert};
+        result = step("KinoZal CA", sceHttpsLoadCert(req.http, 1, list, nullptr, nullptr));
     }
     if (result >= 0) result = req.tmpl = step("template create", sceHttpCreateTemplate(req.http, "Movian/PS5", 2, 0));
     constexpr unsigned timeout = 3000000;

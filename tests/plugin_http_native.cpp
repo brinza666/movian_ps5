@@ -2,6 +2,7 @@
 #include "plugin_http.hpp"
 #include "plugin_cookies.hpp"
 #include "diagnostics.hpp"
+#include <algorithm>
 #include <cassert>
 #include <cstdarg>
 #include <cstdio>
@@ -42,8 +43,12 @@ int sceHttpSetResolveTimeOut(int,unsigned) {return call("resolve timeout");}
 int sceHttpSetConnectTimeOut(int,unsigned) {return call("connect timeout");}
 int sceHttpSetSendTimeOut(int,unsigned) {return call("send timeout");}
 int sceHttpSetRecvTimeOut(int,unsigned) {return call("receive timeout");}
-struct CaData;
-int sceHttpsLoadCert(int,int,const CaData **,const CaData *,const CaData *) {return call("fixture CA");}
+struct CaData { const char *data; std::size_t size; };
+int sceHttpsLoadCert(int, int count, const CaData **certs, const CaData *, const CaData *) {
+    assert(count == 1 && certs[0]->size == std::strlen(certs[0]->data));
+    assert(std::strstr(certs[0]->data, "-----BEGIN CERTIFICATE-----"));
+    return call("CA load");
+}
 int sceHttpsEnableOption(int,unsigned) {return call("tls options");}
 int sceHttpCreateConnectionWithURL(int,const char *,int) {return call("connection create",true);}
 int sceHttpDeleteConnection(int id) {return drop(id);}
@@ -189,5 +194,23 @@ int main() {
     assert(diagnostic.find("stage=fixture CA")!=std::string::npos && live==0);
     const std::string other = std::string(test_range_https) + ".other";
     assert(http_request(other.c_str(),false,&range,1,nullptr,0,body,sizeof body,response)==0 && live==0);
+    for (auto url : {"https://kinozal.cloudns.nz/details.php?id=1",
+                     "https://KINOZAL.CLOUDNS.NZ:443/"}) {
+        calls.clear();
+        assert(http_request(url, false, &header, 1, nullptr, 0, body, sizeof body, response) == 0);
+        const auto trust = std::find(calls.begin(), calls.end(), "CA load");
+        const auto send = std::find(calls.begin(), calls.end(), "send request");
+        assert(trust != calls.end() && send != calls.end() && trust < send && live == 0);
+    }
+    bad = "CA load";
+    for (auto url : {"https://kinozal.cloudns.nz.other/", "https://kinozal.cloudns.nz:444/",
+                     "http://kinozal.cloudns.nz/"}) {
+        assert(http_request(url, false, nullptr, 0, nullptr, 0, body, sizeof body, response) == 0);
+    }
+    calls.clear();
+    assert(http_request("https://kinozal.cloudns.nz/takelogin.php", true, nullptr, 0, "test", 4,
+                        body, sizeof body, response) == refused);
+    assert(!std::strcmp(response.failure_stage, "KinoZal CA") && live == 0);
+    assert(std::find(calls.begin(), calls.end(), "send request") == calls.end());
     std::puts("Native HTTP initialization/retry, stage errors, response reset and resource cleanup passed");
 }
