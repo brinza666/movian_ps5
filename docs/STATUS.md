@@ -1,5 +1,17 @@
 # Status
 
+## 2026-12-15 - v70 32e6f31 watch row: two Crosses, no notify, no fetch line, no log growth
+
+Console-only check of deployed v70, no source edit and no upload. PS5Upload MCP only. engine_status then engine_events_recent. kstuff.elf pid 89 and elfldr.elf pid 99, one of each. Remote Play session 26. Deployed eboot /data/homebrew/PPSA99456/eboot.bin stayed 8474183 bytes, mtime 1797322724, SHA-256 a80d5c7d992648fc51c9ed9dada79e96e2e62af46bd979cf4a23c69d2244b37a.
+
+Pid 168 (app id 16407, mount PPSA99456_056) was already inside the KinoZal release page `Приговорённый / 2021 / РУ, СТ / IPTV` with the first video row highlighted (frame 0.488, frame_age_ms 173, uptime 1467 s). Footer `v70 32e6f31 2026-12-15 09:18` with no `+dirty`. No terms page, no credential prompt, no 80431068, 8095f00c, or Plugin HTTP request limit, so no relaunch; the plan's 10 s window did not apply.
+
+The first Cross (rp_sequence, hold 120 ms, wait 2000 ms) left the page up (frame 0.520, uptime 1575 s) with no `Loading torrent…` and no notify. One more Cross on the same row followed (frame 0.537, uptime 1628 s). Polling ran past 90 s: frames 0.568 (uptime 1731 s), 0.587 (uptime 1790 s), 0.603 (uptime 1847 s), same page, no notify, no file list, no picture in any frame.
+
+Nothing observable happened: plugin-http.log stayed 2891 bytes with mtime 1797310495 (newest line still `v52 KinoZal.TV HTTP status=200 rc=0 bytes=20051 ms=158 stage=-`), no `v70 torrent-fetch` line, no `v59 opened torrent file list`, no `Torrent files=` line. movian-ps5.log for this launch still ends at `1797324436 Plugin page depth=1 rows=11 selected=1 remote_torrents=0` and grew zero lines across both Crosses. The UI itself stayed live: clock advanced, uptime advanced, frames fresh (frame_age_ms 129-173). Remote Play session 26 stopped. Pid 168 left running on the same download0.dat.
+
+Next: the Cross on the watch row neither starts the torrent job nor logs anything, unlike v68 (`Expected a local .torrent under /app0 or /download0`) and v69 (`Could not fetch torrent descriptor`). The v70 plugin Cross path appears to return silently for this item; the following cycle needs to instrument or inspect the Cross handler for the video row (which href the row carries, whether absolute_torrent_item rejects it, and whether the job is dispatched at all) before the fetch line can appear. P2 stays after a play result.
+
 ## 2026-12-15 - Port rules settled; diagnostics moved 42001 -> TCP 12020, bind map extended
 
 Research of working PS5 payloads (etaHEN 1337/9021/9081/9090/12800/9028-local, ftpsrv 2121, websrv 8080, shsrv 2323, klogsrv 3232, gdbsrv 2159, ShadowMountPlus 10101, ps5upload 9120 + UDP 41641 with forged debugger authid) shows they all use plain bind/listen in 1024-13000 from payload context; only escalated-credential payloads bind >= 40000. The etaHEN file-drop lift does not give Movian those credentials (P1b map identical pre/post). New mandatory rules: AGENTS.md "Ports (mandatory)", notes in docs/PS5-PORT-BINDING.md.
