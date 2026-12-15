@@ -1,5 +1,47 @@
 # Status
 
+## 2026-12-15 - Codex cycle 6, v66 and KinoZal archive reopen
+
+Full self-check and build passed from clean 58976e0. The eboot used for
+deployment was staged and preserved with SHA-256
+020cbdca3cd26fd6e9585cbd86e97daa20208cda6d943c76e7e55e9b0780a01f.
+The pre-rebuild eboot SHA-256 was
+618cd463d1c786148f2682991fa5a93a38343b1d430ba6d6710097239ccdc625.
+PS5Upload job 3c191978 completed with readback on and 8469815 bytes.
+Remote Play frame 0.3 confirmed the Home footer v66 58976e0
+2026-12-15 05:14 on PPSA99456. The helper klog call returned no lines.
+
+On the first launch, the catalog showed app and data stat errno 2
+at 17 s (frame 0.5). The helper still listed the mounted assets and
+profile. Fully stopped the title and relaunched into _014, PID 121.
+The catalog was opened at 4 s and showed KinoZal.TV 0.1.3.10
+(frame 0.12). The plugin opened on https://kinozal.cloudns.nz using
+the existing owner profile, with no credential prompt (frame 0.13).
+At 25 s a category selection failed with archive reopen errno 78
+(frame 0.19). The helper independently confirmed that the 213795-byte
+ZIP was present in the active profile. The package matches the
+installed WSL M7 7.0.273 ZIP. No authenticated-only page or torrent
+playback was reached. The prior P1b observation remains the bind
+evidence for UDP 42000 and TCP 40000 and 42000 (all errno 13).
+
+The runtime now retains one validated plugin ZIP within the existing
+8 MiB package limit and reuses it on ENOSYS when opening another
+route for that path. An in-app replacement or removal invalidates
+the retained copy. The bundled host script is read at startup so the
+same mount symptom cannot block that script on a later route.
+This change covers reuse after the first successful archive open.
+A late first catalog scan and persistent profile access still need
+console evidence.
+
+A WSL probe with the owner's ZIP injected ENOSYS on reopen and
+verified byte equality, isolation by path, normal inspection failure,
+EACCES rejection and invalidation. The full self-check and package
+build passed. Local eboot SHA-256
+604e5695674bae047f194296345fab1d00d10d1ea759bc6f48ac221b50c7ae08,
+ZIP SHA-256 01b71a86a28e19e5e0e79efce5627a64f4030038ab6c2c9fcf5b4b77151ad3f4.
+The patch awaits the orchestrator commit and clean rebuild for console
+verification under the visible build ID rule.
+
 ## 2026-12-15 - Codex cycle 5, live KinoZal sign-in and build ID
 
 Built and deployed clean commit 7afa8c5 to PPSA99456 through

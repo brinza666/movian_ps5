@@ -20,6 +20,8 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <mutex>
+#include <pthread.h>
 #include <sys/stat.h>
 #include <time.h>
 
@@ -228,6 +230,32 @@ std::FILE *plugin_read(const char *path)
     return file;
 }
 
+// Keep only the last successfully opened plugin package for routes that
+// run after the title's mounts stop resolving in a worker.
+struct ActivePackage
+{
+    pthread_mutex_t mutex = PTHREAD_MUTEX_INITIALIZER;
+
+    void lock() noexcept { pthread_mutex_lock(&mutex); }
+    void unlock() noexcept { pthread_mutex_unlock(&mutex); }
+    char path[sizeof(Plugin::archive)]{};
+    unsigned char *data = nullptr;
+    std::size_t size = 0;
+
+    void forget(const char *candidate)
+    {
+        if (std::strcmp(path, candidate)) return;
+        std::free(data);
+        data = nullptr;
+        size = 0;
+        path[0] = '\0';
+    }
+};
+
+ActivePackage active_package;
+char host_source[max_script + 1]{};
+std::size_t host_source_size = 0;
+
 struct Archive
 {
     unsigned char *data = nullptr;
@@ -235,15 +263,41 @@ struct Archive
     mz_zip_archive zip{};
     bool ready = false;
 
-    bool load(const char *path)
+    bool load(const char *path, bool runtime = false)
     {
         const bool installed = path && !std::strncmp(path, MOVIAN_PLUGIN_DIR "/", sizeof installed_dir);
+        errno = 0;
         data = reinterpret_cast<unsigned char *>(
             input::read_bounded(path, max_archive, size, installed ? plugin_read : nullptr));
+        if (!data && runtime && installed && errno == ENOSYS)
+        {
+            const std::lock_guard<ActivePackage> lock(active_package);
+            if (active_package.data && !std::strcmp(active_package.path, path))
+            {
+                data = static_cast<unsigned char *>(std::malloc(active_package.size));
+                if (data)
+                {
+                    size = active_package.size;
+                    std::memcpy(data, active_package.data, size);
+                }
+            }
+        }
         if (!data)
             return false;
         ready = mz_zip_reader_init_mem(&zip, data, size, 0) != 0;
         return ready && mz_zip_reader_get_num_files(&zip) <= 1024;
+    }
+
+    void remember(const char *path)
+    {
+        if (std::strlen(path) >= sizeof active_package.path) return;
+        const std::lock_guard<ActivePackage> lock(active_package);
+        auto *copy = static_cast<unsigned char *>(std::realloc(active_package.data, size));
+        if (!copy) return;
+        std::memcpy(copy, data, size);
+        active_package.data = copy;
+        active_package.size = size;
+        std::strcpy(active_package.path, path);
     }
 
     ~Archive()
@@ -746,7 +800,12 @@ bool evaluate(duk_context *ctx, const char *path, char *error, int capacity)
 {
     auto *source = static_cast<char *>(std::malloc(max_script + 1));
     std::size_t size;
-    if (!source || !read_source(path, source, max_script + 1, size))
+    if (source && host_source_size && !std::strcmp(path, bootstrap))
+    {
+        size = host_source_size;
+        std::memcpy(source, host_source, size);
+    }
+    else if (!source || !read_source(path, source, max_script + 1, size))
     {
         std::free(source);
         copy_text(error, capacity, "Could not read plugin script");
@@ -792,6 +851,9 @@ void prepare_file_access() noexcept
 {
 #ifdef MOVIAN_HAVE_DUKTAPE
     (void)plugin_roots();
+    std::size_t size = 0;
+    if (read_source(bootstrap, host_source, sizeof host_source, size))
+        host_source_size = size;
 #endif
 }
 
@@ -903,7 +965,11 @@ bool install(const char *path, char *error, int capacity) noexcept
         const bool written = std::fwrite(archive.data, 1, archive.size, out) == archive.size;
         const bool closed = std::fclose(out) == 0;
         if (written && closed && std::rename(temp, dest) == 0)
+        {
+            const std::lock_guard<ActivePackage> lock(active_package);
+            active_package.forget(dest);
             return true;
+        }
         std::remove(temp);
     }
     copy_text(error, capacity, "Could not save installed plugin");
@@ -917,6 +983,10 @@ bool install(const char *path, char *error, int capacity) noexcept
 
 bool uninstall(const Plugin &plugin, char *error, int capacity) noexcept
 {
+#ifdef MOVIAN_HAVE_DUKTAPE
+    const std::lock_guard<ActivePackage> lock(active_package);
+    active_package.forget(plugin.archive);
+#endif
     return storage::remove_plugin(plugin.id, plugin.archive, error, capacity);
 }
 
@@ -934,7 +1004,7 @@ bool open(const Plugin &plugin, const char *url, Page &page, char *error, int ca
         copy_text(error, capacity, "Plugin engine creation failed");
         return false;
     }
-    const bool loaded = !plugin.archive[0] || archive.load(plugin.archive);
+    const bool loaded = !plugin.archive[0] || archive.load(plugin.archive, true);
     if (!loaded || !read_manifest(ctx, checked, entry, plugin.archive[0] ? &archive : nullptr, true))
     {
         // File logging may fail at the same time. Keep the UI diagnostic path-free.
@@ -952,7 +1022,10 @@ bool open(const Plugin &plugin, const char *url, Page &page, char *error, int ca
     std::snprintf(path, sizeof path, "%s%s", root, entry);
     copy_text(engine.budget.plugin_id, sizeof engine.budget.plugin_id, checked.id);
     if (plugin.archive[0])
+    {
+        archive.remember(plugin.archive);
         engine.budget.archive = &archive;
+    }
     install_bindings(ctx);
     if (!evaluate(ctx, bootstrap, error, capacity))
         return false;
