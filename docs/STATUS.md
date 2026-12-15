@@ -1,5 +1,44 @@
 # Status
 
+## 2026-12-15 - Codex cycle 5, live KinoZal sign-in and build ID
+
+Built and deployed clean commit 7afa8c5 to PPSA99456 through
+PS5Upload, full-folder job e001707e. Home Remote Play frame 0.5
+showed the footer v65 7afa8c5 2026-12-15 05:06. The deployed eboot
+was 8469815 bytes. The staged eboot SHA-256 was
+fdca0fd5c5092c66758be9c994f279ac37dd9baaa31c46ec5b28d9353f872b26.
+The pre-rebuild eboot SHA-256 was
+5e3557b0c93c3f4558ad8bb1041d807ab1d3ae7f4789c22ff94a6c2784597ad9.
+The footer displayed v65 while the deployed package metadata was
+01.000.066. The build now generates the UI version from contentVersion.
+The full self-check and follow-up build passed, and the generated
+header says v66. That build was kept local so the deployed commit ID
+remains clean. Follow-up eboot SHA-256
+d63602dd402b88fb2942207deb091bbdf6f587d28f73510a944d7d4262f7ad18.
+
+Installed the owner ZIP matching the WSL M7 7.0.273 package. Remote
+Play frame 0.26 showed KinoZal.TV 0.1.3.10. The existing profile had
+saved kinozal.me in domain0. Preserved the previous archive and
+setting in title data and selected https://kinozal.cloudns.nz for
+this test profile. Frame 0.52 confirmed that origin in the native
+sign-in prompt. The owner account was entered via the PS5 keyboard,
+using separate text and accept calls through PS5Upload MCP. The live
+POST returned status=302 rc=0 authenticated=1, and movian-ps5.log
+recorded sign-in at 1797307880. Only file names and sizes were
+checked for the resulting 320-byte keyring and 24832-byte cookie jar.
+
+Fully stopped PPSA99456 (app ID 40983) and relaunched into sandbox
+_012. The keyring and cookie jar were still present. KinoZal opened
+a category and listed release folders without a login prompt
+(frame 0.91). An authenticated-only page after restart remains
+unverified. Selecting a release returned HTTP error 80431068
+(frame 0.94), and a later selection failed reopening the plugin
+archive with errno 78 (frame 0.99). No torrent item reached playback.
+
+The launch used standard app access with the explicit lift request
+disabled for this title. The earlier P1b observation in Cycle 1
+remains the available bind evidence.
+
 ## 2026-12-15 - Codex cycle 4, KinoZal primary mirror and v66 build
 
 The owner ZIP and the M7 7.0.273 installed ZIP have the same SHA-256

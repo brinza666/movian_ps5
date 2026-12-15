@@ -28,8 +28,16 @@ title_access_test=${MOVIAN_TITLE_ACCESS_TEST:-0}
 [[ $title_access_test == 0 || $title_access_test == 1 ]] || {
     echo "MOVIAN_TITLE_ACCESS_TEST must be 0 or 1" >&2; exit 2;
 }
-title=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["titleId"])' \
-    "$here/sce_sys/param.json")
+read -r title content_version < <(python3 - "$here/sce_sys/param.json" <<'PY'
+import json
+import sys
+
+with open(sys.argv[1], encoding="utf-8") as source:
+    metadata = json.load(source)
+print(metadata["titleId"], metadata["contentVersion"])
+PY
+)
+build_version="v$((10#${content_version##*.}))"
 if [[ $title_access_test == 1 && $title != PPSA99456 ]]; then
     echo "Title access support is restricted to test title PPSA99456" >&2; exit 2
 fi
@@ -69,7 +77,7 @@ cp -r "$here/src" "$here/sce_sys" "$kit/movian/"
 build_commit=$(git -C "$here" rev-parse --short=7 HEAD 2>/dev/null || echo nogit)
 [[ -z $(git -C "$here" status --porcelain --untracked-files=no 2>/dev/null) ]] || build_commit+="+dirty"
 build_time=$(date '+%Y-%m-%d %H:%M')
-printf '#pragma once\n#define MOVIAN_BUILD_ID "%s %s"\n' "$build_commit" "$build_time" \
+printf '#pragma once\n#define MOVIAN_VERSION "%s"\n#define MOVIAN_BUILD_ID "%s %s"\n' "$build_version" "$build_commit" "$build_time" \
     > "$kit/movian/src/build_id.h"
 echo "Build ID: $build_commit $build_time"
 # STPP uses the public SDK's string implementation. Keep the kit allocation
