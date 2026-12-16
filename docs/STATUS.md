@@ -1,5 +1,13 @@
 # Status
 
+## 2026-12-16 - v75 keyring seed stopped: KinoZal.TV.stores missing
+
+PS5Upload MCP only. No rebuild, no keyring write, no relaunch, no pad, no Remote Play. engine_status 13.1.30, nothing streaming, last Remote Play end code=in_use. processes_list: eboot.bin pid 108, app id 49172, title PPSA99456; one kstuff.elf (pid 86) and one elfldr.elf (pid 85). Payloads left running. Pid 108 left running.
+
+Sandbox mounts: PPSA99456_004, PPSA99456_002, PPSA99456_003, PPSA99456_000, PPSA99456_001. Only PPSA99456_004 has download0 (dir size 512, mtime 1797399628). Live mount /mnt/sandbox/PPSA99456_004. Footer not re-grabbed this step; the previous grab on this pid was `v75 d79d8fc 2026-12-16 06:21`.
+
+plugins-v23 (dir size 512, mtime 1797397365) names: KinoZal.TV.settings, KinoZal.TV.zip. No KinoZal.TV.stores. keyring and httpcookies are absent, so neither was stated. No host bin, no /data/kz-keyring.bin, no cookie rename. Stopped before seeding.
+
 ## 2026-12-16 - v75 d79d8fc watch-row Cross is type=account, no keyboard on the grab
 
 PS5Upload MCP only. No rebuild, no upload, no relaunch, no Remote Play. engine_status 13.1.30, nothing streaming, last Remote Play end code=in_use. processes_list: eboot.bin pid 108, app id 49172, title PPSA99456; one kstuff.elf (pid 86) and one elfldr.elf (pid 85). Live mount /mnt/sandbox/PPSA99456_004. Footer on the grabs: `v75 d79d8fc 2026-12-16 06:21`. Pid 108 stayed the focus app after the Cross.
