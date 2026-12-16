@@ -16,6 +16,8 @@
     var loadZipModule = global.__movianLoadZipModule;
     var importedModules = Object.create(null);
     var stores = Object.create(null);
+    // KinoZal.TV 0.1.3.10 drops the watch href when the download bar has no <img>.
+    var lastKinozalDetails = '';
 
     function openStore(name) {
         name = String(name);
@@ -254,9 +256,12 @@
             lower[key.toLowerCase()] = value;
         });
         if (!ctrl.noFail && response.status >= 400) throw new Error('HTTP ' + response.status);
-        return {statuscode: response.status, allheaders: all, headers: map, headers_lc: lower,
+        var built = {statuscode: response.status, allheaders: all, headers: map, headers_lc: lower,
                 bytes: response.bytes,
                 toString: function () { return responseText(response, lower['content-type']); }};
+        if (Plugin.id === 'KinoZal.TV' && url.indexOf('details.php') >= 0)
+            lastKinozalDetails = built.toString();
+        return built;
     }
 
     var settings = {
@@ -395,7 +400,21 @@
         return modules[name];
     }
     global.require = function (name) { return requireFrom(name, ''); };
+    function kinozalHrefParts(href) {
+        var path = href;
+        if (/^\/\//.test(href) || /^[a-z][a-z\d+.-]*:/i.test(href)) {
+            var absolute = /^(?:[a-z][a-z\d+.-]*:)?\/\/[^/?#]*([^#]*)/i.exec(href);
+            path = absolute && absolute[1] ? absolute[1] : '/';
+        }
+        var hash = path.indexOf('#');
+        if (hash >= 0) path = path.slice(0, hash);
+        var queryAt = path.indexOf('?');
+        return queryAt < 0 ? {path: path, href: path}
+                           : {path: path.slice(0, queryAt), href: path};
+    }
+
     global.openPluginPage = function (url) {
+        lastKinozalDetails = '';
         if (url === '#settings')
             return finishPage({title: 'Plugin settings', items: options});
         if (!service)
@@ -461,10 +480,28 @@
                     if (items.length < 17) {
                         // RuTor 0.3.3.5 prepends BASE_URL to scheme-relative download links.
                         var link = String(uri);
+                        var rowType = String(type);
+                        var title = richText(metadata && metadata.title || uri);
                         if (Plugin.id === 'RuTor.org')
                             link = link.replace(/^(torrent:browse:https?:\/\/)rutor\.info\/\/(d\.rutor\.info\/download\/[0-9]+)$/, '$1$2');
-                        appendRow({url: link, type: String(type),
-                                    title: richText(metadata && metadata.title || uri),
+                        if (Plugin.id === 'KinoZal.TV' &&
+                            (link === 'torrent:browse:null' || link === 'torrent:browse:undefined')) {
+                            var found = /<table[^>]*class="[^"]*\bw100p\b[^"]*"[\s\S]*?<a href="([^"]+)"/i
+                                .exec(lastKinozalDetails);
+                            var href = found ? found[1].replace(/&amp;/g, '&') : '';
+                            var parts = href ? kinozalHrefParts(href) : null;
+                            if (parts && parts.path === '/download.php')
+                                link = 'torrent:browse:' + parts.href;
+                            else if (parts && parts.path === '/login.php') {
+                                rowType = 'account';
+                                link = 'sign-in';
+                            } else {
+                                rowType = 'notice';
+                                link = '';
+                                title = 'KinoZal download link missing';
+                            }
+                        }
+                        appendRow({url: link, type: rowType, title: title,
                                     icon: String(metadata && metadata.icon || ''),
                                     detail: richText(metadata && (metadata.description || metadata.synopsis) || '')});
                     }

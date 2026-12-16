@@ -52,6 +52,37 @@ const emitLinks = `
 assert.deepStrictEqual(walk(emitLinks, '{"id":"RuTor.org"}'), [fixed, ...unchanged]);
 assert.deepStrictEqual(walk(emitLinks), [broken, ...unchanged]);
 
+function kinozalWatch(body) {
+    const ctx = vm.createContext({
+        Plugin: {id: 'KinoZal.TV', manifest: '{}', path: ''},
+        __movianReadStore: () => '', __movianSaveStore: () => true,
+        __movianLoadOption: key => key === 'tosaccepted' ? '1' : undefined,
+        __movianHttp: () => ({status: 200, headers: '', body})
+    });
+    vm.runInContext(host, ctx);
+    vm.runInContext(`
+        require('movian/service').create('KinoZal', 'kz', 'video', true);
+        new (require('movian/page').Route)('kz:item', function (page) {
+            require('movian/http').request('https://mirror.example/details.php?id=2161687');
+            page.appendItem('torrent:browse:' + null, 'video', {title: 'Watch'});
+        });`, ctx);
+    return ctx.openPluginPage('kz:item').items[0];
+}
+function kinozalBar(href) {
+    return '<table class="w100p torrent-download-bar"><a href="' + href +
+        '"><span class="dwl_btn">dl</span></table>';
+}
+const downloadRow = kinozalWatch(kinozalBar('/download.php?id=2161687'));
+assert.strictEqual(downloadRow.type, 'video');
+assert.strictEqual(downloadRow.url, 'torrent:browse:/download.php?id=2161687');
+const loginRow = kinozalWatch(kinozalBar('/login.php?to=/details.php?id=2161687'));
+assert.strictEqual(loginRow.type, 'account');
+assert.strictEqual(loginRow.url.indexOf('null'), -1);
+const missingRow = kinozalWatch('<h1>Title</h1><a href="/download.php?id=1">no table</a>');
+assert.notStrictEqual(missingRow.url, 'torrent:browse:null');
+assert.strictEqual(missingRow.type, 'notice');
+assert.strictEqual(missingRow.url, '');
+
 function kinozalSettings(saved) {
     const ctx = vm.createContext({
         Plugin: {id: 'KinoZal.TV', manifest: '{}', path: ''},
