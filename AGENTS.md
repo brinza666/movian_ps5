@@ -91,6 +91,18 @@ These outrank the generic next-test choice above. Full text: `E:\ps5-tools\PRIOR
 3. **Real Movian in WSL is the primary reference.** Package `showtime` (Movian M7 7.0.273, `/usr/bin/showtime`, resources `/usr/share/showtime`) runs under WSLg: `DISPLAY=:0 WAYLAND_DISPLAY=wayland-0 XDG_RUNTIME_DIR=/run/user/1000 /usr/bin/showtime`. Evidence sources: debug log `~/.cache/movian/log/movian-0.log` (HTTP traces, plugin and torrent activity) and state `~/.hts/showtime/` (`settings/httpcookies`, `settings/keyring`, `plugins/`, `installedplugins/`). Install and exercise real plugins, read their JavaScript (the plugin API contract), observe login, cookie persistence, torrent folder listing and playback, then reproduce that behaviour natively and compare logs. Back up `~/.hts` before experiments and close the app afterwards. Observed behaviour stays the primary evidence, but upstream Movian source may now be consulted and reused (see Development mode). Record build, action and evidence for each decision.
 
 
+## TANDEM / LOCKS - mandatory (2026-12-16)
+
+Applies to every agent in the loop: Grok (architect/executor), Codex, the LOCAL opencode implementer and the LOCAL tandem sidekick.
+
+1. Leases arbitrate who may act. Lease files: E:\ps5-tools\locks\ps5.lock (PS5 actions) and E:\ps5-tools\locks\repo.lock (repo writes, build, commit). The orchestrator acquires and renews them for the agent it runs; expired or dead-PID leases are reclaimed by the orchestrator only. Never create, edit or delete a lock file yourself. Status: powershell -File E:\ps5-tools\tandem-locks.ps1 -Action status.
+2. Only the lease holder may touch the PS5 or write the repo. Without the ps5 lease you may only make read-only PS5Upload status calls; without the repo lease you may not edit, build in, commit or reset the main worktree.
+3. The tandem sidekick only observes: it reads logs, makes read-only PS5Upload calls, builds only in its own worktree (/home/brinza/work/movian_ps5-sidekick via E:\ps5-tools\sidekick-build.sh) and writes only E:\ps5-tools\logs\sidekick-notes.md. It never commits, deploys, uploads, launches, kills, reboots or otherwise mutates the PS5, and never edits files the online agent works on.
+4. All PS5 access goes through the one PS5Upload MCP at http://127.0.0.1:19113/mcp. No own shell, ssh, ftp, sockets, curl or scripts to the PS5, and no bare TCP probes to 192.168.10.238:9021.
+5. Title PPSA99456 only. Never touch, install over or launch PPSA99455.
+6. Executors do not run git commit, amend, push, reset, checkout or stash; the orchestrator commits locally after a green build. Nothing is pushed.
+7. opencode is always started with --standalone.
+
 ## PS5 access (mandatory)
 
 Owner rule (2026-12-14): every PS5 interaction goes through the PS5Upload agent tools, meaning the `ps5upload` MCP server at `http://127.0.0.1:19113/mcp` (188 tools). This covers deploys, launch and stop of `PPSA99456`, logs and klog, file transfer, screenshots and Remote Play frames, and console status. Do not use ad-hoc `curl`, `Invoke-RestMethod`, `Invoke-WebRequest` or direct HTTP calls to the engine for these when an MCP tool exists.
