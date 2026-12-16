@@ -1,5 +1,23 @@
 # Status
 
+## 2026-12-16 - v75 d79d8fc first Cross on the mkv file list starts peer playback
+
+PS5Upload MCP only. No rebuild, no upload, no relaunch, no Remote Play. engine_status 13.1.30, nothing streaming, last Remote Play end code=in_use. processes_list: eboot.bin pid 112, app id 20, title PPSA99456; one kstuff.elf (pid 86) and one elfldr.elf (pid 85). Live mount /mnt/sandbox/PPSA99456_004. Footer on the pre-Cross file list (grab 7, already on disk): `v75 d79d8fc 2026-12-16 06:21` with no +dirty. Pid 112 left running. console_pad_release at the end (slot 4 removed).
+
+Cycle 11's touch produced grab 7 and the executor then stalled in a host timer, so this Cross is the first press on that file list. Re-read of movian-frame.json before the press was still grab 7 hash ae10444c frame 84768 unix 1797403565 uptime_ms 12081844. That grab is BitTorrent, row `Приговорённый.2021_Nataleksa_.mkv`, 989922328 bytes, highlighted, right-hand word Local.
+
+Log already recorded before this press, unix 1797402312: `v73 cross type=video class=browse-root depth=3 row=1 busy=0`, `v73 cross-branch join-ok`, `v59 opened torrent file list`, `Torrent files=1 video_candidates=1 largest_row=1`. No `v59 peer playback started` line before this Cross.
+
+One console_pad Cross (user WMAPA, bind true, keep_s 90, duration_ms 120). Reply: bound false, new_pad true, player 4, slot 4, user 348056051, took_ms 220. No second button. After sleep 8, grab 8 hash 509fd2bc frame 118000 unix 1797404124 uptime_ms 12640989 png_bytes 691678. The PNG is a letterboxed movie picture (river, stereo mark, Berg Sound title card, 12+). No BitTorrent file row and no tab bar.
+
+grep v59 after the Cross:
+
+- `1797404113 v59 tracker discovery started`
+- `1797404115 v59 open video Приговорённый.2021_Nataleksa_.mkv`
+- `1797404115 v59 peer playback started before download completed`
+
+Pass: the post-Cross line is `v59 peer playback started before download completed` and the picture has no file row.
+
 ## 2026-12-16 - v75 keyring seed stopped: KinoZal.TV.stores missing
 
 PS5Upload MCP only. No rebuild, no keyring write, no relaunch, no pad, no Remote Play. engine_status 13.1.30, nothing streaming, last Remote Play end code=in_use. processes_list: eboot.bin pid 108, app id 49172, title PPSA99456; one kstuff.elf (pid 86) and one elfldr.elf (pid 85). Payloads left running. Pid 108 left running.
