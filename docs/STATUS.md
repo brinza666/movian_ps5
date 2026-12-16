@@ -1,5 +1,19 @@
 # Status
 
+## 2026-12-16 - v75 d79d8fc one R2 did not seek the interrupted KinoZal picture
+
+PS5Upload MCP only. No rebuild, no upload, no relaunch, no Remote Play. engine_status 13.1.30, nothing streaming, last Remote Play end code=in_use. processes_list: eboot.bin pid 112, app id 20, title PPSA99456; one kstuff.elf (pid 86) and one elfldr.elf (pid 85). Live mount /mnt/sandbox/PPSA99456_004. Footer not re-read off the movie PNG; this is the same pid 112 whose last identified footer is `v75 d79d8fc 2026-12-16 06:21`. Pid 112 left running. console_pad_release at the end returned removed false (nothing held).
+
+Pre-R2 grab 9 hash 0204c05f frame 161840 unix 1797405850 uptime_ms 14366422 png_bytes 691678. Movie picture (river, title card, NTV mark). Player chrome: `Приговорённый 2021_Nataleksa_.mkv`, 0:20 / 1:22:00, HW 1264 720x576, center status `Torrent interrupted`. No BitTorrent file row and no tab bar. Saved copy `E:\ps5-tools\logs\movian-frame-pre-r2-grab9-0204c05f.png`.
+
+`v59 direct peer verified download` was absent (grep v59 exit 0, that phrase not in the output). The playback lines already present are `1797404113 v59 tracker discovery started`, `1797404115 v59 open video Приговорённый.2021_Nataleksa_.mkv`, `1797404115 v59 peer playback started before download completed`. The R2 was into an incomplete download. No later picture, so this is not a piece-priority result.
+
+One console_pad R2 (user WMAPA, bind true, keep_s 90, duration_ms 120). Reply: bound false, new_pad true, player 4, slot 4, user 348056051, took_ms 220. No second button. sleep 8 completed. Grab 10 hash 0204c05f frame 162808 unix 1797405888 png_bytes 691678 (same hash and size as grab 9). sleep 12 returned HTTP 502 `SHELL_RUN: timed out after 10s` and was not repeated. Later grab 11 hash 0204c05f frame 164752 unix 1797405965 png_bytes 691678.
+
+grep v52 on hevc-test-decode.log has no `v52 input seek complete`, no `v52 torrent picture after seek`, and no `v52 input seek failed`. Lines present: `v52 picture mapping allocated`, `v52 hardware decoder ready`, `v52 hardware display buffer`, `v52 stereo PCM`, `v52 first hardware frame`, `v52 hardware drain`, `v52 AudioOut drain submitted`. grep seek on that log exited 1. grep Seeking on movian-ps5.log exited 1, so the progressive refusal `Seeking is unavailable during progressive playback` was not logged. On-screen status stayed `Torrent interrupted`.
+
+Miss: post-R2 PNG hash did not differ from the pre-R2 movie picture.
+
 ## 2026-12-16 - v75 d79d8fc first Cross on the mkv file list starts peer playback
 
 PS5Upload MCP only. No rebuild, no upload, no relaunch, no Remote Play. engine_status 13.1.30, nothing streaming, last Remote Play end code=in_use. processes_list: eboot.bin pid 112, app id 20, title PPSA99456; one kstuff.elf (pid 86) and one elfldr.elf (pid 85). Live mount /mnt/sandbox/PPSA99456_004. Footer on the pre-Cross file list (grab 7, already on disk): `v75 d79d8fc 2026-12-16 06:21` with no +dirty. Pid 112 left running. console_pad_release at the end (slot 4 removed).
