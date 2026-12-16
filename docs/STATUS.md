@@ -1,5 +1,30 @@
 # Status
 
+## 2026-12-16 - v74 8362fa9 watch-row Cross is v73 cross-branch join-ok
+
+PS5Upload MCP only. No rebuild, no upload, no relaunch, no R1/R3, no Remote Play. engine_status 13.1.30, nothing streaming. processes_list: eboot.bin pid 100, app id 16404, title PPSA99456; one kstuff.elf (pid 86) and one elfldr.elf (pid 85). files_stat /data/homebrew/PPSA99456/eboot.bin size 8480199 mtime 1797396378. Live mount /mnt/sandbox/PPSA99456_001 (512 bytes). Pid 100 was still that eboot after the Cross (ps5u-vinput pid 102 seated beside it).
+
+Footer on every grab: `v74 8362fa9 2026-12-16 05:46` with no `+dirty`. In-app frames (hash is the grab json hash):
+
+- grab 5 hash 5bb7c39a uptime_ms 6326748 unix 1797397810: KinoZal.TV root, search row highlighted
+- grab 6 hash f25b55b0 uptime_ms 6370525 unix 1797397854: search row still highlighted (first Down did not move the highlight; hash change is the uptime text)
+- grab 7 hash 57437b42 uptime_ms 6387475 unix 1797397871: Новинки кинопроката highlighted
+- grab 8 hash 1638eb77 uptime_ms 6401089 unix 1797397884: Loading plugin
+- grab 9 hash 9a4bda9c uptime_ms 6423912 unix 1797397907: release list, first release row highlighted
+- grab 10 hash 20c07fb3 uptime_ms 6449805 unix 1797397933: release page, video row highlighted, then YouTube / YouTube трейлер / Yohoho
+- grab 11 hash e76559c7 uptime_ms 6475030 unix 1797397958: same release page; the notify was already gone
+
+Pad: console_pad user WMAPA bind true keep_s 90. The tool reply was bound false. Helper log then: `pad 459533 is seated in a user (0x14bee9f3, code 0)`. No terms row, no sign-in row, no HTTP notify code on screen.
+
+Watch-row Cross at log unix 1797397949. Uptime_ms about 6466000 (grab 10 unix 1797397933 uptime_ms 6449805; grab 11 unix 1797397958 uptime_ms 6475030). movian-ps5.log:
+
+- `1797397949 v73 cross enter depth=3 busy=0 import=0 categories=0`
+- `1797397949 v73 cross type=video class=browse-rel depth=3 row=1 busy=0`
+- `1797397949 v73 cross-branch join-ok`
+- `1797397949 Could not fetch torrent descriptor`
+
+Earlier crosses on the way in were `v73 cross-branch page` (directory class=other). plugin-http.log page lines: status=200 rc=0 bytes=19727 or 20835 ms=1440/1133/1147/1154/4937 stage=-. Torrent fetch line: hop=0 status=404 rc=0 bytes=146 stage=- reason=status cookie flag 0. URL redacted; the logged path token is the literal `null`. No ms field on that line. No file list and no playback picture. Terms gate passed. Next work is the fetch (404, path token null). Pid 100 left running. No Remote Play session was started.
+
 ## 2026-12-15 - v74 late-open cycle: console still ava1_unreachable, KinoZal unopened
 
 PS5Upload MCP only. engine_status (13.1.38) then engine_events_recent. Engine knows 192.168.10.238, can_wake true, nothing streaming, no jobs running, last Remote Play end code=lost. engine_events_recent for 180 minutes shows only the status/klog/ui 502s. consoles_status at 2026-12-15 11:29 +01:00 was HTTP 502 reason ava1_unreachable: the PS5 is not answering (off, on another network, or rest mode with network features off). No power_wake was sent this cycle. One ICMP ping of 192.168.10.238 from the Windows host (ping -n 1 -w 2000) got "Reply from 192.168.10.115: Destination host unreachable" — the console has no ARP/L3 presence. The deployed eboot was left in place at /data/homebrew/PPSA99456/eboot.bin (commit 6e43bed, expected 8480199 bytes, SHA-256 b0c96b84b2a10a3dfdec9e71e663cd09675eec9c2ded420eb8e2ef263d776c8f, footer v74 6e43bed 2026-12-15 11:01) and was not re-stat'd. The host eboot (8480199 bytes, SHA-256 45186277cc6d7e70549b472e5f0ce783cf2ef6d0def43112e4582c3a8858f2a2) stayed on the host. KinoZal stays unopened. No processes_list check, no launch, no R3, no watch-row Cross, no v73 cross-branch line, no toast.
