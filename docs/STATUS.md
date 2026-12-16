@@ -1,5 +1,27 @@
 # Status
 
+## 2026-12-16 - v75 d79d8fc watch-row Cross is type=account, no keyboard on the grab
+
+PS5Upload MCP only. No rebuild, no upload, no relaunch, no Remote Play. engine_status 13.1.30, nothing streaming, last Remote Play end code=in_use. processes_list: eboot.bin pid 108, app id 49172, title PPSA99456; one kstuff.elf (pid 86) and one elfldr.elf (pid 85). Live mount /mnt/sandbox/PPSA99456_004. Footer on the grabs: `v75 d79d8fc 2026-12-16 06:21`. Pid 108 stayed the focus app after the Cross.
+
+In-app frames on that launch (hash is the grab json hash). App uptime_ms is not the launch age; frame/60 matches the 1797399198 start.
+
+- grab hash 0c9a0386 frame 17392 unix 1797399488: KinoZal.TV root, search row highlighted
+- grab hash f564287b frame 20136 unix 1797399534: Новинки кинопроката highlighted (one Down from search)
+- grab hash 3c9ee8bb frame 21480 unix 1797399556: release list, first release highlighted
+- grab hash 4b46e891 frame 23040 unix 1797399582: release page, first row type account, then YouTube, YouTube трейлер, Yohoho. No video row in the six rows
+- grab hash a78bfd63 frame 25680 unix 1797399626: same release page after the Cross. No username keyboard in the app framebuffer
+
+Pad: console_pad user WMAPA bind true keep_s 90 duration_ms 120. Each reply was bound false. The highlight still moved. console_pad_release at the end. No terms page.
+
+Cross at log unix 1797399612 on the highlighted first row (not a video row):
+
+- `1797399612 v73 cross enter depth=3 busy=0 import=0 categories=0`
+- `1797399612 v73 cross type=account class=other depth=3 row=1 busy=0`
+- `1797399612 v73 cross-branch other`
+
+No `KinoZal.TV username keyboard did not open`, no `sign-in target rejected`, no `sign-in keyboard failed`. plugin-http.log has no new path token from this Cross. The older torrent-fetch token is still `null`. No `download.php` token. The highlighted title is not `KinoZal download link missing`. Pid 108 left running on PPSA99456_004.
+
 ## 2026-12-16 - v74 8362fa9 watch-row Cross is v73 cross-branch join-ok
 
 PS5Upload MCP only. No rebuild, no upload, no relaunch, no R1/R3, no Remote Play. engine_status 13.1.30, nothing streaming. processes_list: eboot.bin pid 100, app id 16404, title PPSA99456; one kstuff.elf (pid 86) and one elfldr.elf (pid 85). files_stat /data/homebrew/PPSA99456/eboot.bin size 8480199 mtime 1797396378. Live mount /mnt/sandbox/PPSA99456_001 (512 bytes). Pid 100 was still that eboot after the Cross (ps5u-vinput pid 102 seated beside it).
