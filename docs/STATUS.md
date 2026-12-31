@@ -1,5 +1,20 @@
 # Status
 
+## 2026-12-19 - KinoZal seek acceptance blocked by console readiness
+
+The v75 evidence below confirms KinoZal plugin selection, torrent file browse and a first picture before download completion. The previous R2 attempt happened after playback had reached "Torrent interrupted." The open test is a seek during active peer playback, with a completed input seek and a new decoded picture while the torrent is still downloading.
+
+Full self-check and PPSA99456 build passed from clean revision `8399ffa` (build ID `8399ffa 2026-12-19 13:59`). The WSL self-check confirmed that an uncached seek requests piece 8 before read-ahead pieces 9 and 10, and that complementary peers and DHT-only discovery can supply pieces for a distant seek.
+
+- Previous local eboot SHA-256 `52251081a663412a07f5426c30197814ccd7e0d674404e40148ec8d23e9a3e3f`
+- New eboot SHA-256 `48e23f0d8244d1f2fc6d65d71b3e64dea28267185fc44a115d4052211aebd764`
+- New ZIP SHA-256 `7981c9616652aca080fb879ff946e5be556b4f1f82bbc87cd9786bca5bb6926b`
+
+PS5Upload MCP 13.1.30 first reported `ava1_unreachable`. After the wake request, status reported `awake` with `helper_not_ava1`, and the engine reported no available helper or loader. Remote Play ended with `no_session_id` before a frame was available. There was no deployment or PPSA99456 input. Console verification requires the PS5Upload helper to be online.
+
+Desktop reference: WSLg Movian M7 7.0.273 started with its existing profile after a private backup. A desktop capture showed the KinoZal.TV and RuTor.org tiles on Home. The desktop log at `~/.cache/movian/log/movian-0.log` recorded the launch. Plugin playback and seek were unverified in this run.
+
+
 ## 2026-12-16 - v75 d79d8fc one R2 did not seek the interrupted KinoZal picture
 
 PS5Upload MCP only. No rebuild, no upload, no relaunch, no Remote Play. engine_status 13.1.30, nothing streaming, last Remote Play end code=in_use. processes_list: eboot.bin pid 112, app id 20, title PPSA99456; one kstuff.elf (pid 86) and one elfldr.elf (pid 85). Live mount /mnt/sandbox/PPSA99456_004. Footer not re-read off the movie PNG; this is the same pid 112 whose last identified footer is `v75 d79d8fc 2026-12-16 06:21`. Pid 112 left running. console_pad_release at the end returned removed false (nothing held).
