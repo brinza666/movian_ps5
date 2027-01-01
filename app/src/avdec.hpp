@@ -49,6 +49,7 @@ enum class TrackKind { audio, subtitle };
 bool track(TrackKind kind, int row, Track &value) noexcept;
 [[nodiscard]] int selected_audio_track() noexcept;
 bool select_audio_track(int stream) noexcept;
+void set_paused(bool paused) noexcept;
 bool tick(double dt) noexcept;
 void seek(double seconds) noexcept;
 } // namespace movian::avdec

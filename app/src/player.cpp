@@ -156,7 +156,9 @@ void resample_push(const float *src, int src_frames, int src_rate) noexcept
 
 void on_audio(plm_t *, plm_samples_t *samples, void *) noexcept
 {
-    if (!samples || g_paused)
+    // The UI stops plm_decode while paused; an explicit paused seek may
+    // produce PCM, which must be retained for resume.
+    if (!samples)
         return;
     resample_push(samples->interleaved, static_cast<int>(samples->count), g_src_rate);
 }
@@ -187,8 +189,8 @@ void persist_resume() noexcept
 
 void on_ffmpeg_pcm(const float *interleaved, int frames, int rate) noexcept
 {
-    if (g_paused)
-        return;
+    // A packet already in flight on pause must still enqueue its PCM. The
+    // audio sink preserves the ring until resume.
     resample_push(interleaved, frames, rate);
 }
 
@@ -560,6 +562,7 @@ void close() noexcept
     free_picture();
     g_remote_range.close(); g_remote_playback=false;
     audio::clear();
+    audio::set_paused(false);
     g_path[0] = 0;
     g_title[0] = 0;
     g_paused = false;
@@ -628,7 +631,10 @@ void toggle_pause() noexcept
     }
     else
         g_paused = !g_paused;
-    if (g_paused) audio::clear();
+    // Stop taking new decode work but retain PCM already decoded or in flight.
+    // The sink outputs silence while paused; seeks/close still clear explicitly.
+    if (g_use_ffmpeg) avdec::set_paused(g_paused);
+    audio::set_paused(g_paused);
     g_last_ms = screen::now_ms();
     persist_resume();
 }

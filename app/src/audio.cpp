@@ -47,6 +47,9 @@ int g_read = 0;
 int g_write = 0;
 unsigned g_generation = 0;
 bool g_submitting = false;
+// Pause keeps queued frames and generation/counters intact. The sink keeps
+// sending silent grains while paused, so AudioOut remains clocked.
+bool g_paused = false;
 unsigned long long g_submitted = 0;
 unsigned long long g_nonzero = 0;
 unsigned long long g_dropped = 0;
@@ -73,7 +76,7 @@ int queued() noexcept
 int pull(std::int16_t *out, int frames, int &nonzero) noexcept
 {
     int count = 0;
-    for (; count < frames && g_read != g_write; ++count)
+    for (; !g_paused && count < frames && g_read != g_write; ++count)
     {
         const auto left = g_ring[2 * g_read];
         const auto right = g_ring[2 * g_read + 1];
@@ -200,7 +203,7 @@ bool decode_headroom() noexcept
 }
 
 #ifdef MOVIAN_AUDIO_TEST
-int test_consume(int frames) noexcept
+int test_consume(int frames, std::int16_t *output) noexcept
 {
     const RingGuard lock;
     std::int16_t scratch[grain * 2];
@@ -209,12 +212,19 @@ int test_consume(int frames) noexcept
     {
         const int n = frames > grain ? grain : frames;
         int nonzero = 0;
-        total += pull(scratch, n, nonzero);
+        total += pull(output ? output : scratch, n, nonzero);
+        if (output) output += 2 * n;
         frames -= n;
     }
     return total;
 }
 #endif
+
+void set_paused(bool paused) noexcept
+{
+    const RingGuard lock;
+    g_paused = paused;
+}
 
 void clear() noexcept
 {
@@ -228,7 +238,7 @@ void clear() noexcept
 
 bool drained() noexcept
 {
-#ifndef MOVIAN_HOST_PREVIEW
+#if !defined(MOVIAN_HOST_PREVIEW) || defined(MOVIAN_AUDIO_TEST)
     const RingGuard lock;
     return !g_ready.load(std::memory_order_relaxed) || (g_read == g_write && !g_submitting);
 #else

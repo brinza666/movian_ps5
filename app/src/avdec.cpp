@@ -158,7 +158,7 @@ float *g_pcm_buf = nullptr;
 int g_pcm_cap = 0;
 char g_codec[24] = "";
 char g_mode[8] = "SW";
-int pull_one() noexcept;
+int pull_one(bool seek_preview = false) noexcept;
 bool seek_locked(double seconds) noexcept;
 pthread_mutex_t g_picture_lock = PTHREAD_MUTEX_INITIALIZER;
 
@@ -262,6 +262,7 @@ pthread_mutex_t g_lock = PTHREAD_MUTEX_INITIALIZER;
 pthread_t g_thread{};
 bool g_thread_on = false;
 std::atomic<bool> g_run{false};
+std::atomic<bool> g_paused{false};
 int remote_interrupt(void *) noexcept
 {
     if (g_remote_open_deadline) return monotonic_us() >= g_remote_open_deadline;
@@ -410,7 +411,7 @@ void *decode_loop(void *) noexcept
         const double pending = g_pending_seek.exchange(-1);
         if (pending >= 0)
             seek_locked(pending);
-        else if (g_fmt && !g_ended && g_pts + 0.0005 < g_clock)
+        else if (!g_paused.load(std::memory_order_relaxed) && g_fmt && !g_ended && g_pts + 0.0005 < g_clock)
             r = pull_one();
         pthread_mutex_unlock(&g_lock);
         if (r != 1)
@@ -615,10 +616,11 @@ int show_hardware_frame(double step) noexcept
     return 1;
 }
 
-int hw_pull() noexcept
+int hw_pull(bool seek_preview) noexcept
 {
     for (int packets = 0; packets < 64; ++packets)
     {
+        if (!seek_preview && g_paused.load(std::memory_order_relaxed)) return 0;
         const int filtered = av_bsf_receive_packet(g_video_bsf, g_pkt);
         if (filtered == AVERROR_EOF)
         {
@@ -679,10 +681,11 @@ int hw_pull() noexcept
     return 0;
 }
 
-int sw_pull() noexcept
+int sw_pull(bool seek_preview) noexcept
 {
     for (int packets = 0; packets < 64; ++packets)
     {
+        if (!seek_preview && g_paused.load(std::memory_order_relaxed)) return 0;
         const int received = avcodec_receive_frame(g_vcodec, g_vframe);
         if (received == 0)
         {
@@ -759,9 +762,9 @@ int sw_pull() noexcept
     return 0;
 }
 
-int pull_one() noexcept
+int pull_one(bool seek_preview) noexcept
 {
-    return g_hw ? hw_pull() : sw_pull();
+    return g_hw ? hw_pull(seek_preview) : sw_pull(seek_preview);
 }
 
 bool alloc_picture(int w, int h, char *why, int why_cap) noexcept
@@ -1113,6 +1116,7 @@ void close() noexcept
     if (had_media)
         record_decode("close begin", 0, 0, 0);
     stop_thread();
+    g_paused.store(false, std::memory_order_relaxed);
     pthread_mutex_lock(&g_lock);
     if (g_hw)
     {
@@ -1298,6 +1302,18 @@ const char *mode() noexcept
 #endif
 }
 
+void set_paused(bool paused) noexcept
+{
+#ifdef MOVIAN_HAVE_FFMPEG
+    // Don't wait on g_lock: the decoder may be reading a slow peer. A packet
+    // already in flight can finish into the preserved PCM ring. Pending seek
+    // still takes priority and close still stops/joins via g_run.
+    g_paused.store(paused, std::memory_order_relaxed);
+#else
+    (void)paused;
+#endif
+}
+
 bool tick(double dt) noexcept
 {
 #ifdef MOVIAN_HAVE_FFMPEG
@@ -1308,7 +1324,7 @@ bool tick(double dt) noexcept
     if (dt > 0.25)
         dt = 0.25;
     pthread_mutex_lock(&g_lock);
-    if (!g_peer_buffering)
+    if (!g_peer_buffering && !g_paused.load(std::memory_order_relaxed))
         g_clock += dt;
     pthread_mutex_unlock(&g_lock);
     return true;
@@ -1421,7 +1437,7 @@ bool seek_locked(double seconds) noexcept
         if (g_torrent_input) g_seek_picture = seconds;
         g_clock = seconds;
         g_pts = seconds;
-        pull_one();
+        pull_one(true); // explicit seek previews are allowed while paused
     }
     return result >= 0;
 }
