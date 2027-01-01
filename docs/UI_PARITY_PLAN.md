@@ -79,3 +79,13 @@ geometric icons, centered title and clock, search and focus use the existing
 Canvas primitives. Controller behavior and all destination identities stay
 unchanged. Shared-code host UI tests and native console navigation/render
 were verified. Settings and catalog re-layout remain subsequent slices.
+
+### Stage 2 settings implementation
+The same opt-in Home & settings appearance has been extended to the full-width
+Global settings category list and individual settings pages. The original
+controller/category/child-page handlers, dialogs and stored values are unchanged.
+Unavailable settings remain labeled Pending. The shared-code focused host test
+covered all 14 categories, nested-page return, cancellation and persistent
+value changes/restoration. Native screenshots confirm the categories, Video
+settings and a chooser; the bundled local HEVC sample still reaches EOF.
+Plugin/catalog and player re-layout remain subsequent slices.
