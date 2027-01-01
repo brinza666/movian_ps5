@@ -30,6 +30,7 @@
 #include "settings.hpp"
 #include "settings_menu.hpp"
 #include "ui_reference_home.hpp"
+#include "ui_reference_settings.hpp"
 #include "torrent.hpp"
 #include "stpp.hpp"
 #include "title_access.hpp"
@@ -4201,8 +4202,80 @@ void run_sidebar_action(const MenuEntry &entry) noexcept
     }
 }
 
+void draw_reference_settings(screen::Canvas &c) noexcept
+{
+    using namespace settings_style;
+    constexpr int line_height=settings_style::row_h;
+    const auto &categories = settings_menu::categories;
+    const auto &category = categories[g_settings_category];
+    const char *heading = !g_settings_in_category ? "Global settings" :
+                          g_settings_subpage ? g_settings_subpage->title : category.title;
+    char clock[24], display_heading[128];
+    format_clock(clock,sizeof clock);
+    header(c,fit(heading,1440,display_heading,sizeof display_heading,font::medium,40),clock);
+    if (!g_settings_in_category)
+    {
+        constexpr CategoryIcon icons[] = {
+            CategoryIcon::general,CategoryIcon::video,CategoryIcon::audio,CategoryIcon::subtitles,
+            CategoryIcon::languages,CategoryIcon::appearance,CategoryIcon::bookmarks,CategoryIcon::metadata,
+            CategoryIcon::network,CategoryIcon::torrent,CategoryIcon::about,CategoryIcon::developer,
+            CategoryIcon::search,CategoryIcon::upgrade,
+        };
+        static_assert(std::size(icons)==categories.size());
+        const int count=static_cast<int>(categories.size()), first=first_visible(g_settings_category,count);
+        for(int i=first;i<std::min(count,first+visible);++i)
+        {
+            const int y=top+(i-first)*line_height;
+            const bool selected=i==g_settings_category;
+            row(c,y,selected);
+            icon(c,icons[i],155,y+line_height/2,selected?home_style::focus:home_style::backdrop);
+            c.text(218.f,static_cast<float>(y+47),categories[i].title,font::medium,label_px,home_style::ink);
+            arrow(c,right-44,y+line_height/2,false,home_style::ink);
+        }
+        scroll(c,count,first);
+        return;
+    }
+    const auto rows=settings_rows();
+    const int count=static_cast<int>(rows.size()), first=first_visible(g_settings_row,count);
+    for(int i=first;i<std::min(count,first+visible);++i)
+    {
+        const int y=top+(i-first)*line_height;
+        const auto &r=rows[i];
+        if(r.kind==settings_menu::Kind::section)
+        {
+            char section[128];
+            home_style::centered(c,960,y+46,fit(r.title,1570,section,sizeof section,font::medium,34),34);
+            c.rect(x,y+line_height-1,right-x-16,1,divider);
+            continue;
+        }
+        row(c,y,i==g_settings_row);
+        const bool page=r.kind==settings_menu::Kind::page;
+        const bool unavailable=!page && (r.action<0 || r.action==settings_menu::smb_attributes);
+        char label[144], value[128], shown[128];
+        c.text(128.f,static_cast<float>(y+47),
+               fit(r.title,1060,label,sizeof label,font::medium,label_px),font::medium,label_px,home_style::ink);
+        if(page) copy_text(value,sizeof value,"Open");
+        else if(r.action<0) copy_text(value,sizeof value,"Pending");
+        else setting_value(r.action,value,sizeof value);
+        if(!strcmp(value,"on")) copy_text(value,sizeof value,"On");
+        else if(!strcmp(value,"off")) copy_text(value,sizeof value,"Off");
+        const auto *v=fit(value,540,shown,sizeof shown,font::regular,value_px);
+        const float left=right-78-screen::Canvas::text_width(v,font::regular,value_px);
+        c.text(left,static_cast<float>(y+47),v,font::regular,value_px,unavailable?pending:home_style::ink);
+        if(!unavailable && (page || r.kind==settings_menu::Kind::select ||
+                             r.kind==settings_menu::Kind::action || r.kind==settings_menu::Kind::text))
+            arrow(c,right-44,y+line_height/2,r.kind==settings_menu::Kind::select,home_style::ink);
+    }
+    scroll(c,count,first);
+}
+
 void draw_settings_overlay(screen::Canvas &c) noexcept
 {
+    if(settings::get().reference_home)
+    {
+        draw_reference_settings(c);
+        return;
+    }
     const auto &categories = settings_menu::categories;
     const auto &category = categories[g_settings_category];
     c.rect(0, 90, screen::width, 918, Color::bg);
@@ -5520,13 +5593,16 @@ void draw(screen::Canvas &canvas) noexcept
         return;
     }
     const bool playing = player::active();
+    const bool ref_settings=settings::get().reference_home &&
+                            (g_overlay==Overlay::settings || g_overlay==Overlay::setting_detail);
     if (playing)
     {
         player::draw(canvas);
         if (g_overlay == Overlay::none) return;
     }
-    else
+    else if (!ref_settings)
     {
+        // Opaque reference settings do not need the obscured menu scene drawn first.
         const bool ref_home = settings::get().reference_home && g_place == Place::home &&
                               g_overlay == Overlay::none;
         if (ref_home)

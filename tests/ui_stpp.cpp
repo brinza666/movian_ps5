@@ -197,7 +197,58 @@ int main(int argc,char **argv) {
     button(pad::down);button(pad::circle);assert(!settings::get().reference_home);
     button(pad::cross);button(pad::down);button(pad::cross);assert(settings::get().reference_home);
     settings::load();assert(settings::get().reference_home);
+    using settings_style::first_visible;
+    assert(first_visible(0,14)==0 && first_visible(11,14)==0 && first_visible(13,14)==2 &&
+           first_visible(1,2)==0);
+    capture("reference-look.ppm");
+    button(pad::circle);assert(!g_settings_in_category&&g_settings_category==5);
+    for(int i=0;i<5;++i) button(pad::up);
+    assert(g_settings_category==0);
+    capture("reference-categories.ppm");
+    // All categories and row types remain reachable using the unchanged input model.
+    for(int i=0;i<static_cast<int>(settings_menu::categories.size());++i) {
+        assert(g_settings_category==i&&!g_settings_in_category);
+        button(pad::cross);
+        assert(g_settings_in_category&&selected_setting().kind!=settings_menu::Kind::section);
+        if(i==0) {
+            capture("reference-general.ppm");
+            button(pad::cross);assert(g_overlay==Overlay::setting_detail);
+            capture("reference-pending.ppm");
+            button(pad::circle);assert(g_overlay==Overlay::settings);
+        } else if(i==1) {
+            capture("reference-video-top.ppm");
+            for(int j=0;j<20&&selected_setting().action!=settings_menu::seek_forward;++j) button(pad::down);
+            assert(selected_setting().action==settings_menu::seek_forward);
+            capture("reference-video-scrolled.ppm");
+            button(pad::cross);assert(g_overlay==Overlay::setting_detail);
+            capture("reference-chooser.ppm");
+            const int before=settings::seek_override_choice(1);
+            button(pad::down);button(pad::circle);assert(settings::seek_override_choice(1)==before);
+        } else if(i==4) {
+            button(pad::down);assert(selected_setting().action==settings_menu::time_format);
+            const bool before=settings::get().clock_24h;
+            button(pad::cross);button(before?pad::down:pad::up);button(pad::cross);
+            settings::load();assert(settings::get().clock_24h!=before);
+            button(pad::cross);button(before?pad::up:pad::down);button(pad::cross);
+            settings::load();assert(settings::get().clock_24h==before);
+        } else if(i==7) {
+            const int parent=g_settings_row;
+            button(pad::cross);assert(g_settings_subpage!=nullptr);
+            capture("reference-subpage.ppm");
+            button(pad::circle);assert(g_settings_subpage==nullptr&&g_settings_row==parent);
+        }
+        button(pad::circle);assert(!g_settings_in_category&&g_settings_category==i);
+        if(i+1<static_cast<int>(settings_menu::categories.size())) button(pad::down);
+    }
+    capture("reference-categories-scrolled.ppm");
+    assert(g_settings_category==13);
+    for(int i=0;i<8;++i) button(pad::up);
+    assert(g_settings_category==5);
+    button(pad::cross);
+    for(int i=0;i<30&&selected_setting().action!=settings_menu::reference_home;++i) button(pad::down);
+    assert(selected_setting().action==settings_menu::reference_home);
     button(pad::circle);button(pad::circle);assert(g_overlay==Overlay::none&&g_home_tile==2);
+    puts("Reference Settings all categories, nested focus return, pending/choice cancellation, persisted setting restore and scroll passed");
     capture("reference-home.ppm");
     button(pad::up);assert(g_home_search_focused);capture("reference-search.ppm");
     button(pad::down);button(pad::left);button(pad::left);assert(g_home_tile==0);
@@ -210,6 +261,7 @@ int main(int argc,char **argv) {
     assert(selected_setting().action==settings_menu::reference_home);
     button(pad::cross);button(pad::up);button(pad::cross);settings::load();
     assert(!settings::get().reference_home);
+    capture("restored-classic-settings.ppm");
     button(pad::circle);button(pad::circle);assert(g_overlay==Overlay::none&&g_home_tile==2);
     capture("restored-classic.ppm");
     g_home_tile=0;
@@ -411,7 +463,16 @@ int main(int argc,char **argv) {
     // remain nonblocking on the UI thread while its bounded receive finishes.
     int probe=socket(AF_INET,SOCK_STREAM,0);assert(probe>=0);
     sockaddr_in address{};address.sin_family=AF_INET;address.sin_addr.s_addr=htonl(INADDR_LOOPBACK);
-    assert(!bind(probe,reinterpret_cast<sockaddr*>(&address),sizeof address));
+    // Linux's ephemeral allocator normally chooses 32768+, outside the
+    // console's valid FTP range. Reserve a disposable valid local port.
+    bool bound=false;
+    for(unsigned attempt=0;attempt<32 && !bound;++attempt) {
+        const auto port=static_cast<uint16_t>(22000+(static_cast<unsigned>(getpid())+attempt)%8000);
+        if(!network::valid_ftp_port(port)) continue;
+        address.sin_port=htons(port);
+        bound=!bind(probe,reinterpret_cast<sockaddr*>(&address),sizeof address);
+    }
+    assert(bound);
     socklen_t address_size=sizeof address;assert(!getsockname(probe,reinterpret_cast<sockaddr*>(&address),&address_size));
     ::close(probe);
     auto &cfg=network::config();cfg.ftp_server=true;cfg.ftp_port=ntohs(address.sin_port);
