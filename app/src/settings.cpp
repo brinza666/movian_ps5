@@ -610,6 +610,30 @@ void set_seek_override(int direction, int choice) noexcept
     save();
 }
 
+int torrent_cache_choice_count(unsigned limit_mib) noexcept
+{
+    int count = 0;
+    for (unsigned size : torrent_cache_presets)
+        if (size <= limit_mib) ++count;
+    return count;
+}
+
+int torrent_cache_choice(unsigned limit_mib) noexcept
+{
+    const int count = torrent_cache_choice_count(limit_mib);
+    for (int i = 0; i < count; ++i)
+        if (torrent_cache_presets[i] >= g_data.torrent_cache_mib)
+            return i;
+    return count - 1;
+}
+
+void set_torrent_cache_choice(int choice, unsigned limit_mib) noexcept
+{
+    if (choice < 0 || choice >= torrent_cache_choice_count(limit_mib)) return;
+    g_data.torrent_cache_mib = torrent_cache_presets[choice];
+    save();
+}
+
 void cycle_volume(int delta) noexcept
 {
     int idx = 2;

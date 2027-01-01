@@ -29,4 +29,19 @@ int main()
     assert(d.torrent_preload == 0 && d.torrent_connections == 7 && d.torrent_requests == 24);
     assert(d.torrent_block_timeout == 12 && d.torrent_retrackers == 2);
     assert(d.torrent_tracker_protocols == 2);
+    // Both the primary cache-size control and advanced controls use the same
+    // persisted preset data; a RAM selection cannot exceed its 64 MiB limit.
+    assert(torrent_cache_choice_count(64) == 7);
+    assert(torrent_cache_choice_count(512) == 13);
+    assert(torrent_cache_choice(64) == 6);
+    set_torrent_cache_choice(7, 64); // disk-only 96 MiB must be rejected
+    assert(d.torrent_cache_mib == 96);
+    set_torrent_cache_choice(6, 64);
+    assert(d.torrent_cache_mib == 64);
+    load();
+    assert(d.torrent_cache_mib == 64 && torrent_cache_choice(64) == 6);
+    set_torrent_cache_choice(0, 512);
+    load();
+    assert(d.torrent_cache_mib == 0 && torrent_cache_choice(512) == 0);
+
 }

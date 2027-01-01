@@ -13,7 +13,7 @@ enum Action {
     torrent_settings, about_info, manage_bookmarks, extensions, playback_clock, custom_repository,
     peer_connections, peer_requests, retrackers,
     system_name, smb_large, smb_attributes, ftp_enabled, ftp_port, ftp_user, ftp_password, network_servers,
-    tracker_protocols, remote_control, quit, seek_backward, seek_forward,
+    tracker_protocols, remote_control, quit, seek_backward, seek_forward, cache_size, clear_torrent_cache,
 };
 struct Row
 {
@@ -131,9 +131,9 @@ inline constexpr const char *retracker_labels[]{
 inline constexpr Row bittorrent[] = {
     number("Max upload speed"), number("Max usage of free space for caching torrents"),
     number("Max number of connections", peer_connections), number("Max concurrent requests per peer", peer_requests),
-    number("Max memory for active transfers"), number("Max cache size per torrent"),
+    number("Max memory for active transfers"), select("Max cache size per torrent", cache_size),
     select("Inject additional trackers", retrackers), select("Tracker protocols", tracker_protocols),
-    heading("Status"), select("Torrent cache path", cache), {"Clear cache"},
+    heading("Status"), select("Torrent cache path", cache), {"Clear cache", clear_torrent_cache},
     heading("PS5"), toggle("BitTorrent tracker discovery", trackers),
     toggle("Play while downloading", progressive), {"Cache and peer settings", torrent_settings},
 };

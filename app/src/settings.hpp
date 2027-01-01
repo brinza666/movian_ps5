@@ -19,6 +19,7 @@ constexpr int repo_preset_count = 5;
 inline constexpr int seek_steps[] = {5, 10, 30, 60};
 inline constexpr int directional_seek_steps[] = {0, 5, 10, 30, 60}; // 0 inherits the shared step
 inline constexpr int volume_presets[] = {50, 75, 100};
+inline constexpr unsigned torrent_cache_presets[] = {0, 8, 16, 24, 32, 48, 64, 96, 128, 192, 256, 384, 512};
 inline constexpr char mprepo_short_url[] = "https://bit.ly/mprepo";
 inline constexpr char mprepo_direct_url[] =
     "https://drive.google.com/uc?export=download&id=1w6BS1LGx31IExt6fNGsf4HYZWugI_1k8";
@@ -92,6 +93,9 @@ void cycle_seek(int delta) noexcept;
 [[nodiscard]] int seek_seconds(int direction) noexcept;
 [[nodiscard]] int seek_override_choice(int direction) noexcept;
 void set_seek_override(int direction, int choice) noexcept;
+[[nodiscard]] int torrent_cache_choice_count(unsigned limit_mib) noexcept;
+[[nodiscard]] int torrent_cache_choice(unsigned limit_mib) noexcept;
+void set_torrent_cache_choice(int choice, unsigned limit_mib) noexcept;
 void cycle_volume(int delta) noexcept;
 void cycle_repeat(int delta) noexcept;
 [[nodiscard]] const char *repeat_label() noexcept;

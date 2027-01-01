@@ -328,6 +328,16 @@ bool probe_seek_priority() noexcept
     return waiting && claimed && first == 8 && second == 9 && third == 10;
 }
 
+ClearCacheResult clear_inactive_cache(VerifiedFile &file, bool transfer_active, bool player_active) noexcept
+{
+    if (transfer_active || player_active) return ClearCacheResult::busy;
+    bool ram = false;
+    long long size = 0;
+    if (!file.payload_location(ram, size)) return ClearCacheResult::empty;
+    file.reset();
+    return ClearCacheResult::cleared;
+}
+
 bool probe_clear_cache() noexcept
 {
     // Never truncate or remove an existing file, even after an interrupted probe.
@@ -352,8 +362,13 @@ bool probe_clear_cache() noexcept
         file.payload_location(ram, size) && !ram && size == sizeof piece &&
         file.read(0, bytes, sizeof bytes, count) == VerifiedFile::ReadResult::data &&
         count == sizeof piece && !std::memcmp(bytes, piece, count);
-    file.reset();
-    const bool released = !file.uses_cache() && !file.payload_location(ram, size);
+    const bool guarded = clear_inactive_cache(file, true, false) == ClearCacheResult::busy &&
+        clear_inactive_cache(file, false, true) == ClearCacheResult::busy &&
+        file.read(0, bytes, sizeof bytes, count) == VerifiedFile::ReadResult::data &&
+        count == sizeof piece && !std::memcmp(bytes, piece, count);
+    const bool cleared = clear_inactive_cache(file, false, false) == ClearCacheResult::cleared;
+    const bool released = cleared && clear_inactive_cache(file, false, false) == ClearCacheResult::empty &&
+        !file.uses_cache() && !file.payload_location(ram, size);
     const bool empty = open() && file.payload_location(ram, size) && !ram && size == 0 &&
         file.read(0, bytes, sizeof bytes, count) == VerifiedFile::ReadResult::waiting && count == 0;
     file.reset();
@@ -368,7 +383,7 @@ bool probe_clear_cache() noexcept
     diagnostics::record("cache", "clear populated=%d released=%d reopened_empty=%d unrelated_intact=%d cleanup=%d",
                         populated, released, empty, preserved, cleaned);
 #endif
-    return populated && released && empty && preserved && cleaned;
+    return populated && guarded && released && empty && preserved && cleaned;
 }
 
 bool probe_budgets() noexcept

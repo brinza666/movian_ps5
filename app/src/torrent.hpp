@@ -191,6 +191,10 @@ bool probe_cache_budget() noexcept;
 // 16 MiB cache window, 64 MiB RAM cap and a controlled free-space percentage. Host and console share this path.
 bool probe_budgets() noexcept;
 bool probe_seek_priority() noexcept;
+enum class ClearCacheResult { busy, empty, cleared };
+// Only the caller-owned temporary allocation is touched; never enumerate media
+// or other cache directories. The owner must report active worker/player state.
+ClearCacheResult clear_inactive_cache(VerifiedFile &file, bool transfer_active, bool player_active) noexcept;
 bool probe_clear_cache() noexcept;
 // Eight HTTP and four UDP defaults, loaded once, then a two-line custom list.
 bool probe_default_trackers() noexcept;

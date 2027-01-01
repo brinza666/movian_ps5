@@ -796,6 +796,14 @@ void setting_value(int row, char *dst, std::size_t cap) noexcept
         else snprintf(dst, cap, "%d seconds", settings::directional_seek_steps[choice]);
         break;
     }
+    case settings_menu::cache_size:
+        if (!d.torrent_cache_mib) copy_text(dst, cap, "Auto");
+        else snprintf(dst, cap, "%u MiB", std::min(d.torrent_cache_mib,
+              torrent::cache_limit_mib(static_cast<torrent::CacheStorage>(d.torrent_cache_path))));
+        break;
+    case settings_menu::clear_torrent_cache:
+        copy_text(dst, cap, "Inactive transfer only");
+        break;
     case settings_menu::extensions:
         copy_text(dst, cap, d.show_extensions ? "On" : "Off");
         break;
@@ -939,6 +947,22 @@ void setting_nudge(int row, int delta) noexcept
         settings::set_seek_override(direction, choice);
         break;
     }
+    case settings_menu::clear_torrent_cache: {
+        auto &job = g_torrent_job;
+        const auto result = torrent::clear_inactive_cache(job.stream, job.busy, player::active());
+        if (result == torrent::ClearCacheResult::busy)
+            screen::notify("Stop playback and wait for the transfer before clearing its cache");
+        else if (result == torrent::ClearCacheResult::empty)
+            screen::notify("No inactive torrent cache");
+        else {
+            job.path[0] = 0;
+            job.playback_started = job.playback_attempted = false;
+            job.progress = 0;
+            job.ok = false;
+            screen::notify("Inactive transfer cache released");
+        }
+        break;
+    }
     case settings_menu::extensions:
         d.show_extensions = !d.show_extensions;
         g_videos_dirty = true;
@@ -974,7 +998,7 @@ void nudge_torrent_setting(int row, int delta) noexcept
         return;
     case 1:
     {
-        constexpr unsigned sizes[] = {0, 8, 16, 24, 32, 48, 64, 96, 128, 192, 256, 384, 512};
+        const auto &sizes = settings::torrent_cache_presets;
         const auto limit = torrent::cache_limit_mib(static_cast<torrent::CacheStorage>(d.torrent_cache_path));
         const auto current = std::min(d.torrent_cache_mib, limit);
         const auto *end = std::upper_bound(std::begin(sizes), std::end(sizes), limit);
@@ -3691,6 +3715,8 @@ int setting_choices(int action) noexcept
     case smb_attributes: return 4;
     case seek: return std::size(settings::seek_steps);
     case seek_backward: case seek_forward: return std::size(settings::directional_seek_steps);
+    case cache_size: return settings::torrent_cache_choice_count(torrent::cache_limit_mib(
+        static_cast<torrent::CacheStorage>(settings::get().torrent_cache_path)));
     case volume: return std::size(settings::volume_presets);
     case repository: return settings::repo_preset_count;
     case peer_connections: return 8;
@@ -3732,6 +3758,7 @@ int current_choice(int action) noexcept
                                          d.volume) - std::begin(settings::volume_presets);
     case repository: return d.custom_repo_url[0] ? -1 : d.repo_preset;
     case cache: return d.torrent_cache_path;
+    case cache_size: return settings::torrent_cache_choice(torrent::cache_limit_mib(static_cast<torrent::CacheStorage>(d.torrent_cache_path)));
     case peer_connections: return static_cast<int>(d.torrent_connections) - 1;
     case peer_requests: return static_cast<int>(d.torrent_requests) - 4;
     case retrackers: return d.torrent_retrackers;
@@ -3767,6 +3794,7 @@ void apply_setting_choice(int action, int choice) noexcept
         break;
     case repository: d.repo_preset = choice; d.custom_repo_url[0] = 0; break;
     case cache: d.torrent_cache_path = choice; break;
+    case cache_size: settings::set_torrent_cache_choice(choice, torrent::cache_limit_mib(static_cast<torrent::CacheStorage>(d.torrent_cache_path))); return;
     case peer_connections: d.torrent_connections = choice + 1; break;
     case peer_requests: d.torrent_requests = choice + 4; break;
     case retrackers: d.torrent_retrackers = choice; break;
@@ -3839,6 +3867,7 @@ void choice_label(int action, int choice, char *value, std::size_t cap) noexcept
     case volume: snprintf(value, cap, "%d%%", settings::volume_presets[choice]); break;
     case repository: copy_text(value, cap, settings::repo_label(choice)); break;
     case cache: copy_text(value, cap, storage[choice]); break;
+    case cache_size: if (!choice) copy_text(value, cap, "Auto"); else snprintf(value, cap, "%u MiB", settings::torrent_cache_presets[choice]); break;
     case time_format: copy_text(value, cap, choice ? "12 Hour" : "24 Hour"); break;
     case peer_connections: snprintf(value, cap, "%d", choice + 1); break;
     case peer_requests: snprintf(value, cap, "%d", choice + 4); break;
