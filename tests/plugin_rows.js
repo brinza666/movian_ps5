@@ -205,3 +205,5 @@ assert.deepStrictEqual(qaRows.map(r=>r.type),['stream','stream','video']);
 assert.strictEqual(qaRows[0].url,'hls:http://192.0.2.15:19081/hls/stream.m3u8');
 assert.strictEqual(qaCtx.openPluginPage('movian-ps5-samples:route-hls').items[0].type,'stream');
 console.log('Opt-in M3U scrape and page.source QA plugin routes passed');
+assert.strictEqual(streamPage('var item=page.appendItem("http://192.0.2.15/video","video",{title:require("native/string").entityDecode("A &amp; B")});item.addOptAction("optional",function(){throw Error("must not execute");});')[0].title,'A & B');
+assert.strictEqual(streamPage('var XML=require("showtime/xml");page.appendItem("http://192.0.2.15/clip","video",{title:"Independent route"});')[0].type,'stream');
