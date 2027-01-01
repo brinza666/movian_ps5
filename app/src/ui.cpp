@@ -790,6 +790,12 @@ void setting_value(int row, char *dst, std::size_t cap) noexcept
         copy_text(dst, cap, d.remote_diagnostics ?
             (diagnostics::lan_enabled() ? "LAN port 12020" : "FTP log") : "off");
         break;
+    case settings_menu::seek_backward: case settings_menu::seek_forward: {
+        const int choice = settings::seek_override_choice(row == settings_menu::seek_backward ? -1 : 1);
+        if (!choice) copy_text(dst, cap, "Use shared seek step");
+        else snprintf(dst, cap, "%d seconds", settings::directional_seek_steps[choice]);
+        break;
+    }
     case settings_menu::extensions:
         copy_text(dst, cap, d.show_extensions ? "On" : "Off");
         break;
@@ -927,6 +933,12 @@ void setting_nudge(int row, int delta) noexcept
         else
             screen::notify("Could not start LAN or FTP diagnostics");
         break;
+    case settings_menu::seek_backward: case settings_menu::seek_forward: {
+        const int direction = row == settings_menu::seek_backward ? -1 : 1;
+        const int choice = (settings::seek_override_choice(direction) + (delta < 0 ? 4 : 1)) % 5;
+        settings::set_seek_override(direction, choice);
+        break;
+    }
     case settings_menu::extensions:
         d.show_extensions = !d.show_extensions;
         g_videos_dirty = true;
@@ -3678,6 +3690,7 @@ int setting_choices(int action) noexcept
     case resume: case repeat: case cache: case tracker_protocols: return 3;
     case smb_attributes: return 4;
     case seek: return std::size(settings::seek_steps);
+    case seek_backward: case seek_forward: return std::size(settings::directional_seek_steps);
     case volume: return std::size(settings::volume_presets);
     case repository: return settings::repo_preset_count;
     case peer_connections: return 8;
@@ -3713,6 +3726,8 @@ int current_choice(int action) noexcept
     case repeat: return d.repeat;
     case seek: return std::find(std::begin(settings::seek_steps), std::end(settings::seek_steps),
                                 d.seek_step) - std::begin(settings::seek_steps);
+    case seek_backward: return settings::seek_override_choice(-1);
+    case seek_forward: return settings::seek_override_choice(1);
     case volume: return std::lower_bound(std::begin(settings::volume_presets), std::end(settings::volume_presets),
                                          d.volume) - std::begin(settings::volume_presets);
     case repository: return d.custom_repo_url[0] ? -1 : d.repo_preset;
@@ -3744,6 +3759,8 @@ void apply_setting_choice(int action, int choice) noexcept
     case resume: d.resume = choice != 1; d.resume_ask = choice == 2; break;
     case repeat: d.repeat = choice; break;
     case seek: d.seek_step = settings::seek_steps[choice]; break;
+    case seek_backward: settings::set_seek_override(-1, choice); return;
+    case seek_forward: settings::set_seek_override(1, choice); return;
     case volume:
         d.volume = settings::volume_presets[choice];
         audio::set_volume(d.volume);
@@ -3815,6 +3832,10 @@ void choice_label(int action, int choice, char *value, std::size_t cap) noexcept
     case resume: copy_text(value, cap, resume_labels[choice]); break;
     case repeat: copy_text(value, cap, repeat_labels[choice]); break;
     case seek: snprintf(value, cap, "%d seconds", settings::seek_steps[choice]); break;
+    case seek_backward: case seek_forward:
+        if (!choice) copy_text(value, cap, "Use shared seek step");
+        else snprintf(value, cap, "%d seconds", settings::directional_seek_steps[choice]);
+        break;
     case volume: snprintf(value, cap, "%d%%", settings::volume_presets[choice]); break;
     case repository: copy_text(value, cap, settings::repo_label(choice)); break;
     case cache: copy_text(value, cap, storage[choice]); break;

@@ -163,10 +163,9 @@ void format_time(char *dst, int cap, double seconds) noexcept
         std::snprintf(dst, static_cast<std::size_t>(cap), "%u:%02u", t / 60, t % 60);
 }
 
-double seek_step() noexcept
+double seek_step(int direction) noexcept
 {
-    const int s = settings::get().seek_step;
-    return s > 0 ? static_cast<double>(s) : 10.0;
+    return static_cast<double>(settings::seek_seconds(direction));
 }
 
 void persist_resume() noexcept
@@ -274,9 +273,9 @@ void open_control(Control control, bool (*skip)(int, bool)) noexcept
         if (!skip || !skip(-1, true))
             seek_to(0);
         break;
-    case Control::rewind: seek_by(-seek_step()); break;
+    case Control::rewind: seek_by(-seek_step(-1)); break;
     case Control::pause: toggle_pause(); break;
-    case Control::forward: seek_by(seek_step()); break;
+    case Control::forward: seek_by(seek_step(1)); break;
     case Control::next:
         if (!skip || !skip(1, true))
             screen::notify("There is no next video in the queue");
@@ -577,7 +576,7 @@ void toggle_pause() noexcept
 
 void seek_step_by(int direction) noexcept
 {
-    if (active()) seek_by(direction * seek_step());
+    if (active()) seek_by(direction * seek_step(direction));
 }
 
 bool handle(unsigned pressed, bool (*skip)(int, bool)) noexcept
@@ -628,7 +627,7 @@ bool handle(unsigned pressed, bool (*skip)(int, bool)) noexcept
         const int direction = !!(pressed & pad::right) - !!(pressed & pad::left);
         if (g_scrubbing)
         {
-            const double step = std::min(seek_step(), g_duration / 20.0);
+            const double step = std::min(seek_step(direction), g_duration / 20.0);
             g_seek_preview = std::clamp(g_seek_preview + direction * step, 0.0, g_duration);
             if (pressed & pad::cross)
             {
@@ -665,13 +664,13 @@ bool handle(unsigned pressed, bool (*skip)(int, bool)) noexcept
     if (pressed & pad::cross)
         toggle_pause();
     if (pressed & pad::left)
-        seek_by(-seek_step());
+        seek_by(-seek_step(-1));
     if (pressed & pad::right)
-        seek_by(seek_step());
+        seek_by(seek_step(1));
     if (pressed & pad::up)
-        seek_by(seek_step());
+        seek_by(seek_step(1));
     if (pressed & pad::down)
-        seek_by(-seek_step());
+        seek_by(-seek_step(-1));
     if (pressed & pad::l2)
         seek_by(-60.0);
     if (pressed & pad::r2)

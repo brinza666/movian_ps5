@@ -73,6 +73,14 @@ int clamp_seek(int v) noexcept
     return 10;
 }
 
+int clamp_seek_override(int v) noexcept
+{
+    for (int step : directional_seek_steps)
+        if (v == step)
+            return v;
+    return 0;
+}
+
 int clamp_volume(int v) noexcept
 {
     if (v < 0)
@@ -214,6 +222,10 @@ void load_settings_file() noexcept
             std::snprintf(g_data.custom_repo_url, sizeof g_data.custom_repo_url, "%s", v);
         else if (std::strcmp(k, "seek") == 0)
             g_data.seek_step = clamp_seek(std::atoi(v));
+        else if (std::strcmp(k, "seek_backward") == 0)
+            g_data.seek_backward = clamp_seek_override(std::atoi(v));
+        else if (std::strcmp(k, "seek_forward") == 0)
+            g_data.seek_forward = clamp_seek_override(std::atoi(v));
         else if (std::strcmp(k, "clock24") == 0)
             parse_bool(v, &g_data.clock_24h);
         else if (std::strcmp(k, "debug") == 0)
@@ -474,11 +486,12 @@ void save() noexcept
 {
     char body[2048];
     std::snprintf(body, sizeof body,
-                  "resume=%d\nseek=%d\nclock24=%d\ndebug=%d\nhwdec=%d\nshowall=%d\nautonext=%d\nnewest=%d\nrepeat=%d\nshuffle=%d\nvolume=%d\nrepo=%d\ntorrent_trackers=%d\ntorrent_progressive=%d\n"
+                  "resume=%d\nseek=%d\nseek_backward=%d\nseek_forward=%d\nclock24=%d\ndebug=%d\nhwdec=%d\nshowall=%d\nautonext=%d\nnewest=%d\nrepeat=%d\nshuffle=%d\nvolume=%d\nrepo=%d\ntorrent_trackers=%d\ntorrent_progressive=%d\n"
                   "torrent_cache_path=%d\nremote_diagnostics=%d\ntorrent_cache_mib=%u\ntorrent_read_ahead=%u\ntorrent_preload=%d\n"
                   "torrent_connections=%u\ntorrent_requests=%u\ntorrent_block_timeout=%u\ntorrent_retrackers=%u\ntorrent_tracker_protocols=%u\n"
                   "resume_ask=%d\nshow_extensions=%d\nplayback_clock=%d\nremote_control=%d\ncustom_repo_url=%s\n",
-                  g_data.resume ? 1 : 0, clamp_seek(g_data.seek_step), g_data.clock_24h ? 1 : 0,
+                  g_data.resume ? 1 : 0, clamp_seek(g_data.seek_step), clamp_seek_override(g_data.seek_backward),
+                  clamp_seek_override(g_data.seek_forward), g_data.clock_24h ? 1 : 0,
                   g_data.debug_log ? 1 : 0, g_data.hw_decode ? 1 : 0, g_data.show_all ? 1 : 0,
                   g_data.auto_next ? 1 : 0, g_data.newest_first ? 1 : 0, g_data.repeat,
                   g_data.shuffle ? 1 : 0, clamp_volume(g_data.volume), clamp_repo(g_data.repo_preset),
@@ -571,6 +584,29 @@ void cycle_seek(int delta) noexcept
             idx = i;
     idx = (idx + delta + 4) % 4;
     g_data.seek_step = seek_steps[idx];
+    save();
+}
+
+int seek_seconds(int direction) noexcept
+{
+    const int value = clamp_seek_override(direction < 0 ? g_data.seek_backward : g_data.seek_forward);
+    return value ? value : clamp_seek(g_data.seek_step);
+}
+
+int seek_override_choice(int direction) noexcept
+{
+    const int value = clamp_seek_override(direction < 0 ? g_data.seek_backward : g_data.seek_forward);
+    for (int i = 0; i < 5; ++i)
+        if (directional_seek_steps[i] == value)
+            return i;
+    return 0;
+}
+
+void set_seek_override(int direction, int choice) noexcept
+{
+    if (!direction || choice < 0 || choice >= 5)
+        return;
+    (direction < 0 ? g_data.seek_backward : g_data.seek_forward) = directional_seek_steps[choice];
     save();
 }
 

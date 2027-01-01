@@ -13,7 +13,7 @@ enum Action {
     torrent_settings, about_info, manage_bookmarks, extensions, playback_clock, custom_repository,
     peer_connections, peer_requests, retrackers,
     system_name, smb_large, smb_attributes, ftp_enabled, ftp_port, ftp_user, ftp_password, network_servers,
-    tracker_protocols, remote_control, quit,
+    tracker_protocols, remote_control, quit, seek_backward, seek_forward,
 };
 struct Row
 {
@@ -57,8 +57,8 @@ inline constexpr Row video[] = {
     heading("Info Banner"), number("Duration"), toggle("Title"), toggle("Description"), toggle("Audio & Subtitles"),
     heading("Visuals & Actions"), toggle("Show clock during playback", playback_clock),
     toggle("Automatically play next video in list", auto_next), select("Resume video playback", resume),
-    number("Count video as played when reaching"), number("Step when seeking backward"),
-    number("Step when seeking forward"), select("Up / Down during video playback controls"),
+    number("Count video as played when reaching"), select("Step when seeking backward", seek_backward),
+    select("Step when seeking forward", seek_forward), select("Up / Down during video playback controls"),
     heading("Zoom & Scale"), number("Video zoom"), number("Vertical scale"), number("Vertical pan"),
     number("Horizontal scale"), number("Horizontal pan"), toggle("Stretch video to widescreen"),
     toggle("Stretch video to fullscreen"), toggle("Video frame interpolation"),

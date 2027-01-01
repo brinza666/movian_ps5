@@ -17,6 +17,7 @@ constexpr int max_title = 95;
 constexpr int max_bookmarks = 24;
 constexpr int repo_preset_count = 5;
 inline constexpr int seek_steps[] = {5, 10, 30, 60};
+inline constexpr int directional_seek_steps[] = {0, 5, 10, 30, 60}; // 0 inherits the shared step
 inline constexpr int volume_presets[] = {50, 75, 100};
 inline constexpr char mprepo_short_url[] = "https://bit.ly/mprepo";
 inline constexpr char mprepo_direct_url[] =
@@ -30,6 +31,8 @@ struct Data
     bool playback_clock = false;
     char custom_repo_url[384]{};
     int seek_step = 10; // 5, 10, 30, or 60 seconds
+    int seek_backward = 0; // 0 inherits seek_step
+    int seek_forward = 0;
     bool clock_24h = true;
     bool debug_log = true;
     bool remote_diagnostics = false;
@@ -86,6 +89,9 @@ bool set_custom_repo_url(const char *url) noexcept;
 [[nodiscard]] const char *repo_label(int preset) noexcept;
 void cycle_repo(int delta) noexcept;
 void cycle_seek(int delta) noexcept;
+[[nodiscard]] int seek_seconds(int direction) noexcept;
+[[nodiscard]] int seek_override_choice(int direction) noexcept;
+void set_seek_override(int direction, int choice) noexcept;
 void cycle_volume(int delta) noexcept;
 void cycle_repeat(int delta) noexcept;
 [[nodiscard]] const char *repeat_label() noexcept;

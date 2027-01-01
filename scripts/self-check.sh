@@ -47,6 +47,7 @@ fi
 "$scratch/network-posix"
 (mkdir -p "$scratch/diagnostics-work/download0" && cd "$scratch/diagnostics-work" && ../diagnostics)
 "$scratch/settings-clock"
+(mkdir -p "$scratch/seek-settings-work" && cd "$scratch/seek-settings-work" && ../settings-seek)
 (mkdir -p "$scratch/settings-work" && cd "$scratch/settings-work" && ../torrent-settings)
 (cd "$scratch" && ./piece-cache)
 if [[ -n $peer_pid ]]; then
