@@ -23,7 +23,7 @@ python3 -B tests/loop_policy.py
 | Static FFmpeg | `.deps/ffmpeg-ps5` with avformat, avcodec, avutil, swresample and swscale |
 | Portable Node for plugin checks | `~/.local/share/mise/installs/node/latest/bin/node` or `MOVIAN_NODE` |
 
-For a fresh SDK workspace, provision FFmpeg with `bash scripts/build-ffmpeg-ps5.sh` inside the SDK environment. The build obtains pinned Duktape, miniz and Gumbo archives and builds libsmb2 when absent. Missing FFmpeg must fail the playback build. The kit is generated from the starter source. Make permanent changes in this checkout.
+For a fresh SDK workspace, provision FFmpeg with `bash scripts/build-ffmpeg-ps5.sh` inside the SDK environment. The build obtains pinned Duktape, miniz and Gumbo archives and builds libsmb2 when absent. Missing FFmpeg must fail the playback build. HTTP/HLS-enabled FFmpeg must be rebuilt with the pinned script when upgrading an existing dependency cache (the app build checks the capability marker). HLS playback remains guarded pending target decoder acceptance. The kit is generated from the starter source. Make permanent changes in this checkout.
 
 ## Verification and iteration
 
