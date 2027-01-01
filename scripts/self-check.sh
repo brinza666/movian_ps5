@@ -48,6 +48,7 @@ fi
 (mkdir -p "$scratch/diagnostics-work/download0" && cd "$scratch/diagnostics-work" && ../diagnostics)
 "$scratch/settings-clock"
 (mkdir -p "$scratch/seek-settings-work" && cd "$scratch/seek-settings-work" && ../settings-seek)
+(mkdir -p "$scratch/video-settings-work" && cd "$scratch/video-settings-work" && ../settings-video)
 (mkdir -p "$scratch/fs-sort-work" && cd "$scratch/fs-sort-work" && ../fs-sort)
 (mkdir -p "$scratch/settings-work" && cd "$scratch/settings-work" && ../torrent-settings)
 (cd "$scratch" && ./piece-cache)

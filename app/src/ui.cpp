@@ -807,6 +807,9 @@ void setting_value(int row, char *dst, std::size_t cap) noexcept
     case settings_menu::up_down_control:
         copy_text(dst, cap, d.up_down_mode == 1 ? "Master volume" : "Seek (PS5)");
         break;
+    case settings_menu::video_zoom: case settings_menu::video_vscale: case settings_menu::video_vpan:
+    case settings_menu::video_hscale: case settings_menu::video_hpan:
+        snprintf(dst, cap, "%d%%", video::value(d.video_transform,static_cast<video::Adjustment>(row-settings_menu::video_zoom))); break;
     case settings_menu::banner_duration:
         if (d.banner_seconds == 0) copy_text(dst, cap, "Off");
         else snprintf(dst, cap, "%d seconds", d.banner_seconds);
@@ -3737,6 +3740,8 @@ int setting_choices(int action) noexcept
     case trackers: case progressive: case diagnostics: case extensions: case playback_clock:
     case time_format: case up_down_control: case banner_title: case banner_tracks: case ignore_the:
         return 2;
+    case video_zoom: case video_vscale: case video_vpan: case video_hscale: case video_hpan:
+        return video::presets(static_cast<video::Adjustment>(action-video_zoom)).size();
     case banner_duration: return std::size(settings::banner_durations);
     case resume: case repeat: case cache: case tracker_protocols: return 3;
     case smb_attributes: return 4;
@@ -3768,6 +3773,8 @@ int current_choice(int action) noexcept
     case shuffle: return d.shuffle;
     case time_format: return !d.clock_24h;
     case up_down_control: return d.up_down_mode == 1;
+    case video_zoom: case video_vscale: case video_vpan: case video_hscale: case video_hpan:
+        return video::choice(d.video_transform,static_cast<video::Adjustment>(action-video_zoom));
     case banner_duration: return settings::banner_duration_choice();
     case ignore_the: return d.ignore_leading_the;
     case banner_title: return d.banner_title;
@@ -3827,6 +3834,8 @@ void apply_setting_choice(int action, int choice) noexcept
     case repository: d.repo_preset = choice; d.custom_repo_url[0] = 0; break;
     case cache: d.torrent_cache_path = choice; break;
     case up_down_control: d.up_down_mode = choice == 1; break;
+    case video_zoom: case video_vscale: case video_vpan: case video_hscale: case video_hpan:
+        settings::set_video_adjustment(static_cast<video::Adjustment>(action-video_zoom),choice); return;
     case banner_duration: settings::set_banner_duration_choice(choice); return;
     case ignore_the: d.ignore_leading_the = choice == 1; g_videos_dirty = true; break;
     case banner_title: d.banner_title = choice == 1; break;
@@ -3907,6 +3916,8 @@ void choice_label(int action, int choice, char *value, std::size_t cap) noexcept
     case cache_size: if (!choice) copy_text(value, cap, "Auto"); else snprintf(value, cap, "%u MiB", settings::torrent_cache_presets[choice]); break;
     case time_format: copy_text(value, cap, choice ? "12 Hour" : "24 Hour"); break;
     case up_down_control: copy_text(value, cap, choice ? "Master volume" : "Seek (PS5)"); break;
+    case video_zoom: case video_vscale: case video_vpan: case video_hscale: case video_hpan:
+        snprintf(value, cap, "%d%%", video::presets(static_cast<video::Adjustment>(action-video_zoom))[choice]); break;
     case banner_duration:
         if (!choice) copy_text(value, cap, "Off");
         else snprintf(value, cap, "%d seconds", settings::banner_durations[choice]);

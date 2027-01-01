@@ -13,7 +13,7 @@ enum Action {
     torrent_settings, about_info, manage_bookmarks, extensions, playback_clock, custom_repository,
     peer_connections, peer_requests, retrackers,
     system_name, smb_large, smb_attributes, ftp_enabled, ftp_port, ftp_user, ftp_password, network_servers,
-    tracker_protocols, remote_control, quit, seek_backward, seek_forward, cache_size, clear_torrent_cache, up_down_control, banner_duration, banner_title, banner_tracks, ignore_the,
+    tracker_protocols, remote_control, quit, seek_backward, seek_forward, cache_size, clear_torrent_cache, up_down_control, banner_duration, banner_title, banner_tracks, ignore_the, video_zoom, video_vscale, video_vpan, video_hscale, video_hpan,
 };
 struct Row
 {
@@ -59,8 +59,8 @@ inline constexpr Row video[] = {
     toggle("Automatically play next video in list", auto_next), select("Resume video playback", resume),
     number("Count video as played when reaching"), select("Step when seeking backward", seek_backward),
     select("Step when seeking forward", seek_forward), select("Up / Down during video playback controls", up_down_control),
-    heading("Zoom & Scale"), number("Video zoom"), number("Vertical scale"), number("Vertical pan"),
-    number("Horizontal scale"), number("Horizontal pan"), toggle("Stretch video to widescreen"),
+    heading("Zoom & Scale"), select("Video zoom", video_zoom), select("Vertical scale", video_vscale), select("Vertical pan", video_vpan),
+    select("Horizontal scale", video_hscale), select("Horizontal pan", video_hpan), toggle("Stretch video to widescreen"),
     toggle("Stretch video to fullscreen"), toggle("Video frame interpolation"),
     heading("Buffer & Adaptive Playback"), number("Buffer Size"), number("Pre-buffer"), select("Adaptive Format"),
     heading("PS5"), select("Seek step", seek), select("Repeat", repeat), toggle("Shuffle", shuffle),

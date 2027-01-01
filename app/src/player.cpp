@@ -48,7 +48,7 @@ std::uint64_t g_last_ms = 0;
 std::atomic<bool> g_paused{false};
 bool g_ended = false;
 bool g_torrent_error = false;
-enum class Panel { hidden, transport, audio, subtitles, settings, video, sound, caption };
+enum class Panel { hidden, transport, audio, subtitles, settings, video, sound, caption, adjustments };
 enum class Control { audio, previous, rewind, pause, forward, next, subtitles, settings };
 constexpr const char *control_labels[]{
     "Audio tracks", "Previous", "Rewind", "Play / Pause", "Seek forward", "Next", "Subtitles", "Settings"
@@ -287,6 +287,7 @@ void open_control(Control control, bool (*skip)(int, bool)) noexcept
 
 constexpr const char *settings_rows[]{"Video settings", "Audio settings", "Subtitle settings"};
 constexpr const char *video_rows[]{"Seek step", "Repeat", "Shuffle", "Bookmark this file", "Video adjustments"};
+constexpr const char *adjustment_rows[]{"Zoom", "Vertical scale", "Vertical pan", "Horizontal scale", "Horizontal pan", "Reset video adjustments"};
 constexpr const char *sound_rows[]{"Mute", "Volume", "Audio delay"};
 constexpr const char *caption_rows[]{"Subtitle delay", "Subtitle size", "Subtitle position"};
 
@@ -296,6 +297,7 @@ std::pair<const char *const *, int> rows_for(Panel panel) noexcept
     {
     case Panel::video: return {video_rows, std::size(video_rows)};
     case Panel::sound: return {sound_rows, std::size(sound_rows)};
+    case Panel::adjustments: return {adjustment_rows, std::size(adjustment_rows)};
     case Panel::caption: return {caption_rows, std::size(caption_rows)};
     default: return {settings_rows, std::size(settings_rows)};
     }
@@ -311,6 +313,12 @@ void change_setting(int direction, bool activate) noexcept
             g_panel = pages[g_panel_row];
             g_panel_row = 0;
         }
+        return;
+    }
+    if (g_panel == Panel::adjustments)
+    {
+        if (g_panel_row < 5) settings::change_video_adjustment(static_cast<video::Adjustment>(g_panel_row),direction);
+        else if (activate) settings::reset_video_adjustments();
         return;
     }
     if (g_panel == Panel::sound && g_panel_row == 0)
@@ -331,6 +339,10 @@ void change_setting(int direction, bool activate) noexcept
     }
     else if (g_panel == Panel::video && g_panel_row == 3)
         settings::toggle_bookmark(g_path, g_title);
+    else if (g_panel == Panel::video && g_panel_row == 4 && activate)
+    {
+        g_panel = Panel::adjustments; g_panel_row=0;
+    }
     else if (activate)
         screen::notify("This playback setting is pending on PS5");
 }
@@ -600,6 +612,7 @@ bool handle(unsigned pressed, bool (*skip)(int, bool)) noexcept
             g_scrubbing = false;
         else if (g_panel == Panel::transport)
             reset_overlay();
+        else if (g_panel == Panel::adjustments) { g_panel=Panel::video; g_panel_row=4; }
         else if (g_panel == Panel::video || g_panel == Panel::sound || g_panel == Panel::caption)
         {
             g_panel_row = g_panel == Panel::video ? 0 : g_panel == Panel::sound ? 1 : 2;
@@ -760,17 +773,11 @@ static void draw_picture(screen::Canvas &c, const image::Image &picture) noexcep
 {
     if (picture.loaded())
     {
-        // Fit inside 1920x900, keep aspect.
-        const float max_w = 1920.f;
-        const float max_h = 900.f;
-        float w = static_cast<float>(picture.w);
-        float h = static_cast<float>(picture.h);
-        const float s = w / max_w > h / max_h ? max_w / w : max_h / h;
-        w *= s;
-        h *= s;
-        const int x = static_cast<int>((1920.f - w) * 0.5f);
-        const int y = static_cast<int>((900.f - h) * 0.5f) + 40;
-        c.image(x, y, static_cast<int>(w), static_cast<int>(h), picture);
+        const auto bounds=video::picture_rect(picture.w,picture.h,settings::get().video_transform);
+        const auto viewport=video::viewport;
+        c.clip(viewport.x,viewport.y,viewport.w,viewport.h);
+        c.image(bounds.x,bounds.y,bounds.w,bounds.h,picture);
+        c.unclip();
     }
 }
 
@@ -793,6 +800,7 @@ void draw(screen::Canvas &c) noexcept
         const char *heading = g_panel == Panel::audio ? "Audio / Video" :
                              g_panel == Panel::subtitles ? "Subtitles" :
                              g_panel == Panel::settings ? "Playback settings" :
+                             g_panel == Panel::adjustments ? "Video adjustments" :
                              settings_rows[g_panel == Panel::video ? 0 : g_panel == Panel::sound ? 1 : 2];
         const int count = picker ? picker_count() : settings_count;
         const int first = picker ? g_first_track : 0;
@@ -859,7 +867,12 @@ void draw(screen::Canvas &c) noexcept
                     if (row == 1) copy_text(value, sizeof value, settings::repeat_label());
                     if (row == 2) copy_text(value, sizeof value, settings::get().shuffle ? "On" : "Off");
                     if (row == 3) copy_text(value, sizeof value, settings::is_bookmarked(g_path) ? "Saved" : "Add");
-                    if (row == 4) copy_text(value, sizeof value, "Pending");
+                    if (row == 4) copy_text(value, sizeof value, "Open");
+                }
+                else if (g_panel == Panel::adjustments)
+                {
+                    if (row < 5) std::snprintf(value,sizeof value,"%d%%",video::value(settings::get().video_transform,static_cast<video::Adjustment>(row)));
+                    else copy_text(value,sizeof value,"Reset");
                 }
                 else if (g_panel == Panel::sound)
                 {
@@ -884,7 +897,7 @@ void draw(screen::Canvas &c) noexcept
             if (value[0])
                 c.text(x + 650.f, top + 34.f, value, font::mono_medium, 18, Color::accent);
         }
-        c.text(x + 34.f, y + height - 23.f, "Cross select    Circle back", font::regular, 18, Color::muted);
+        c.text(x + 34.f, y + height - 23.f, g_panel == Panel::adjustments ? "Left / Right adjust    Cross select    Circle back" : "Cross select    Circle back", font::regular, 18, Color::muted);
         return;
     }
 

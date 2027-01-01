@@ -7,6 +7,7 @@
 
 #pragma once
 #include "fs.hpp"
+#include "video_geometry.hpp"
 
 #include <cstddef>
 #include <cstdint>
@@ -35,6 +36,7 @@ struct Data
     int banner_seconds = 5;
     bool banner_title = true;
     bool banner_audio_subtitles = false;
+    video::Transform video_transform{};
     char custom_repo_url[384]{};
     int seek_step = 10; // 5, 10, 30, or 60 seconds
     int seek_backward = 0; // 0 inherits seek_step
@@ -106,6 +108,9 @@ void set_torrent_cache_choice(int choice, unsigned limit_mib) noexcept;
 [[nodiscard]] int banner_duration_choice() noexcept;
 void set_banner_duration_choice(int choice) noexcept;
 [[nodiscard]] bool info_banner_visible(std::uint64_t elapsed_ms, bool controls_or_status) noexcept;
+void set_video_adjustment(video::Adjustment a, int choice) noexcept;
+void change_video_adjustment(video::Adjustment a, int direction) noexcept;
+void reset_video_adjustments() noexcept;
 void cycle_volume(int delta) noexcept;
 int adjust_master_volume(int direction) noexcept;
 void cycle_repeat(int delta) noexcept;
