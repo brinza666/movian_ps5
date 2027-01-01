@@ -14,6 +14,7 @@
 #include "diagnostics.hpp"
 #include "font.hpp"
 #include "image.hpp"
+#include "navigation.hpp"
 #include "pad.hpp"
 #include "paths.hpp"
 #include "settings.hpp"
@@ -241,7 +242,7 @@ int picker_count() noexcept
 
 void move_picker(int row) noexcept
 {
-    g_panel_row = std::clamp(row, 0, picker_count() - 1);
+    g_panel_row=navigation::step_index(g_panel_row,row-g_panel_row,picker_count(),settings::get().wrap_lists);
     if (g_panel_row < g_first_track)
         g_first_track = g_panel_row;
     if (g_panel_row >= g_first_track + visible_tracks)
@@ -669,7 +670,7 @@ bool handle(unsigned pressed, bool (*skip)(int, bool)) noexcept
     {
         const int count = rows_for(g_panel).second;
         const int delta = !!(pressed & pad::down) - !!(pressed & pad::up);
-        g_panel_row = (g_panel_row + delta + count) % count;
+        g_panel_row=navigation::step_index(g_panel_row,delta,count,settings::get().wrap_lists);
         if (pressed & (pad::cross | pad::left | pad::right))
             change_setting((pressed & pad::left) ? -1 : 1, (pressed & pad::cross) != 0);
         return true;

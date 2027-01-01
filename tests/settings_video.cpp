@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "settings.hpp"
+#include "settings_menu.hpp"
+#include "navigation.hpp"
 #include <cassert>
 #include <cstdio>
 #include <fstream>
@@ -38,5 +40,21 @@ int main()
     std::ofstream("download0/settings.txt") << "video_zoom=999999999999999\nvideo_vertical_pan=-999\n";
     settings::load();
     assert(settings::get().video_transform.zoom==100 && settings::get().video_transform.vertical_pan==0);
-    puts("Video geometry defaults, aspect fit, bounded presets, scaling/pan, persistence and reset passed");
+    assert(settings::get().wrap_lists);
+    settings::get().wrap_lists=false; settings::save(); settings::load(); assert(!settings::get().wrap_lists);
+    using navigation::step_index;
+    assert(step_index(0,-1,3,true)==2 && step_index(2,1,3,true)==0);
+    assert(step_index(0,-1,3,false)==0 && step_index(2,1,3,false)==2);
+    assert(step_index(0,-7,3,true)==0 && step_index(2,7,3,true)==2);
+    assert(step_index(0,1,0,true)==0 && step_index(0,-1,1,true)==0);
+    assert(step_index(1,2147483647,3,true)==2);
+    using namespace movian::ui::settings_menu;
+    constexpr Row rows[]{heading("a"),toggle("one"),heading("b"),toggle("two"),heading("c")};
+    assert(next_row(rows,-1,1,true)==1);
+    assert(next_row(rows,1,1,true)==3 && next_row(rows,3,1,true)==1);
+    assert(next_row(rows,1,-1,true)==3 && next_row(rows,3,1,false)==3);
+    assert(next_row(rows,1,-1,false)==1);
+    constexpr Row only[]{heading("a"),toggle("one"),heading("b")};
+    assert(next_row(only,1,1,true)==1);
+    puts("Video geometry defaults, aspect fit, bounded presets, scaling/pan, persistence and reset; list wrapping and bounds passed");
 }

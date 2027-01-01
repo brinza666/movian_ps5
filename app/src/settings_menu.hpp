@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 
+#include "navigation.hpp"
 #include <array>
 #include <span>
 
@@ -13,7 +14,7 @@ enum Action {
     torrent_settings, about_info, manage_bookmarks, extensions, playback_clock, custom_repository,
     peer_connections, peer_requests, retrackers,
     system_name, smb_large, smb_attributes, ftp_enabled, ftp_port, ftp_user, ftp_password, network_servers,
-    tracker_protocols, remote_control, quit, seek_backward, seek_forward, cache_size, clear_torrent_cache, up_down_control, banner_duration, banner_title, banner_tracks, ignore_the, video_zoom, video_vscale, video_vpan, video_hscale, video_hpan,
+    tracker_protocols, remote_control, quit, seek_backward, seek_forward, cache_size, clear_torrent_cache, up_down_control, banner_duration, banner_title, banner_tracks, ignore_the, video_zoom, video_vscale, video_vpan, video_hscale, video_hpan, wrap_lists,
 };
 struct Row
 {
@@ -24,6 +25,25 @@ struct Row
     std::size_t child_count = 0;
 };
 
+// Skip section labels while moving; initial entry never wraps.
+inline constexpr int next_row(std::span<const Row> rows,int row,int direction,bool wrap) noexcept
+{
+    const int count=static_cast<int>(rows.size());
+    if (!count || !direction) return row;
+    if (row<0 || row>=count) {
+        for (int i=0;i<count;++i)
+            if (rows[i].kind!=Kind::section) return i;
+        return row;
+    }
+    int index=row;
+    for (int n=0;n<count;++n) {
+        const int next=navigation::step_index(index,direction>0 ? 1 : -1,count,wrap);
+        if(next==index || next==row) return row;
+        index=next;
+        if(rows[index].kind!=Kind::section) return index;
+    }
+    return row;
+}
 struct Category
 {
     const char *title;
@@ -99,7 +119,7 @@ inline constexpr Row language[] = {
 inline constexpr Row appearance[] = {
     {"Fonts"}, heading("Look"), number("Font and icon size"),
     number("Interface horizontal shrink"), number("Interface vertical shrink"),
-    toggle("Wrap when reaching beginning/end of lists"), toggle("Emulate Up/Down buttons with mouse wheel"),
+    toggle("Wrap when reaching beginning/end of lists", wrap_lists), toggle("Emulate Up/Down buttons with mouse wheel"),
     select("Loading Indicator"), heading("Background"), text("Custom background image"),
     heading("Screensaver"), number("Screensaver delay"), toggle("Use Bing images of the day"),
     text("Folder for screensaver images"), number("Seconds per image"),

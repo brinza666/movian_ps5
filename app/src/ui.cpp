@@ -814,6 +814,8 @@ void setting_value(int row, char *dst, std::size_t cap) noexcept
         if (d.banner_seconds == 0) copy_text(dst, cap, "Off");
         else snprintf(dst, cap, "%d seconds", d.banner_seconds);
         break;
+    case settings_menu::wrap_lists:
+        copy_text(dst, cap, d.wrap_lists ? "On" : "Off"); break;
     case settings_menu::ignore_the:
         copy_text(dst, cap, d.ignore_leading_the ? "On" : "Off");
         break;
@@ -1657,17 +1659,11 @@ void select_row() noexcept
         screen::notify(r.detail);
 }
 
-void move_selection(int delta) noexcept
+void move_selection(int delta, bool list_step=false) noexcept
 {
-    if (g_row_count <= 0)
-        return;
+    if (g_row_count <= 0) return;
     BrowseLevel &lv = g_stack[g_depth];
-    int next = lv.selected + delta;
-    if (next < 0)
-        next = 0;
-    if (next >= g_row_count)
-        next = g_row_count - 1;
-    lv.selected = next;
+    lv.selected=navigation::step_index(lv.selected,delta,g_row_count,list_step && settings::get().wrap_lists);
     keep_in_view();
 }
 
@@ -2292,9 +2288,9 @@ void move_plugin_selection(unsigned pressed, int &selected, int count) noexcept
     if (count <= 0)
         return;
     if (pressed & pad::up)
-        selected = (selected + count - 1) % count;
+        selected=navigation::step_index(selected,-1,count,settings::get().wrap_lists);
     if (pressed & pad::down)
-        selected = (selected + 1) % count;
+        selected=navigation::step_index(selected,1,count,settings::get().wrap_lists);
 }
 
 void update_plugins(unsigned pressed) noexcept
@@ -3718,11 +3714,7 @@ std::span<const settings_menu::Row> settings_rows() noexcept
 
 int move_setting_row(int row, int direction) noexcept
 {
-    const auto rows = settings_rows();
-    const int count = static_cast<int>(rows.size());
-    for (int i = row + direction; i >= 0 && i < count; i += direction)
-        if (rows[i].kind != settings_menu::Kind::section) return i;
-    return row;
+    return settings_menu::next_row(settings_rows(),row,direction,settings::get().wrap_lists);
 }
 
 const settings_menu::Row &selected_setting() noexcept
@@ -3738,7 +3730,7 @@ int setting_choices(int action) noexcept
     case smb_large: case ftp_enabled: case remote_control:
     case auto_next: case shuffle: case debug: case hardware: case show_all: case newest:
     case trackers: case progressive: case diagnostics: case extensions: case playback_clock:
-    case time_format: case up_down_control: case banner_title: case banner_tracks: case ignore_the:
+    case time_format: case up_down_control: case banner_title: case banner_tracks: case ignore_the: case wrap_lists:
         return 2;
     case video_zoom: case video_vscale: case video_vpan: case video_hscale: case video_hpan:
         return video::presets(static_cast<video::Adjustment>(action-video_zoom)).size();
@@ -3776,6 +3768,7 @@ int current_choice(int action) noexcept
     case video_zoom: case video_vscale: case video_vpan: case video_hscale: case video_hpan:
         return video::choice(d.video_transform,static_cast<video::Adjustment>(action-video_zoom));
     case banner_duration: return settings::banner_duration_choice();
+    case wrap_lists: return d.wrap_lists;
     case ignore_the: return d.ignore_leading_the;
     case banner_title: return d.banner_title;
     case banner_tracks: return d.banner_audio_subtitles;
@@ -3837,6 +3830,7 @@ void apply_setting_choice(int action, int choice) noexcept
     case video_zoom: case video_vscale: case video_vpan: case video_hscale: case video_hpan:
         settings::set_video_adjustment(static_cast<video::Adjustment>(action-video_zoom),choice); return;
     case banner_duration: settings::set_banner_duration_choice(choice); return;
+    case wrap_lists: d.wrap_lists=choice==1; break;
     case ignore_the: d.ignore_leading_the = choice == 1; g_videos_dirty = true; break;
     case banner_title: d.banner_title = choice == 1; break;
     case banner_tracks: d.banner_audio_subtitles = choice == 1; break;
@@ -5055,8 +5049,8 @@ bool handle_overlay(unsigned pressed) noexcept
         {
             if (pressed & (pad::up | pad::down))
             {
-                const int last = static_cast<int>(settings_menu::categories.size()) - 1;
-                g_settings_category = std::clamp(g_settings_category + (pressed & pad::up ? -1 : 1), 0, last);
+                const int count = static_cast<int>(settings_menu::categories.size());
+                g_settings_category=navigation::step_index(g_settings_category,pressed & pad::up ? -1 : 1,count,settings::get().wrap_lists);
                 g_settings_row = move_setting_row(-1, 1);
             }
             else if (pressed & (pad::cross | pad::right))
@@ -5393,9 +5387,9 @@ bool update_local() noexcept
         const int page = grid ? library_grid_page : rows_in_view;
         const int selected = g_stack[g_depth].selected;
         if ((pressed & pad::up) && (!grid || selected >= library_columns))
-            move_selection(-stride);
+            move_selection(-stride,!grid);
         if ((pressed & pad::down) && (!grid || selected / library_columns < (g_row_count - 1) / library_columns))
-            move_selection(stride);
+            move_selection(stride,!grid);
         if (grid && (pressed & pad::left) && selected % library_columns != 0)
             move_selection(-1);
         if (grid && (pressed & pad::right) && selected % library_columns != library_columns - 1)

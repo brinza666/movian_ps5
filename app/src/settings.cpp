@@ -267,6 +267,8 @@ void load_settings_file() noexcept
             parse_bool(v, &g_data.newest_first);
         else if (std::strcmp(k, "ignore_leading_the") == 0)
             parse_bool(v, &g_data.ignore_leading_the);
+        else if (std::strcmp(k, "wrap_lists") == 0)
+            parse_bool(v, &g_data.wrap_lists);
         else if (std::strcmp(k, "repeat") == 0)
         {
             int r = std::atoi(v);
@@ -518,7 +520,7 @@ void save() noexcept
                   "resume=%d\nseek=%d\nseek_backward=%d\nseek_forward=%d\nup_down_mode=%d\nclock24=%d\ndebug=%d\nhwdec=%d\nshowall=%d\nautonext=%d\nnewest=%d\nrepeat=%d\nshuffle=%d\nvolume=%d\nrepo=%d\ntorrent_trackers=%d\ntorrent_progressive=%d\n"
                   "torrent_cache_path=%d\nremote_diagnostics=%d\ntorrent_cache_mib=%u\ntorrent_read_ahead=%u\ntorrent_preload=%d\n"
                   "torrent_connections=%u\ntorrent_requests=%u\ntorrent_block_timeout=%u\ntorrent_retrackers=%u\ntorrent_tracker_protocols=%u\n"
-                  "resume_ask=%d\nshow_extensions=%d\nplayback_clock=%d\nremote_control=%d\ncustom_repo_url=%s\nbanner_seconds=%d\nbanner_title=%d\nbanner_audio_subtitles=%d\nignore_leading_the=%d\nvideo_zoom=%d\nvideo_vertical_scale=%d\nvideo_vertical_pan=%d\nvideo_horizontal_scale=%d\nvideo_horizontal_pan=%d\n",
+                  "resume_ask=%d\nshow_extensions=%d\nplayback_clock=%d\nremote_control=%d\ncustom_repo_url=%s\nbanner_seconds=%d\nbanner_title=%d\nbanner_audio_subtitles=%d\nignore_leading_the=%d\nvideo_zoom=%d\nvideo_vertical_scale=%d\nvideo_vertical_pan=%d\nvideo_horizontal_scale=%d\nvideo_horizontal_pan=%d\nwrap_lists=%d\n",
                   g_data.resume ? 1 : 0, clamp_seek(g_data.seek_step), clamp_seek_override(g_data.seek_backward),
                   clamp_seek_override(g_data.seek_forward), g_data.up_down_mode == 1, g_data.clock_24h ? 1 : 0,
                   g_data.debug_log ? 1 : 0, g_data.hw_decode ? 1 : 0, g_data.show_all ? 1 : 0,
@@ -532,7 +534,7 @@ void save() noexcept
                   g_data.resume_ask, g_data.show_extensions, g_data.playback_clock, g_data.remote_control, g_data.custom_repo_url,
                   g_data.banner_seconds, g_data.banner_title, g_data.banner_audio_subtitles, g_data.ignore_leading_the,
                   g_data.video_transform.zoom, g_data.video_transform.vertical_scale, g_data.video_transform.vertical_pan,
-                  g_data.video_transform.horizontal_scale, g_data.video_transform.horizontal_pan);
+                  g_data.video_transform.horizontal_scale, g_data.video_transform.horizontal_pan, g_data.wrap_lists);
     write_atomic(settings_path, body);
 }
 
