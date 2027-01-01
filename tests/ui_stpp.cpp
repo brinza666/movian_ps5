@@ -236,6 +236,42 @@ int main(int argc,char **argv) {
             button(pad::cross);assert(g_settings_subpage!=nullptr);
             capture("reference-subpage.ppm");
             button(pad::circle);assert(g_settings_subpage==nullptr&&g_settings_row==parent);
+        } else if(i==9) {
+            // Real long chooser: disk cache offers all thirteen target-bounded presets.
+            auto select_action=[&](int action) {
+                for(int n=0;n<40&&selected_setting().action!=action;++n) button(pad::down);
+                assert(selected_setting().action==action);
+            };
+            const auto baseline=settings::get();
+            char display[64];setting_value(settings_menu::tracker_protocols,display,sizeof display);
+            assert(!strcmp(display,"TCP & UDP"));
+            setting_value(settings_menu::remote_control,display,sizeof display);
+            assert(!strcmp(display,baseline.remote_control?"On":"Off"));
+            select_action(settings_menu::peer_connections);
+            button(pad::cross);assert(g_overlay==Overlay::setting_detail);
+            button(pad::right);capture("reference-numeric-preview.ppm");
+            assert(settings::get().torrent_connections==baseline.torrent_connections);
+            button(pad::circle);assert(settings::get().torrent_connections==baseline.torrent_connections);
+            select_action(settings_menu::cache);
+            button(pad::cross);assert(g_overlay==Overlay::setting_detail);
+            button(pad::down);button(pad::cross);
+            settings::load();assert(settings::get().torrent_cache_path==1);
+            select_action(settings_menu::cache_size);
+            button(pad::cross);assert(setting_choices(settings_menu::cache_size)==13);
+            capture("reference-long-chooser-top.ppm");
+            for(int n=0;n<12;++n) button(pad::down);
+            assert(g_setting_choice==12&&dialog_style::first_visible(g_setting_choice,13)==3);
+            capture("reference-long-chooser-bottom.ppm");
+            button(pad::circle);assert(settings::get().torrent_cache_mib==baseline.torrent_cache_mib);
+            button(pad::cross);button(pad::down);button(pad::cross);
+            settings::load();assert(settings::get().torrent_cache_mib==8);
+            button(pad::cross);button(pad::up);button(pad::cross);
+            settings::load();assert(settings::get().torrent_cache_mib==baseline.torrent_cache_mib);
+            select_action(settings_menu::cache);
+            button(pad::cross);button(pad::up);button(pad::cross);
+            settings::load();assert(settings::get().torrent_cache_path==baseline.torrent_cache_path);
+            assert(dialog_style::slider_offset(0,1,100)==0);
+            puts("Long chooser all 13 presets visible by scroll; cancel, commit, persisted restore and numeric preview passed");
         }
         button(pad::circle);assert(!g_settings_in_category&&g_settings_category==i);
         if(i+1<static_cast<int>(settings_menu::categories.size())) button(pad::down);
@@ -324,6 +360,10 @@ int main(int argc,char **argv) {
     button(pad::options);assert(g_overlay==Overlay::sidebar);
     for(int i=0;i<20&&g_sidebar_visible[g_sidebar_row].id!=MenuAction::page_layout;++i) button(pad::down);
     assert(g_sidebar_visible[g_sidebar_row].id==MenuAction::page_layout);
+    button(pad::cross);assert(g_overlay==Overlay::browser_choice);
+    capture("reference-browser-choice.ppm");
+    button(pad::down);capture("reference-browser-choice-preview.ppm");button(pad::circle);
+    assert(!browser_grid()&&g_overlay==Overlay::sidebar);
     button(pad::cross);assert(g_overlay==Overlay::browser_choice);
     button(pad::down);button(pad::cross);
     assert(browser_grid()&&!strcmp(g_rows[g_stack[g_depth].selected].path,focused.c_str()));

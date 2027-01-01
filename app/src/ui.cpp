@@ -32,6 +32,7 @@
 #include "ui_reference_home.hpp"
 #include "ui_reference_settings.hpp"
 #include "ui_reference_browser.hpp"
+#include "ui_reference_dialog.hpp"
 #include "torrent.hpp"
 #include "stpp.hpp"
 #include "title_access.hpp"
@@ -856,6 +857,13 @@ void setting_value(int row, char *dst, std::size_t cap) noexcept
     case settings_menu::retrackers:
         copy_text(dst, cap, settings_menu::retracker_labels[d.torrent_retrackers]);
         break;
+    case settings_menu::tracker_protocols: {
+        constexpr const char *labels[]{"TCP & UDP","TCP","UDP"};
+        copy_text(dst,cap,labels[std::min(d.torrent_tracker_protocols,2u)]);
+        break;
+    }
+    case settings_menu::remote_control:
+        copy_text(dst,cap,d.remote_control?"On":"Off"); break;
     case 17:
         copy_text(dst, cap, "Cache and peers");
         break;
@@ -4440,9 +4448,77 @@ const char *pending_setting_message(settings_menu::Kind kind) noexcept
     }
 }
 
+// Shared reference choice renderer: view-only; input and commit/cancel stay
+// in the existing settings/browser handlers. At most ten rows fit above footer.
+template<class Label>
+void draw_reference_choice(screen::Canvas &c,const char *title,int count,int preview,int committed,
+                           bool numeric,const char *saved,const char *message,Label label) noexcept
+{
+    namespace d=dialog_style;
+    const int height=!count?250:numeric?320:d::list_height(count);
+    const int top=d::top(height);
+    d::panel_frame(c,height);
+    char shown[192];
+    c.text(d::x+48.f,top+58.f,fit(title,980,shown,sizeof shown,font::medium,36),
+           font::medium,36,home_style::ink);
+    if(!count) {
+        c.text(d::x+48.f,top+123.f,fit(message,980,shown,sizeof shown,font::regular,28),
+               font::regular,28,Color::muted);
+    } else {
+        char current[192];snprintf(current,sizeof current,"Saved: %s",saved);
+        c.text(d::x+48.f,top+104.f,fit(current,850,shown,sizeof shown,font::regular,24),
+               font::regular,24,home_style::ink);
+        if(numeric) {
+            char v[128];label(preview,v,sizeof v);
+            home_style::centered(c,960,top+184,v,40);
+            constexpr int start=d::x+80, span=d::width-160;
+            const int pos=d::slider_offset(preview,count,span);
+            c.round_rect(start,top+222,span,6,3,d::edge);
+            if(pos>0) c.round_rect(start,top+222,pos,6,3,home_style::ink);
+            c.circle(start+pos,top+225,11,home_style::ink);
+            char bound[128];label(0,bound,sizeof bound);
+            c.text(start,top+264.f,bound,font::regular,22,Color::muted);
+            label(count-1,bound,sizeof bound);
+            c.text(start+span-screen::Canvas::text_width(bound,font::regular,22),top+264.f,bound,font::regular,22,Color::muted);
+        } else {
+            const int first=d::first_visible(preview,count);
+            if(count>d::max_rows) {
+                char position[32];snprintf(position,sizeof position,"%d / %d",preview+1,count);
+                c.text(d::x+d::width-48-screen::Canvas::text_width(position,font::medium,24),top+104.f,
+                       position,font::medium,24,home_style::ink);
+            }
+            const int row_top=top+126;
+            for(int i=first;i<std::min(count,first+d::max_rows);++i) {
+                const int y=row_top+(i-first)*d::row_h;
+                d::choice_row(c,y,i==preview);
+                char value[192];label(i,value,sizeof value);
+                c.text(d::x+54.f,y+41.f,fit(value,800,shown,sizeof shown,font::medium,30),
+                       font::medium,30,home_style::ink);
+                if(i==committed) c.text(d::x+d::width-158.f,y+41.f,"Current",font::regular,23,home_style::ink);
+            }
+            d::scroll(c,row_top,count,first);
+        }
+    }
+    home_style::centered(c,960,top+height-21,
+        !count?"Cross or Circle back":numeric?"Left / Right adjust    Cross save    Circle cancel":
+        "Up / Down select    Cross save    Circle cancel",22);
+}
+
 void draw_setting_detail(screen::Canvas &c) noexcept
 {
     draw_settings_overlay(c);
+    if(settings::get().reference_home)
+    {
+        const auto &r=selected_setting();
+        const int count=setting_choices(r.action), current=current_choice(r.action);
+        char saved[128]{};
+        if(count && current>=0 && current<count) choice_label(r.action,current,saved,sizeof saved);
+        else if(count) setting_value(r.action,saved,sizeof saved);
+        draw_reference_choice(c,r.title,count,g_setting_choice,current,r.kind==settings_menu::Kind::number,
+                              saved,pending_setting_message(r.kind),
+                              [&](int i,char *v,std::size_t n){choice_label(r.action,i,v,n);});
+        return;
+    }
     const auto &row = selected_setting();
     const int count = setting_choices(row.action);
     const bool numeric = row.kind == settings_menu::Kind::number && count;
@@ -4675,6 +4751,13 @@ void draw_browser_choices(screen::Canvas &c) noexcept
 {
     const auto &entry = g_sidebar_visible[g_sidebar_row];
     const auto choices = browser_choices(entry.id);
+    if(settings::get().reference_home)
+    {
+        const int current=current_browser_choice(entry.id);
+        draw_reference_choice(c,entry.label,static_cast<int>(choices.size()),g_browser_choice,current,false,
+                              choices[current],"", [&](int i,char *v,std::size_t n){copy_text(v,n,choices[i]);});
+        return;
+    }
     c.rect(0, 0, screen::width, screen::height, Color::bg, 145);
     c.round_rect(1010, 124, 850, 160 + static_cast<int>(choices.size()) * 68, 18, Color::surface);
     c.text(1060.f, 192.f, entry.label, font::semibold, 36, Color::text);
