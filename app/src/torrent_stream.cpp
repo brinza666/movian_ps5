@@ -203,7 +203,9 @@ bool VerifiedFile::open_cache(std::uint64_t total, std::uint32_t piece_size, Cac
     constexpr unsigned mib = 1024 * 1024;
     const auto budget = std::min(options.size_mib, cache_limit_mib(storage)) * mib;
     const auto slots = budget ? std::min(budget / piece_size, slot_count) :
-        storage == CacheStorage::ram ? std::clamp<unsigned>((16 * mib) / piece_size, 2, 8) : 8;
+        // Auto keeps a byte budget rather than limiting small pieces to eight slots.
+        // Preserve the two-piece floor (at most 32 MiB for 16 MiB pieces).
+        storage == CacheStorage::ram ? std::clamp<unsigned>((16 * mib) / piece_size, 2, slot_count) : 8;
     if (!slots) return false;
     const auto capacity = std::min<std::uint64_t>(total, std::uint64_t(slots) * piece_size);
     if (storage != CacheStorage::ram && options.free_space_percent)
@@ -306,7 +308,7 @@ bool probe_seek_priority() noexcept
     constexpr unsigned size = 262144;
     constexpr unsigned offset = 8 * size + 37;
     std::uint32_t first = 0, second = 0, third = 0;
-    if (!file.open_cache(2640741, size) ||
+    if (!file.open_cache(2640741, size, CacheStorage::ram, {2}) ||
         !file.claim_piece(nullptr, 0, first) || first != 0) return false;
     auto *start = file.piece_buffer(first);
     if (!start) return false;

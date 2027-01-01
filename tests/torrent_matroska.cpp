@@ -22,7 +22,7 @@ void publish(Cache &cache, const std::vector<char> &media, std::uint32_t piece)
 
 void open_input(Cache &cache, const std::vector<char> &media)
 {
-    assert(cache.open_cache(media.size(), span));
+    assert(cache.open_cache(media.size(), span, movian::torrent::CacheStorage::ram, {4})); // Eight 512 KiB slots.
     std::uint32_t index;
     assert(cache.claim_piece(nullptr, 0, index) && index == 0);
     publish(cache, media, index);

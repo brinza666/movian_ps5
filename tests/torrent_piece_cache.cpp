@@ -90,6 +90,49 @@ int main()
     assert(std::filesystem::is_empty("download0") && std::filesystem::is_empty("usb1"));
     std::puts("Storage cache: explicit internal and USB, unavailable USB and cleanup passed");
 
+    // Auto should provide byte-based headroom for small torrent pieces
+    // without delaying startup or growing the fixed slot metadata array.
+    constexpr unsigned mib = 1024 * 1024;
+    constexpr unsigned kib = 1024;
+    constexpr unsigned sizes[] = {kib, 4 * kib, 64 * kib, 256 * kib, mib, 8 * mib, 16 * mib};
+    constexpr unsigned capacities[] = {4, 16, 16, 16, 16, 16, 32};
+    for (unsigned i = 0; i < sizeof sizes / sizeof sizes[0]; ++i)
+    {
+        const auto size = sizes[i];
+        assert(cache.open_cache(100ULL * mib, size));
+        bool ram = false;
+        long long mapped = 0;
+        assert(cache.payload_location(ram, mapped) && ram && mapped == capacities[i] * mib);
+        auto *start = static_cast<unsigned char *>(nullptr);
+        assert(cache.claim_piece(nullptr, 0, index) && index == 0);
+        start = cache.piece_buffer(index);
+        assert(start);
+        std::memset(start, 0, size);
+        std::memcpy(start, ebml, sizeof ebml);
+        assert(cache.publish_piece(index, start, size) && !cache.can_start_mkv());
+        assert(cache.claim_piece(nullptr, 0, index) && index == 1);
+        start = cache.piece_buffer(index);
+        assert(start);
+        std::memset(start, 0, size);
+        assert(cache.publish_piece(index, start, size) && cache.can_start_mkv());
+        unsigned slots = 2;
+        while (cache.claim_piece(nullptr, 0, index))
+            assert(index == slots++);
+        assert(slots == capacities[i] * mib / size && slots <= 4096);
+        cache.reset();
+    }
+    // Disk Auto remains an eight-piece window; explicit cache budgets unchanged.
+    for (const auto storage : {CacheStorage::internal, CacheStorage::usb})
+    {
+        assert(cache.open_cache(100ULL * mib, 256 * kib, storage));
+        for (unsigned i = 0; i < 8; ++i)
+            assert(cache.claim_piece(nullptr, 0, index) && index == i);
+        assert(!cache.claim_piece(nullptr, 0, index));
+        cache.reset();
+    }
+    assert(std::filesystem::is_empty("download0") && std::filesystem::is_empty("usb1"));
+    std::puts("Auto cache: byte-based RAM window, fixed slot cap, two-piece preload and unchanged disk defaults passed");
+
     std::memcpy(piece.data(), ebml, sizeof ebml);
     assert(!cache.open_cache(logical_size, 2 * piece_size, CacheStorage::ram, {8, 100, 0}));
     assert(cache.open_cache(logical_size, piece_size, CacheStorage::ram, {32, 50, 75}));

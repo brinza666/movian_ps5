@@ -111,6 +111,7 @@ int main(int argc, char **argv)
     std::thread transfer([&] {
         movian::torrent::TransferOptions options;
         options.connections = 2;
+        options.cache = {2}; // Preserve the fixture's eight 256 KiB slots.
         if (trace) options.block_timeout_seconds = 4;
         if (collision || unreliable) options.retrackers = movian::torrent::RetrackersMode::original;
         ok = movian::torrent::download("fixture.torrent", endpoint, path, cancel,

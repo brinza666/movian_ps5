@@ -1215,7 +1215,7 @@ bool stream_cache(const PeerInfo &info, const unsigned char (&hash)[20], const c
     const auto connections = std::clamp(options.connections, 1u, max_cache_connections);
     if (options.probe == CacheProbe::stall)
     {
-        options.cache = {};
+        options.cache = {2}; // Controlled probes use 256 KiB pieces and an eight-slot window.
         options.block_timeout_seconds = 30;
     }
     CacheSession job{info, hash, stream, std::clamp(options.requests, 1u, 32u),
@@ -1232,7 +1232,7 @@ bool stream_cache(const PeerInfo &info, const unsigned char (&hash)[20], const c
     }
 #endif
     if (options.probe == CacheProbe::seek || options.probe == CacheProbe::peers)
-        options.cache = {};
+        options.cache = {2}; // Controlled probes use 256 KiB pieces and an eight-slot window.
     if (options.cache.size_mib && info.piece_length > std::uint64_t(options.cache.size_mib) * 1024 * 1024)
         return fail(error, error_size, "Increase Torrent cache size to fit at least one piece");
     if (!stream.open_cache(info.file.size, static_cast<std::uint32_t>(info.piece_length), storage, options.cache))
