@@ -4,6 +4,7 @@
 #include "network_runtime.hpp"
 #include <algorithm>
 #include <arpa/inet.h>
+#include <netinet/in.h>
 #include <cerrno>
 #include <cstdio>
 #include <cstring>
