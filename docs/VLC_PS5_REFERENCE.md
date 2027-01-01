@@ -34,3 +34,10 @@ This review is architectural; no VLC code or binaries were copied.
 3. Keep the public fMP4-only guard until TS is independently verified.
 4. Use synthetic timestamp-jump and A/V drift tests before changing
    clock policy; compare current results rather than copying timings.
+
+**First experiment completed:** v77 ordinary HTTP TS used the exact
+concatenation of the first two synthetic TS HLS segments (4.021 s).
+It reached EOF with 120 hardware frames and 193,536 PCM frames, zero
+drops, same running title. Therefore prioritize the second experiment
+(packet-only segmented HLS); do not replace functional standalone TS,
+AAC or hardware decode code.

@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="Movian for PS5: independent native C++20 media-center homebrew. Experimental v76 source preview and evidence-driven roadmap.">
+  <meta name="description" content="Movian for PS5: independent native C++20 media-center homebrew. Experimental v77 playback preview and evidence-driven roadmap.">
   <meta name="theme-color" content="#10141c">
   <title>Movian for PlayStation 5 — Experimental preview</title>
   <style>
@@ -46,7 +46,7 @@
     </nav>
     <header class="hero">
       <div>
-        <div class="eyebrow">Independent native homebrew · v76 preview</div>
+        <div class="eyebrow">Independent native homebrew · v77 preview</div>
         <h1>Movian for PlayStation 5</h1>
         <p class="lead">A controller-first media center developed in native C++20, with local files, network sources, plugins and native playback experiments.</p>
         <div class="actions">
@@ -60,13 +60,13 @@
       </aside>
     </header>
     <main>
-      <div class="notice"><strong>Experimental, not a stable release.</strong> The public v76 source snapshot passes host builds and CI. A separate clean development build was installed and rendered Home on one firmware 4.03 PS5. Current playback, seek and complete parity are not claimed.</div>
+      <div class="notice"><strong>Experimental, not a stable release.</strong> The public v76 source snapshot passes host builds and CI. Controlled tests on a firmware 4.03 PS5 include hardware video, rolling torrent seeks, HTTP fMP4 HLS VOD and rolling live. Full parity and internet-stream compatibility are not claimed.</div>
       <section id="status">
         <h2>What has been verified</h2>
         <div class="grid">
           <article class="card"><span class="badge">CONSOLE STARTUP</span><h3>Native Home screen</h3><p>Package readback, process focus and rendered Home verified on a clean development build.</p></article>
           <article class="card"><span class="badge">HOST + CI</span><h3>Public source</h3><p>Native compilation, host fixtures, package metadata and automated repository checks.</p></article>
-          <article class="card"><span class="badge history">HISTORICAL</span><h3>Media and network playback</h3><p>Earlier controlled local, SMB2 and FTP playback observations. Fresh v76 runtime acceptance remains open.</p></article>
+          <article class="card"><span class="badge history">HISTORICAL</span><h3>Media and network playback</h3><p>Earlier controlled local, SMB2 and FTP playback observations. v77 controlled HEVC, HTTP MP4 and ordinary TS playback reached EOF.</p></article>
           <article class="card"><span class="badge pending">IN PROGRESS</span><h3>Plugin and torrent features</h3><p>Host-tested routing and cache work; independent session, magnet and seek acceptance still required.</p></article>
         </div>
       </section>
@@ -88,7 +88,7 @@ bash app/build.sh</code></pre>
           <article class="card"><h3>Working settings and plugins</h3><p>Independent preferences, persistence and scoped lifecycle checks.</p></article>
           <article class="card"><h3>Interoperability</h3><p>BitTorrent routes, STPP controls, subtitles and media-library parity, verified milestone by milestone.</p></article>
         </div>
-        <p>See the <a href="https://github.com/brinza666/movian_ps5/blob/public/verified-v76-20270101/docs/MILESTONES.md">working batches and evidence criteria</a>. Historical versions remain available in <a href="https://github.com/brinza666/movian_ps5/releases">releases</a>.</p>
+        <p>See the <a href="https://github.com/brinza666/movian_ps5/blob/public/verified-v76-20270101/docs/MILESTONES.md">working batches and evidence criteria</a>. Download the <a href="https://github.com/brinza666/movian_ps5/releases/tag/playback-test-v77">v77 experimental prerelease</a> or browse <a href="https://github.com/brinza666/movian_ps5/releases">all releases</a>.</p>
       </section>
       <section>
         <h2>Contributions and credits</h2>

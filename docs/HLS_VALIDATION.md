@@ -58,3 +58,15 @@ live test. No general TS, master playlist, encrypted/DRM, HTTPS HLS,
 discontinuity, LL-HLS or HLS seek acceptance. See the pinned
 [VLC PS5 reference](VLC_PS5_REFERENCE.md) for a separate TS diagnosis
 and future timestamp-aware audio/clock work.
+
+Additional target checks on the same release binary:
+- Live fMP4 replay canceled during active playback; native close completed
+  after 241 hardware frames and returned to the plugin list, same PID.
+- **Ordinary HTTP MPEG-TS** (concatenation of the exact two synthetic
+  segments used in the failed HLS case): 120 hardware frames, 193,536 PCM
+  frames submitted, zero drops and clean EOF. This narrows the segmented
+  TS failure; ordinary TS is not disabled.
+- Restored the unmodified public Local samples plugin, verified **28/28**
+  packaged files, relaunched and played bundled 1080p hardware HEVC to EOF:
+  180 hardware frames, 288,768 PCM frames, zero drops. Public release
+  archive build footer matches the tested binary.
