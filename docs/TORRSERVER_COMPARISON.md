@@ -3,7 +3,7 @@ Reference: [YouROK/TorrServer](https://github.com/YouROK/TorrServer), GPL-3, ins
 
 ## Architecture comparison
 - [Preload](https://github.com/YouROK/TorrServer/blob/e685e2c7a735814a969e19df9b4953ae887ecdab/server/torr/preload.go): separate responsive beginning/end readers, bounded according to cache settings.
-- [Cache](https://github.com/YouROK/TorrServer/blob/e685e2c7a735814a969e19df9b4953ae887ecdab/server/storage/torrstor/cache.go): protect head/tail pieces from eviction and weight current reader requests/read-ahead.
+- [Cache](https://github.com/YouROK/TorrServer/blob/e685e2c7a735814a969e19df9b4953ae887ecdab/server/torr/storage/torrstor/cache.go): protect head/tail pieces from eviction and weight current reader requests/read-ahead.
 - [Defaults](https://github.com/YouROK/TorrServer/blob/e685e2c7a735814a969e19df9b4953ae887ecdab/server/settings/btsets.go): 64 MiB cache, 50% preload, 95% reader read-ahead, 25 connections. PS5 has a different resource budget; do not blindly copy those values.
 
 ## Native implementation
@@ -19,8 +19,8 @@ Use original generated diagnostic H.264/AAC video, a private torrent with a cont
 | Media | 122,345,120 bytes, 120s, 8.15 Mbit/s | same |
 | RAM cache and startup | 16 MiB / two verified pieces | same |
 | Transfer start → first hardware frame | 120 ms | 170 ms |
-| +60-second seek operation | 261 ms | 40 ms |
-| −60-second seek operation | 181 ms | 140 ms |
+| +60-second seek operation | 261 ms | 40 / 60 ms (two runs) |
+| −60-second seek operation | 181 ms | 140 / 120 ms (two runs) |
 | Tail piece 466 | first fetched on forward seek | fetched during initial background fill |
 
-Single controlled LAN run per build, not a statistical guarantee. The target captures show both seek operations returning moving pictures at the new times. Baseline reached EOF with zero AudioOut drops; candidate EOF is tested independently. The tail reserve trades a small part of sequential headroom for faster index seeks; the remaining rolling window is still substantially larger than the original 2 MiB Auto behavior.
+One baseline and two repeat candidate LAN runs, not a statistical guarantee. Candidate startup was 170 ms on both runs. Target captures show actual moving pictures after both seeks and EOF on all three runs. No long cache wait was observed in the sampled diagnostic intervals. Baseline AudioOut logged zero dropped PCM frames; candidate logged 4,225 (~88 ms at 48 kHz) on the first run and 129 (~2.7 ms) on a fresh repeat. This is a separate audio pacing/overrun follow-up, not a zero-drop audio claim. The tail reserve trades a small part of sequential headroom for faster index seeks; the remaining rolling window is still substantially larger than the original 2 MiB Auto behavior.
