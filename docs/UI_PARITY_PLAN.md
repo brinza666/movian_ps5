@@ -71,3 +71,11 @@ against baseline; no per-frame allocations/decode. Meaningful labels
 roughly 28–32 px at 1080p and a TV-safe margin. Controller input and
 playback paths must not regress. After two failed attempts, document and
 downgrade the blocker rather than stall unrelated work.
+
+### Stage 1 implementation
+An opt-in M7-inspired Home is available under Settings > Look and feel > Home
+appearance (PS5). Classic PS5 remains the reversible default. Original
+geometric icons, centered title and clock, search and focus use the existing
+Canvas primitives. Controller behavior and all destination identities stay
+unchanged. Shared-code host UI tests and native console navigation/render
+were verified. Settings and catalog re-layout remain subsequent slices.
