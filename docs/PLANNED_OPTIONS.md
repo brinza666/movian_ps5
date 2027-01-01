@@ -148,7 +148,7 @@ mode and verifies persistence across application restarts.
 
 ## Settings inventory
 
-The following rows have no action identifier in the current settings model.
+This historical inventory retains stable IDs for originally pending settings. Rows explicitly marked host-verified have since gained action identifiers; console acceptance remains separate.
 Every row retains its own test ID. The per-kind tests are deliberately conditional
 on fresh native observation: a test cannot pass just because a field can be edited.
 Existing functional settings, page headings and pages are excluded. Child-provider
@@ -181,8 +181,8 @@ with an isolated fixture. These are independent acceptance tests for each row.
 | S013 | Video → Description | toggle: observe, exercise consumer, reset/reopen |
 | S014 | Video → Audio & Subtitles | toggle: observe, exercise consumer, reset/reopen |
 | S015 | Video → Count video as played when reaching | number: observe, exercise consumer, reset/reopen |
-| S016 | Video → Step when seeking backward | number: observe, exercise consumer, reset/reopen |
-| S017 | Video → Step when seeking forward | number: observe, exercise consumer, reset/reopen |
+| S016 | Video → Step when seeking backward | Implemented PS5 presets with inherited shared step; host persistence test passed. Console acceptance and exact desktop parity pending. |
+| S017 | Video → Step when seeking forward | Implemented PS5 presets with inherited shared step; host persistence test passed. Console acceptance and exact desktop parity pending. |
 | S018 | Video → Up / Down during video playback controls | select: observe, exercise consumer, reset/reopen |
 | S019 | Video → Video zoom | number: observe, exercise consumer, reset/reopen |
 | S020 | Video → Vertical scale | number: observe, exercise consumer, reset/reopen |

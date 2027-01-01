@@ -26,10 +26,10 @@ Updated 2027-01-01. The goal is to accumulate real working functionality across 
 
 | Task | Priority | Status / acceptance |
 | --- | --- | --- |
-| A01 | High | Cookie expiry and capacity: synthetic short-lived cookies cannot exhaust the jar; valid active credentials stay intact. Host regression. |
-| A02 | High | Independent forward/backward skip preferences: preserve prior single-step setting as fallback, persist two choices and verify actual consumers. Host tests and later console checks. |
-| A03 | Medium | STPP protocol resilience: bounded malformed message tests; existing valid wire vectors unchanged. |
-| A04 | Medium | Plugin uninstall: verify safe scoped removal and failures with disposable fixture, never owner data. |
+| A01 | High | Cookie expiry and capacity: Verified (host): short-lived cookies no longer exhaust the jar; live cookies stay intact. Red-before/green-after regression. |
+| A02 | High | Implemented, verified (host): independent PS5 preset preferences inherit the shared step by default, persist separately, and feed player controls. Fixed L2/R2 60-second shortcuts unchanged. Console exercise pending. |
+| A03 | Medium | Verified (host): oversized action messages and embedded NUL names rejected; valid wire vectors unchanged. |
+| A04 | Medium | Existing host fixture covers scoped uninstall, other media and plugin isolation, symlinks, deep-tree failure and retry. Console acceptance pending. |
 | A05 | High | Current short local HEVC fixture playback, advancing hardware/PCM/time and EOF, using owned test media. Console authorization required. |
 
 ## Deferred / resume queue

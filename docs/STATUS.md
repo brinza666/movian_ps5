@@ -12,3 +12,8 @@
 
 ## Reproducing
 Use [BUILDING.md](BUILDING.md), [DEPLOY.md](DEPLOY.md), [PORTING_PLAN.md](PORTING_PLAN.md) and [PLANNED_OPTIONS.md](PLANNED_OPTIONS.md). The documentation and test-only fixture addresses use RFC 5737 documentation placeholders, not actual network endpoints. Configure your own test infrastructure before running optional console fixtures. Set MOVIAN_PS5_CONSOLE to your actual owner-approved console address matching the local PS5Upload client when using the read-only deploy check. Preserve backups, keep the test title isolated, and never send a test to an unrelated device.
+
+## Working batch A (host-only until console verification)
+- Session expiry: regression reproduces a full cookie jar refusing a valid fresh cookie after short-lived entries expire; expired slots are now reclaimed without discarding live cookies.
+- Seeking preferences: independent backward/forward PS5 presets (5, 10, 30, 60 seconds or inherit shared step) persist across settings reload; old profiles inherit automatically. Left/right and up/down skip, transport controls, scrub direction and STPP skip dispatch use the selected preference. The fixed L2/R2 60-second shortcuts remain unchanged. Current console exercise pending.
+- STPP client: outbound action frames are bounded while encoding, and embedded NUL/invalid names are rejected; original valid protocol vectors remain intact.
