@@ -20,6 +20,7 @@ struct Draft
     int selection=0;
     Input input=Input::none;
     bool confirming=false;
+    bool temporary=false;
     Action action=Action::status;
     plugins::CookieBridgeStatus status{};
     bool status_known=false;
@@ -31,7 +32,7 @@ struct Draft
     void reset() noexcept
     {
         erase();plugin={};origin[0]=0;lifetime=1;selection=0;
-        input=Input::none;confirming=false;action=Action::status;status={};status_known=false;
+        input=Input::none;confirming=false;temporary=false;action=Action::status;status={};status_known=false;
     }
     bool stage(const char *text,bool pair) noexcept
     {

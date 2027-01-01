@@ -28,6 +28,7 @@ command -v "$node" >/dev/null || { echo "Node.js required for plugin checks. Set
 if [[ -n ${MOVIAN_HOST_PLUGIN_HEADERS:-} ]]; then
     bash scripts/test-plugin-integer-setting.sh
     bash scripts/test-cookie-bridge-native.sh
+    bash scripts/test-temporary-cookie-bridge.sh
     bash scripts/test-cookie-bridge-ui.sh
 fi
 

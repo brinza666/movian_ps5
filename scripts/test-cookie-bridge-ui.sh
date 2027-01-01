@@ -9,7 +9,7 @@ flags=()
 mode=--cookie-bridge-only
 if [[ ${MOVIAN_COOKIE_UI_TEST_UNVERIFIED:-0} == 1 ]]; then
     flags+=(-DMOVIAN_TEST_DESCRIPTOR_UNVERIFIED)
-    mode=--cookie-bridge-unavailable
+    mode=--cookie-bridge-temporary
 fi
 mkdir -p "$out/captures"
 cc -ffunction-sections -fdata-sections -c app/src/stb_impl.c -o "$out/stb.o"

@@ -67,15 +67,26 @@ bool artwork(const Plugin &plugin, const char *url, image::Image &out) noexcept;
 // identity, exact HTTPS authority, and use the same private session jar as HTTP.
 // No values are returned; this interface is not exported to JS or STPP.
 enum class CookieBridgeResult { ok, invalid_input, unavailable, storage_error, capacity };
-struct CookieBridgeStatus { unsigned count=0; std::int64_t earliest_expiry=0; };
+struct CookieBridgeStatus {
+    unsigned count=0; std::int64_t earliest_expiry=0;
+    bool temporary_active=false; std::int64_t temporary_expires=0;
+};
 CookieBridgeResult cookie_bridge_import(const Plugin &plugin,const char *origin,const char *header,
                                         std::size_t length,unsigned ttl_seconds,CookieBridgeStatus &status) noexcept;
 CookieBridgeResult cookie_bridge_status(const Plugin &plugin,const char *origin,CookieBridgeStatus &status) noexcept;
 CookieBridgeResult cookie_bridge_clear(const Plugin &plugin,const char *origin,CookieBridgeStatus &status) noexcept;
+// Explicit local-only temporary mode: does not read or modify disk sessions.
+CookieBridgeResult temporary_cookie_bridge_import(const Plugin &plugin,const char *origin,const char *header,
+    std::size_t length,unsigned ttl_seconds,CookieBridgeStatus &status) noexcept;
+CookieBridgeResult temporary_cookie_bridge_status(const Plugin &plugin,const char *origin,CookieBridgeStatus &status) noexcept;
+CookieBridgeResult temporary_cookie_bridge_clear(const Plugin &plugin,const char *origin,CookieBridgeStatus &status) noexcept;
+void temporary_cookie_bridge_tick() noexcept;
+void temporary_cookie_bridge_clear_all() noexcept;
 bool kinozal_login_origin(char (&origin)[264]) noexcept;
 bool kinozal_login(const char *origin, const char *username, const char *password,
                    char *error, int capacity) noexcept;
 // Re-POSTs the stored keyring login when the plugin's session cookies for
-// url are missing or expired. Returns true when the jar is authenticated.
+// url are missing or expired. Returns true when restored or a matching temporary
+// session shadows the request; not proof of provider authentication.
 bool kinozal_restore_session(const char *url) noexcept;
 } // namespace movian::plugins

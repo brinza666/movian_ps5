@@ -197,8 +197,8 @@ int main(int argc,char **argv) {
             assert(screen::preview(ui::draw,path.c_str()));
         }
     };
-    const bool bridge_unavailable=argc>2&&std::string(argv[2])=="--cookie-bridge-unavailable";
-    if(bridge_unavailable||(argc>2&&std::string(argv[2])=="--cookie-bridge-only")) {
+    const bool bridge_temporary=argc>2&&std::string(argv[2])=="--cookie-bridge-temporary";
+    if(bridge_temporary||(argc>2&&std::string(argv[2])=="--cookie-bridge-only")) {
         plugins::prepare_file_access();
         char error[128]{};
         assert(plugins::install("bridge-ui.zip",error,sizeof error));
@@ -211,30 +211,12 @@ int main(int argc,char **argv) {
         g_remote_pressed=pad::square;pump(20);assert(g_overlay==Overlay::plugin_details);
         button(pad::square);assert(g_overlay==Overlay::cookie_bridge);
         host_bridge_keyboard_enabled=true;
-        if(bridge_unavailable) {
+        assert(g_bridge.temporary==bridge_temporary);
+        if(bridge_temporary) {
             assert(!plugins::storage::descriptor_ops().writable());
-            capture("cookie-bridge-unavailable.ppm");
-            button(pad::cross);button(pad::down);button(pad::cross);
-            assert(host_keyboard==keyboard::State::idle&&!g_bridge_job.busy&&!g_bridge.length);
-            assert(!begin_bridge_job(cookie_bridge_ui::Action::status));
-            assert(!begin_bridge_job(cookie_bridge_ui::Action::import));
-            assert(!begin_bridge_job(cookie_bridge_ui::Action::clear));
-            plugins::CookieBridgeStatus status{2,99};
-            const auto &plugin=g_bridge.plugin;
-            constexpr char origin[]="https://synthetic.invalid";
-            assert(plugins::cookie_bridge_status(plugin,origin,status)==plugins::CookieBridgeResult::unavailable);
-            assert(!status.count&&!status.earliest_expiry);
-            assert(plugins::cookie_bridge_import(plugin,origin,"qa=x",4,3600,status)==plugins::CookieBridgeResult::unavailable);
-            assert(plugins::cookie_bridge_clear(plugin,origin,status)==plugins::CookieBridgeResult::unavailable);
-            assert(!std::filesystem::exists("download0/plugins-v23/bridge-ui.stores"));
-            assert(std::filesystem::exists("download0/plugins-v23/bridge-ui.zip"));
-            // Unavailable uninstall is rejected before deleting any file.
-            assert(!plugins::uninstall(plugin,error,sizeof error)&&std::strstr(error,"unavailable"));
-            assert(std::filesystem::exists("download0/plugins-v23/bridge-ui.zip"));
-            button(pad::circle);assert(g_overlay==Overlay::plugin_details&&!bridge_private());
-            host_bridge_keyboard_enabled=false;g_property_server.stop();
-            puts("Unverified descriptor runtime: unavailable UI, no IME or worker, no storage mutation passed");
-            return 0;
+            capture("cookie-bridge-temporary.ppm");
+            plugins::CookieBridgeStatus status{};
+            assert(plugins::cookie_bridge_status(g_bridge.plugin,"https://synthetic.example",status)==plugins::CookieBridgeResult::unavailable);
         }
         auto fill=[&](const char *text,bool masked) {
             assert(host_keyboard==keyboard::State::open&&host_keyboard_masked==masked);
@@ -294,19 +276,25 @@ int main(int argc,char **argv) {
             assert(zeroized(g_bridge.header,sizeof g_bridge.header)&&zeroized(g_bridge_job.header,sizeof g_bridge_job.header));
         };
         wait_bridge();assert(g_bridge.status.count==2);
+        assert(g_bridge.status.temporary_active==bridge_temporary);
         assert(g_bridge.status.earliest_expiry>=time(nullptr)+3500&&g_bridge.status.earliest_expiry<=time(nullptr)+3600);
+        if(bridge_temporary)assert(!std::filesystem::exists("download0/plugins-v23/bridge-ui.stores"));
         capture("cookie-bridge-status.ppm");
         row(5);button(pad::cross);wait_bridge();assert(g_bridge.status.count==2);
         row(7);button(pad::cross);assert(g_bridge.confirming);
         capture("cookie-bridge-clear-confirm.ppm");
         button(pad::circle);
         plugins::CookieBridgeStatus status{};
-        assert(plugins::cookie_bridge_status(g_bridge.plugin,g_bridge.origin,status)==plugins::CookieBridgeResult::ok&&status.count==2);
-        button(pad::cross);button(pad::cross);wait_bridge();assert(g_bridge.status.count==0);
+        const auto check=bridge_temporary?plugins::temporary_cookie_bridge_status(g_bridge.plugin,g_bridge.origin,status):
+                                          plugins::cookie_bridge_status(g_bridge.plugin,g_bridge.origin,status);
+        assert(check==plugins::CookieBridgeResult::ok&&status.count==2);
+        button(pad::cross);button(pad::cross);wait_bridge();assert(g_bridge.status.count==0&&!g_bridge.status.temporary_active);
+        if(bridge_temporary)assert(!std::filesystem::exists("download0/plugins-v23/bridge-ui.stores"));
         capture("cookie-bridge-cleared.ppm");
         button(pad::circle);assert(g_overlay==Overlay::plugin_details&&!bridge_private());
         host_bridge_keyboard_enabled=false;g_property_server.stop();
-        puts("Cookie Bridge local-only controller, masked input, cancellation/zeroization, exact origin, worker import/status/clear and STPP refusal passed");
+        puts(bridge_temporary?"Temporary Cookie Bridge local consent, masked worker and clear, no disk storage, STPP refusal passed":
+            "Cookie Bridge local-only controller, masked input, cancellation/zeroization, exact origin, worker import/status/clear and STPP refusal passed");
         return 0;
     }
     capture("classic-home.ppm");

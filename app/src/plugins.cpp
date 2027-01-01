@@ -6,6 +6,7 @@
 #include "plugin_http.hpp"
 #include "plugin_cookies.hpp"
 #include "plugin_cookie_bridge.hpp"
+#include "plugin_temporary_session.hpp"
 #include "plugin_keyring.hpp"
 #include "torrent.hpp"
 #include "input_file.hpp"
@@ -663,7 +664,7 @@ duk_ret_t load_option(duk_context *ctx)
 
 int session_request(const char *id, const char *url, bool post, Header *headers, int count,
                     const char *payload, std::size_t length, char *body, std::size_t capacity,
-                    HttpResponse &response, int *cookie_sent = nullptr)
+                    HttpResponse &response, int *cookie_sent = nullptr,bool allow_temporary=true)
 {
     if (std::strncmp(url, "https://", 8) || !storage::valid_id(id))
     {
@@ -673,6 +674,20 @@ int session_request(const char *id, const char *url, bool post, Header *headers,
     // Serialize the session transaction with local Cookie Bridge worker
     // mutations. Never call bridge functions on the drawing/input thread.
     const std::lock_guard<cookie_bridge::JarLock> cookie_guard(cookie_bridge::lock_for(id));
+    char temp_header[4096]{};
+    bool explicit_cookie=false;
+    for(int i=0;i<count;++i)if(!strcasecmp(headers[i].name,"Cookie"))explicit_cookie=true;
+    const auto token=allow_temporary?temporary_session::begin(id,url,time(nullptr),monotonic_ms(),temp_header,explicit_cookie):0;
+    if(token) {
+        const bool appended=!explicit_cookie&&*temp_header;
+        if(appended)headers[count++]={"Cookie",temp_header};
+        const int rc=http_request(url,post,headers,count,payload,length,body,capacity,response);
+        if(appended)headers[count-1]={nullptr,nullptr};
+        cookie_bridge::wipe(temp_header,sizeof temp_header);
+        temporary_session::finish(id,url,token,response.headers,time(nullptr),monotonic_ms(),!rc&&!explicit_cookie);
+        if(cookie_sent)*cookie_sent=appended?1:0;
+        return rc; // Never read or write the persistent jar for this request.
+    }
     char path[256];
     std::snprintf(path, sizeof path, "%s/%s.stores/httpcookies", installed_dir, id);
     auto *jar = static_cast<CookieJar *>(std::calloc(1, sizeof(CookieJar)));
@@ -689,9 +704,6 @@ int session_request(const char *id, const char *url, bool post, Header *headers,
     const auto now = time(nullptr);
     bool changed = jar->prune(now);
     char cookies[4096]{};
-    bool explicit_cookie = false;
-    for (int i = 0; i < count; ++i)
-        if (!strcasecmp(headers[i].name, "Cookie")) explicit_cookie = true;
     bool cookie_appended = false;
     if (!explicit_cookie) {
         jar->header(url, cookies, now);
@@ -1134,6 +1146,7 @@ bool install(const char *path, char *error, int capacity) noexcept
         {
             const std::lock_guard<ActivePackage> lock(active_package);
             active_package.forget(dest);
+            temporary_session::clear_plugin(plugin.id);
             return true;
         }
         std::remove(temp);
@@ -1188,7 +1201,9 @@ bool uninstall(const Plugin &plugin, char *error, int capacity) noexcept
     const std::lock_guard<ActivePackage> lock(active_package);
     active_package.forget(plugin.archive);
 #endif
-    return storage::remove_plugin(plugin.id,plugin.archive,error,capacity,ops);
+    const bool removed=storage::remove_plugin(plugin.id,plugin.archive,error,capacity,ops);
+    if(removed)temporary_session::clear_plugin(plugin.id);
+    return removed;
 }
 
 bool open(const Plugin &plugin, const char *url, Page &page, char *error, int capacity) noexcept
@@ -1634,6 +1649,17 @@ bool bridge_selected(const Plugin &plugin) noexcept
             return true;
     return false;
 }
+bool temporary_selected(const Plugin &plugin) noexcept
+{
+    if(!storage::valid_id(plugin.id))return false;
+    Plugin entries[max_installed]{};
+    const int count=catalog(entries);
+    unsigned matches=0;bool exact=false;
+    for(int i=0;i<count;++i)if(!std::strcmp(entries[i].id,plugin.id)){
+        ++matches;exact|=!std::strcmp(entries[i].archive,plugin.archive);
+    }
+    return matches==1&&exact;
+}
 #endif
 }
 CookieBridgeResult cookie_bridge_import(const Plugin &plugin,const char *origin,const char *header,
@@ -1670,6 +1696,43 @@ CookieBridgeResult cookie_bridge_clear(const Plugin &plugin,const char *origin,C
     (void)plugin;(void)origin;return CookieBridgeResult::unavailable;
 #endif
 }
+
+CookieBridgeResult temporary_cookie_bridge_import(const Plugin &plugin,const char *origin,const char *header,
+    std::size_t length,unsigned ttl_seconds,CookieBridgeStatus &status) noexcept
+{
+    status={};
+#ifdef MOVIAN_HAVE_DUKTAPE
+    if(!temporary_selected(plugin))return CookieBridgeResult::unavailable;
+    const std::lock_guard<cookie_bridge::JarLock> lock(cookie_bridge::lock_for(plugin.id));
+    return temporary_session::import(plugin.id,origin,header,length,time(nullptr),monotonic_ms(),ttl_seconds,status);
+#else
+    (void)plugin;(void)origin;(void)header;(void)length;(void)ttl_seconds;return CookieBridgeResult::unavailable;
+#endif
+}
+CookieBridgeResult temporary_cookie_bridge_status(const Plugin &plugin,const char *origin,CookieBridgeStatus &status) noexcept
+{
+    status={};
+#ifdef MOVIAN_HAVE_DUKTAPE
+    if(!temporary_selected(plugin))return CookieBridgeResult::unavailable;
+    const std::lock_guard<cookie_bridge::JarLock> lock(cookie_bridge::lock_for(plugin.id));
+    return temporary_session::inspect(plugin.id,origin,time(nullptr),monotonic_ms(),false,status);
+#else
+    (void)plugin;(void)origin;return CookieBridgeResult::unavailable;
+#endif
+}
+CookieBridgeResult temporary_cookie_bridge_clear(const Plugin &plugin,const char *origin,CookieBridgeStatus &status) noexcept
+{
+    status={};
+#ifdef MOVIAN_HAVE_DUKTAPE
+    if(!temporary_selected(plugin))return CookieBridgeResult::unavailable;
+    const std::lock_guard<cookie_bridge::JarLock> lock(cookie_bridge::lock_for(plugin.id));
+    return temporary_session::inspect(plugin.id,origin,time(nullptr),monotonic_ms(),true,status);
+#else
+    (void)plugin;(void)origin;return CookieBridgeResult::unavailable;
+#endif
+}
+void temporary_cookie_bridge_tick() noexcept { temporary_session::prune(time(nullptr),monotonic_ms()); }
+void temporary_cookie_bridge_clear_all() noexcept { temporary_session::clear_all(); }
 
 bool kinozal_login_origin(char (&origin)[264]) noexcept
 {
@@ -1792,11 +1855,12 @@ bool kinozal_login(const char *origin, const char *username, const char *passwor
     Header headers[4] = {{"Content-Type", "application/x-www-form-urlencoded"},
                          {"Referer", referer}, {"Origin", selected}};
 #ifdef MOVIAN_HAVE_DUKTAPE
-    const int rc = body ? session_request(kinozal_id, url, true, headers, 3, form,
+    const int rc = body ? session_request(kinozal_id,url,true,headers,3,form,
+        static_cast<std::size_t>(out-form),body,limit,response,nullptr,false) : -1;
 #else
-    const int rc = body ? http_request(url, true, headers, 3, form,
+    const int rc = body ? http_request(url,true,headers,3,form,
+        static_cast<std::size_t>(out-form),body,limit,response) : -1;
 #endif
-                                      static_cast<std::size_t>(out - form), body, limit, response) : -1;
     erase(form, sizeof form);
     std::free(body);
     char uid[256]{}, pass[256]{};
@@ -1832,6 +1896,9 @@ bool kinozal_login(const char *origin, const char *username, const char *passwor
 bool kinozal_restore_session(const char *url) noexcept
 {
 #ifdef MOVIAN_HAVE_DUKTAPE
+    // A selected temporary session shadows only its exact HTTPS authority.
+    // Do not read persistent credentials or auto-login while it is active.
+    if(temporary_session::active(kinozal_id,url,time(nullptr),monotonic_ms()))return true;
     char origin[264];
     char host[264];
     const char *path;

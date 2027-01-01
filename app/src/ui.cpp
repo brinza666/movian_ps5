@@ -380,7 +380,7 @@ struct BridgeJob
 {
     pthread_t thread{};
     std::atomic<bool> ready{false};
-    bool busy=false;
+    bool busy=false,temporary=false;
     cookie_bridge_ui::Action action=cookie_bridge_ui::Action::status;
     plugins::Plugin plugin{};
     char origin[272]{};
@@ -411,7 +411,11 @@ void *bridge_worker(void *arg) noexcept
 {
     auto &job=*static_cast<BridgeJob *>(arg);
     using A=cookie_bridge_ui::Action;
-    if(job.action==A::import)
+    if(job.temporary) {
+        if(job.action==A::import)job.result=plugins::temporary_cookie_bridge_import(job.plugin,job.origin,job.header,job.length,job.ttl,job.status);
+        else if(job.action==A::clear)job.result=plugins::temporary_cookie_bridge_clear(job.plugin,job.origin,job.status);
+        else job.result=plugins::temporary_cookie_bridge_status(job.plugin,job.origin,job.status);
+    } else if(job.action==A::import)
         job.result=plugins::cookie_bridge_import(job.plugin,job.origin,job.header,job.length,job.ttl,job.status);
     else if(job.action==A::clear)
         job.result=plugins::cookie_bridge_clear(job.plugin,job.origin,job.status);
@@ -423,9 +427,9 @@ void *bridge_worker(void *arg) noexcept
 }
 bool begin_bridge_job(cookie_bridge_ui::Action action) noexcept
 {
-    if(!plugins::storage::descriptor_ops().writable()) {
+    if(!g_bridge.temporary&&!plugins::storage::descriptor_ops().writable()) {
         g_bridge.erase();g_bridge.confirming=false;g_bridge.status_known=false;
-        screen::notify("Cookie Bridge storage unavailable on this runtime");
+        screen::notify("Persistent Cookie Bridge storage unavailable");
         return false;
     }
     if(g_bridge_job.busy||g_plugin_job.busy||g_artwork_job.busy||!g_bridge.origin[0]) {
@@ -435,7 +439,7 @@ bool begin_bridge_job(cookie_bridge_ui::Action action) noexcept
         return false;
     }
     auto &job=g_bridge_job;
-    job.action=action;job.plugin=g_bridge.plugin;
+    job.action=action;job.plugin=g_bridge.plugin;job.temporary=g_bridge.temporary;
     std::snprintf(job.origin,sizeof job.origin,"%s",g_bridge.origin);
     job.ttl=cookie_bridge_ui::lifetimes[g_bridge.lifetime];
     job.status={};job.length=0;job.ready.store(false);
@@ -464,7 +468,7 @@ bool finish_bridge_job() noexcept
     g_bridge.status_known=job.result==plugins::CookieBridgeResult::ok;
     g_bridge.status=g_bridge.status_known?job.status:plugins::CookieBridgeStatus{};
     g_bridge.erase();
-    screen::notify(bridge_result_message(job.result));
+    screen::notify(job.temporary&&job.result==plugins::CookieBridgeResult::ok?"Temporary session action completed":bridge_result_message(job.result));
     return true;
 }
 bool bridge_available() noexcept
@@ -476,6 +480,7 @@ bool open_cookie_bridge() noexcept
 {
     if(!bridge_available()||g_plugin_job.busy||g_artwork_job.busy||g_bridge_job.busy) return false;
     g_bridge.reset();g_bridge.plugin=*detail_installed();
+    g_bridge.temporary=!plugins::storage::descriptor_ops().writable();
     g_bridge_last_input=screen::now_ms();
     g_overlay=Overlay::cookie_bridge;
     return true;
@@ -494,11 +499,6 @@ void handle_cookie_bridge(unsigned pressed) noexcept
     using A=cookie_bridge_ui::Action;
     using I=cookie_bridge_ui::Input;
     if(g_bridge_job.busy)return; // A confirmed atomic operation cannot be interrupted.
-    if(!plugins::storage::descriptor_ops().writable()) {
-        g_bridge.erase();g_bridge.confirming=false;g_bridge.status_known=false;
-        if(pressed&(pad::circle|pad::options)){g_bridge.reset();g_overlay=Overlay::plugin_details;}
-        return;
-    }
     if(g_bridge.confirming) {
         if(pressed&(pad::circle|pad::options|pad::left)) {
             g_bridge.confirming=false;g_bridge.erase();return;
@@ -4927,26 +4927,24 @@ void draw_plugin_details(screen::Canvas &c) noexcept
 
 void draw_cookie_bridge(screen::Canvas &c) noexcept
 {
-    reference_browser_header(c,"Cookie Bridge","Local only · use your own authorized session");
+    reference_browser_header(c,g_bridge.temporary?"Temporary Cookie Bridge":"Cookie Bridge",
+        g_bridge.temporary?"Memory only · not remembered after restart · authorized session only":
+                           "Local only · use your own authorized session");
     char shown[192];
     c.text(96.f,230.f,fit(g_bridge.plugin.title,1720,shown,sizeof shown,font::medium,32),
            font::medium,32,Color::text);
-    if(!plugins::storage::descriptor_ops().writable()) {
-        c.text(96.f,340.f,"Private session storage unavailable on this title runtime",font::medium,30,Color::text);
-        c.text(96.f,402.f,"No session was read, imported or cleared.",font::regular,25,Color::muted);
-        c.text(96.f,463.f,"Cookie Bridge requires verified descriptor support.",font::regular,25,Color::muted);
-        c.text(96.f,1028.f,"Circle  Back",font::regular,22,Color::muted);
-        return;
-    }
     if(g_bridge_job.busy) {
-        c.text(96.f,340.f,"Working with private session storage…",font::medium,30,Color::text);
+        c.text(96.f,340.f,g_bridge.temporary?"Working with temporary session…":"Working with private session storage…",font::medium,30,Color::text);
         c.text(96.f,400.f,"Wait for the confirmed operation to finish.",font::regular,25,Color::muted);
         return;
     }
     if(g_bridge.confirming) {
-        c.text(96.f,340.f,g_bridge.action==cookie_bridge_ui::Action::import?
-               "Replace all stored cookies for this exact HTTPS origin?":"Clear all stored cookies for this exact HTTPS origin?",
-               font::medium,30,Color::text);
+        const bool importing=g_bridge.action==cookie_bridge_ui::Action::import;
+        const char *question=g_bridge.temporary?
+            (importing?"Use this temporary session for this plugin and exact HTTPS origin?":
+                       "Clear only the temporary session for this origin?"):
+            (importing?"Replace all stored cookies for this exact HTTPS origin?":"Clear all stored cookies for this exact HTTPS origin?");
+        c.text(96.f,340.f,question,font::medium,30,Color::text);
         // Confirm the entire exact origin; never ellipsize an authorization scope.
         const float origin_width=screen::Canvas::text_width(g_bridge.origin,font::regular,28);
         const int origin_px=origin_width>1720.f?std::max(16,static_cast<int>(28.f*1720.f/origin_width)):28;
@@ -4956,16 +4954,26 @@ void draw_cookie_bridge(screen::Canvas &c) noexcept
                                     g_bridge.length,cookie_bridge_ui::lifetime_labels[g_bridge.lifetime]);
             c.text(96.f,475.f,info,font::regular,26,Color::muted);
         }
-        c.text(96.f,565.f,"Cross confirm    Circle discard",font::medium,30,Color::text);
+        if(g_bridge.temporary)c.text(96.f,530.f,"Memory only. Existing stored session is not changed by this action.",
+                                     font::regular,25,Color::muted);
+        c.text(96.f,600.f,"Cross confirm    Circle discard",font::medium,30,Color::text);
         return;
     }
     const char *labels[]{"Exact HTTPS origin","Lifetime","Add masked pair","Append masked chunk",
-                         "Discard staged input","Check stored session","Import / replace","Clear selected origin"};
+                         "Discard staged input",g_bridge.temporary?"Check temporary session":"Check stored session",
+                         g_bridge.temporary?"Use temporary session":"Import / replace",
+                         g_bridge.temporary?"Clear temporary only":"Clear selected origin"};
     char staged[64],status[128];
     snprintf(staged,sizeof staged,"%zu staged bytes",g_bridge.length);
     if(g_bridge.status_known) {
         const auto remaining=g_bridge.status.earliest_expiry-time(nullptr);
-        if(g_bridge.status.count)
+        if(g_bridge.temporary) {
+            const auto left=g_bridge.status.temporary_expires-time(nullptr);
+            if(g_bridge.status.temporary_active&&left>0)
+                snprintf(status,sizeof status,"%u temporary · session ends in %lld min",g_bridge.status.count,
+                         static_cast<long long>(left/60));
+            else copy_text(status,sizeof status,"No active temporary session");
+        } else if(g_bridge.status.count)
             snprintf(status,sizeof status,"%u stored · earliest expiry in %lld min",g_bridge.status.count,
                      static_cast<long long>(std::max<std::int64_t>(0,remaining)/60));
         else copy_text(status,sizeof status,"0 stored");
@@ -4981,7 +4989,8 @@ void draw_cookie_bridge(screen::Canvas &c) noexcept
     }
     c.text(96.f,923.f,"For a long pair, append masked chunks of at most 119 characters. No value is shown.",
            font::regular,23,Color::muted);
-    c.text(96.f,960.f,"Stored count is not proof of login. Cookies use the selected origin and finite lifetime.",
+    c.text(96.f,960.f,g_bridge.temporary?"Temporary count is not proof of login. Stored sessions are not changed.":
+           "Stored count is not proof of login. Cookies use the selected origin and finite lifetime.",
            font::regular,23,Color::muted);
 }
 
@@ -5072,6 +5081,7 @@ void advance_quit() noexcept
     if (!plugin_done || !artwork_done || !inspection_done || !torrent_done ||
         !network_done || !keyboard_done || !bridge_done) return;
     clear_login(g_plugin_job);
+    plugins::temporary_cookie_bridge_clear_all();
     g_bridge.reset();plugins::cookie_bridge::wipe(g_bridge_job.header,sizeof g_bridge_job.header);g_bridge_job.length=0;
     if(g_overlay==Overlay::cookie_bridge)g_overlay=Overlay::plugin_details;
     image::unload(g_artwork_job.result);
@@ -6007,6 +6017,7 @@ bool update_local() noexcept
 
 bool update() noexcept
 {
+    plugins::temporary_cookie_bridge_tick();
     if (g_quit != QuitState::idle) {
         advance_quit();
         if (g_quit == QuitState::requested && g_property_server.port()) g_property_server.stop();
