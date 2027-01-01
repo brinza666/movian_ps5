@@ -20,6 +20,7 @@
 #include "pad.hpp"
 #include "paths.hpp"
 #include "settings.hpp"
+#include "ui_reference_player.hpp"
 
 #include <algorithm>
 #include <atomic>
@@ -467,8 +468,9 @@ bool open(const char *path, char *why, int why_cap, bool from_start,
         close();
         return false;
     }
-    std::memset(pixels, 0, static_cast<std::size_t>(g_src_w) * static_cast<std::size_t>(g_src_h) *
-                               sizeof(std::uint32_t));
+    // PL_MPEG leaves alpha untouched; the compositor expects opaque decoded video.
+    std::fill_n(pixels, static_cast<std::size_t>(g_src_w) * static_cast<std::size_t>(g_src_h),
+                UINT32_C(0xff000000));
     g_picture.w = g_src_w;
     g_picture.h = g_src_h;
     g_picture.pixels = pixels;
@@ -984,11 +986,28 @@ void draw(screen::Canvas &c) noexcept
     const double fraction = g_duration > 0 && std::isfinite(shown) ?
                             std::clamp(shown / g_duration, 0.0, 1.0) : 0.0;
     const int filled = static_cast<int>(bar_w * fraction);
-    c.rect(0, bar_y - 68, screen::width, screen::height - bar_y + 68, Color::surface, 235);
     char badge[64];
     std::snprintf(badge, sizeof badge, "%s %s  %dx%d",
                   g_use_ffmpeg ? avdec::mode() : "SW", g_use_ffmpeg ? avdec::codec_name() : "MPEG-1",
                   g_src_w, g_src_h);
+    const char *hint = g_torrent_error ? "Torrent interrupted" : g_ended ? "Playback ended" :
+        g_scrubbing ? "Left / Right adjust    Cross seek    Circle cancel" :
+        transport ? "Up seek bar    Cross select    Circle hide" :
+        g_paused ? "Paused    Cross resume    Triangle controls" :
+        "Cross pause    Triangle controls    Options sidebar    Circle back";
+    char elapsed[16], total[16];
+    format_time(elapsed,sizeof elapsed,shown);
+    format_time(total,sizeof total,g_duration);
+    if(g_duration<=0) copy_text(total,sizeof total,"--:--");
+    if(settings::get().reference_home)
+    {
+        static_assert(static_cast<int>(Control::settings)+1==std::size(control_labels));
+        osd_style::draw(c,{g_title,badge,elapsed,total,hint,fraction,g_control,transport,g_scrubbing,
+                          playing(),controls_or_status||settings::get().banner_title,g_duration>0},
+                        control_labels,std::size(control_labels),default_control);
+        return;
+    }
+    c.rect(0, bar_y - 68, screen::width, screen::height - bar_y + 68, Color::surface, 235);
     const float badge_x = 1860.f - screen::Canvas::text_width(badge, font::mono_medium, 18);
     if (controls_or_status || settings::get().banner_title) {
         c.clip(60, bar_y - 68, static_cast<int>(badge_x) - 96, 65);
@@ -1001,11 +1020,6 @@ void draw(screen::Canvas &c) noexcept
     if (filled > 0)
         c.round_rect(bar_x, bar_y, filled, 6, 3, Color::accent);
     c.round_rect(bar_x + filled - 7, bar_y - 4, 14, 14, 7, g_scrubbing ? Color::accent : Color::text);
-    char elapsed[16], total[16];
-    format_time(elapsed, sizeof elapsed, shown);
-    format_time(total, sizeof total, g_duration);
-    if (g_duration <= 0)
-        copy_text(total, sizeof total, "--:--");
     c.text(60.f, bar_y + 43.f, elapsed, font::mono_medium, 19, Color::text);
     c.text(1860.f - screen::Canvas::text_width(total, font::mono_medium, 19),
            bar_y + 43.f, total, font::mono_medium, 19, Color::text);
@@ -1023,11 +1037,6 @@ void draw(screen::Canvas &c) noexcept
                    977.f, label, font::medium, 20, focused ? Color::text : Color::muted);
         }
     }
-    const char *hint = g_torrent_error ? "Torrent interrupted" : g_ended ? "Playback ended" :
-        g_scrubbing ? "Left / Right adjust    Cross seek    Circle cancel" :
-        transport ? "Up seek bar    Cross select    Circle hide" :
-        g_paused ? "Paused    Cross resume    Triangle controls" :
-        "Cross pause    Triangle controls    Options sidebar    Circle back";
     const float hint_x = 960.f - screen::Canvas::text_width(hint, font::regular, 18) / 2.f;
     c.text(hint_x, transport ? 1044.f : 1051.f, hint, font::regular, 18, Color::muted);
 }
