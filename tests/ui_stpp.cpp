@@ -256,6 +256,14 @@ int main(int argc,char **argv) {
         assert(player::time()>0.4&&player::duration()>8.0);
         capture("media-playback.ppm");
         player::close();button(pad::circle);assert(g_depth==0);
+        const auto descriptor=testfs::path(folder)/"QA.torrent";
+        std::ofstream(descriptor)<<"synthetic metadata";
+        testfs::create_symlink(testfs::absolute(descriptor),testfs::path(folder)/"Linked.torrent");
+        assert(fs::media_file_accessible(descriptor.c_str(),nullptr));
+        assert(!fs::media_file_accessible((testfs::path(folder)/"Linked.torrent").c_str(),nullptr));
+        g_stack[0].selected=row(folder.c_str());button(pad::cross);pump();
+        assert(g_row_count==2&&row(descriptor.c_str())>=0);
+        button(pad::circle);assert(g_depth==0);
         g_stack[0].selected=row(media_paths::title_media);button(pad::cross);pump();
         assert(strstr(g_rows[0].title,"Folder opened"));capture("media-empty.ppm");
         button(pad::circle);g_stack[0].selected=row("usb0");button(pad::cross);pump();

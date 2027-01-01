@@ -134,6 +134,8 @@ Kind classify_name(const char *name, bool is_dir) noexcept
         return Kind::directory;
     if (!name)
         return Kind::other;
+    if (ends_with_ci(name, ".torrent"))
+        return Kind::torrent;
     if (ends_with_ci(name, ".zip"))
         return Kind::package;
 
@@ -191,7 +193,7 @@ bool media_directory_accessible(const char *path,int *err) noexcept {
 bool media_file_accessible(const char *path,int *err) noexcept {
     if(!path){if(err)*err=EINVAL;return false;}
     const auto k=classify_name(path,false);
-    if(k!=Kind::video&&k!=Kind::audio){if(err)*err=EINVAL;return false;}
+    if(k!=Kind::video&&k!=Kind::audio&&k!=Kind::torrent){if(err)*err=EINVAL;return false;}
     const int fd=media_open_checked(path,false);
     if(err)*err=fd<0?errno:0;
     if(fd<0)return false;
@@ -250,7 +252,7 @@ static int list_directory_impl(const char *path, Entry *out, int cap, int *count
             if(type!=DT_DIR&&type!=DT_REG&&type!=DT_UNKNOWN)return;
             int item=-1;
             if(type==DT_DIR||type==DT_UNKNOWN){item=media_open_checked(entry.path,true);is_dir=item>=0;}
-            if(item<0&&type!=DT_DIR&&(file_kind==Kind::video||file_kind==Kind::audio))
+            if(item<0&&type!=DT_DIR&&(file_kind==Kind::video||file_kind==Kind::audio||file_kind==Kind::torrent))
                 item=media_open_checked(entry.path,false);
             if(item<0)return;
             have_stat=fstat(item,&st)==0;

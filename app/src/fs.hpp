@@ -23,6 +23,7 @@ enum class Kind : unsigned char
     audio,
     package,
     other,
+    torrent,
 };
 
 struct Entry

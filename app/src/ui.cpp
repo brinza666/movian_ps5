@@ -861,11 +861,16 @@ bool play_path(const char *path, const char *title, bool from_start,
     if (!path || !path[0])
         return false;
     const char *extension = std::strrchr(path, '.');
-    if (!stream && extension && !strcasecmp(extension, ".torrent"))
-        return open_torrent_descriptor(path);
+    const bool local_media=g_place==Place::videos&&g_stack[g_depth].media_only&&media_paths::allowed(path)&&!stream;
+    if (!stream && extension && !strcasecmp(extension, ".torrent")) {
+        if(local_media&&!fs::media_file_accessible(path,nullptr)) {
+            screen::notify("Torrent descriptor unavailable or not permitted");
+            return false;
+        }
+        return open_torrent_descriptor(path); // Parse only; user selects a file to start playback.
+    }
     char why[128];
     const player::Kind pk = player::classify(path);
-    const bool local_media=g_place==Place::videos&&g_stack[g_depth].media_only&&media_paths::allowed(path)&&!stream;
     if(pk==player::Kind::mpeg1||pk==player::Kind::ffmpeg) {
         if(local_media) {
             int error=0;
@@ -1347,6 +1352,8 @@ const char *kind_label(fs::Kind k) noexcept
         return "video";
     case fs::Kind::audio:
         return "audio";
+    case fs::Kind::torrent:
+        return "torrent descriptor";
     case fs::Kind::package:
         return "plugin ZIP";
     default:
@@ -1430,7 +1437,9 @@ void add_file_row(const fs::Entry &e) noexcept
     char when[16];
     format_bytes(bytes, sizeof bytes, e.size);
     format_mtime(when, sizeof when, e.mtime);
-    if (pk == player::Kind::mpeg1)
+    if(e.kind==fs::Kind::torrent)
+        snprintf(r.detail,sizeof r.detail,"Torrent descriptor  %s  %s",bytes,when);
+    else if (pk == player::Kind::mpeg1)
         snprintf(r.detail, sizeof r.detail, "MPEG-1  %s  %s", bytes, when);
     else if (pk == player::Kind::ffmpeg)
         snprintf(r.detail, sizeof r.detail, "FFmpeg/HW  %s  %s", bytes, when);
@@ -1521,7 +1530,7 @@ void load_directory(const char *path) noexcept
     }
     if (g_row_count == 0)
         add_message_row(media_only?(g_truncated?"Folder opened — scan limited":"Folder opened — no visible media"):"No video or audio files here",
-                        media_only?"No readable audio/video or subfolders were listed.":"Copy a clip into this folder over FTP while Movian is closed.");
+                        media_only?"No readable audio/video, torrent descriptors or subfolders were listed.":"Copy a clip into this folder over FTP while Movian is closed.");
     if (g_truncated > 0)
     {
         char extra[96];

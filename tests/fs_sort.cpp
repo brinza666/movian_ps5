@@ -45,5 +45,10 @@ int main()
     assert(!std::strcmp(items[1].name,"Beta.mp4"));
     assert(list_directory("media", items, 8, &count, &err, false, SortOrder::oldest, true, nullptr, true) == 0);
     assert(!std::strcmp(items[1].name,"Theatre.mp4")); // dates take precedence
+    std::ofstream("media/QA.TORRENT") << "synthetic descriptor";
+    assert(classify_name("QA.TORRENT",false)==Kind::torrent);
+    assert(list_directory("media",items,8,&count,&err,false,SortOrder::filename,true)==0);
+    bool found=false;for(int i=0;i<count;++i)if(items[i].kind==Kind::torrent&&!strcmp(items[i].name,"QA.TORRENT"))found=true;
+    assert(found);
     puts("Filename article sorting: default, opt-in, deterministic ties, bounded selection, dates and paths passed");
 }
