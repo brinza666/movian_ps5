@@ -81,3 +81,5 @@ and optional actual Duktape/miniz synthetic ZIP regression verify typed
 callbacks, writes, reopen/replay and plugin isolation. This is a global
 setting compatibility slice, not a native GLW slider or returned property
 handle, nor evidence that a specific provider plugin now works.
+
+- [Cookie Bridge](COOKIE_BRIDGE.md): local scoped session import with masked staging and explicit confirmation.

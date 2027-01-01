@@ -33,6 +33,7 @@
 #include "ui_reference_settings.hpp"
 #include "ui_reference_browser.hpp"
 #include "ui_reference_dialog.hpp"
+#include "ui_cookie_bridge.hpp"
 #include "torrent.hpp"
 #include "stpp.hpp"
 #include "title_access.hpp"
@@ -179,6 +180,7 @@ enum class Overlay
     resume_prompt,
     sidebar,
     plugin_details,
+    cookie_bridge,
     browser_choice,
     menu_info,
     home_network,
@@ -370,6 +372,153 @@ char g_plugin_search_route[1024]{};
 enum class LoginInput { none, username, password };
 LoginInput g_login_input = LoginInput::none;
 char g_login_origin[264]{};
+
+cookie_bridge_ui::Draft g_bridge;
+std::uint64_t g_bridge_last_input=0;
+constexpr std::uint64_t bridge_idle_ms=5*60*1000;
+struct BridgeJob
+{
+    pthread_t thread{};
+    std::atomic<bool> ready{false};
+    bool busy=false;
+    cookie_bridge_ui::Action action=cookie_bridge_ui::Action::status;
+    plugins::Plugin plugin{};
+    char origin[272]{};
+    char header[plugins::cookie_bridge::max_header+1]{};
+    std::size_t length=0;
+    unsigned ttl=0;
+    plugins::CookieBridgeResult result=plugins::CookieBridgeResult::unavailable;
+    plugins::CookieBridgeStatus status{};
+};
+BridgeJob g_bridge_job;
+
+bool bridge_private() noexcept
+{
+    return g_overlay==Overlay::cookie_bridge || g_bridge.input!=cookie_bridge_ui::Input::none || g_bridge_job.busy;
+}
+const char *bridge_result_message(plugins::CookieBridgeResult result) noexcept
+{
+    using R=plugins::CookieBridgeResult;
+    switch(result) {
+    case R::ok:return "Cookie Bridge completed";
+    case R::invalid_input:return "Invalid origin or Cookie header. No changes made.";
+    case R::unavailable:return "Selected plugin unavailable";
+    case R::capacity:return "Cookie limit exceeded. No changes made.";
+    default:return "Private session storage unavailable. No changes made.";
+    }
+}
+void *bridge_worker(void *arg) noexcept
+{
+    auto &job=*static_cast<BridgeJob *>(arg);
+    using A=cookie_bridge_ui::Action;
+    if(job.action==A::import)
+        job.result=plugins::cookie_bridge_import(job.plugin,job.origin,job.header,job.length,job.ttl,job.status);
+    else if(job.action==A::clear)
+        job.result=plugins::cookie_bridge_clear(job.plugin,job.origin,job.status);
+    else job.result=plugins::cookie_bridge_status(job.plugin,job.origin,job.status);
+    plugins::cookie_bridge::wipe(job.header,sizeof job.header);
+    job.length=0;
+    job.ready.store(true,std::memory_order_release);
+    return nullptr;
+}
+bool begin_bridge_job(cookie_bridge_ui::Action action) noexcept
+{
+    if(g_bridge_job.busy||g_plugin_job.busy||g_artwork_job.busy||!g_bridge.origin[0]) {
+        g_bridge.erase();
+        g_bridge.confirming=false;
+        screen::notify("Wait for plugin activity and choose an HTTPS origin");
+        return false;
+    }
+    auto &job=g_bridge_job;
+    job.action=action;job.plugin=g_bridge.plugin;
+    std::snprintf(job.origin,sizeof job.origin,"%s",g_bridge.origin);
+    job.ttl=cookie_bridge_ui::lifetimes[g_bridge.lifetime];
+    job.status={};job.length=0;job.ready.store(false);
+    if(action==cookie_bridge_ui::Action::import) {
+        job.length=g_bridge.length;
+        std::memcpy(job.header,g_bridge.header,job.length);
+    }
+    g_bridge.erase();g_bridge.confirming=false;g_bridge.status_known=false;
+    job.busy=true;
+    if(!pthread_create(&job.thread,nullptr,bridge_worker,&job)) return true;
+    job.busy=false;plugins::cookie_bridge::wipe(job.header,sizeof job.header);job.length=0;
+    screen::notify("Cookie Bridge worker unavailable");return false;
+}
+bool finish_bridge_job() noexcept
+{
+    auto &job=g_bridge_job;
+    if(!job.busy||!job.ready.load(std::memory_order_acquire))return false;
+    pthread_join(job.thread,nullptr);job.busy=false;
+    g_bridge.status_known=job.result==plugins::CookieBridgeResult::ok;
+    g_bridge.status=g_bridge.status_known?job.status:plugins::CookieBridgeStatus{};
+    g_bridge.erase();
+    screen::notify(bridge_result_message(job.result));
+    return true;
+}
+bool bridge_available() noexcept
+{
+    const auto *selected=detail_installed();
+    return g_plugin_detail!=PluginDetail::local&&selected&&plugins::storage::valid_id(selected->id);
+}
+bool open_cookie_bridge() noexcept
+{
+    if(!bridge_available()||g_plugin_job.busy||g_artwork_job.busy||g_bridge_job.busy) return false;
+    g_bridge.reset();g_bridge.plugin=*detail_installed();
+    g_bridge_last_input=screen::now_ms();
+    g_overlay=Overlay::cookie_bridge;
+    return true;
+}
+void bridge_input(cookie_bridge_ui::Input field) noexcept
+{
+    using I=cookie_bridge_ui::Input;
+    if(field!=I::origin&&!g_bridge.origin[0]) {screen::notify("Set the exact HTTPS origin first");return;}
+    const char *title=field==I::origin?"Exact HTTPS origin":field==I::pair?"Add cookie pair (masked)":"Append cookie chunk (masked)";
+    const char *placeholder=field==I::origin?"https://example.com":"Enter fewer than 120 characters";
+    if(keyboard::open(title,placeholder,"",keyboard::max_length,field!=I::origin))g_bridge.input=field;
+    else {g_bridge.erase();screen::notify("Keyboard unavailable; staged cookies discarded");}
+}
+void handle_cookie_bridge(unsigned pressed) noexcept
+{
+    using A=cookie_bridge_ui::Action;
+    using I=cookie_bridge_ui::Input;
+    if(g_bridge_job.busy)return; // A confirmed atomic operation cannot be interrupted.
+    if(g_bridge.confirming) {
+        if(pressed&(pad::circle|pad::options|pad::left)) {
+            g_bridge.confirming=false;g_bridge.erase();return;
+        }
+        if(pressed&pad::cross)begin_bridge_job(g_bridge.action);
+        return;
+    }
+    if(pressed&(pad::circle|pad::options)) {
+        g_bridge.reset();g_overlay=Overlay::plugin_details;return;
+    }
+    if(pressed&pad::up)g_bridge.selection=std::max(0,g_bridge.selection-1);
+    else if(pressed&pad::down)g_bridge.selection=std::min(7,g_bridge.selection+1);
+    else if(g_bridge.selection==1&&(pressed&(pad::left|pad::right|pad::cross))) {
+        const int direction=pressed&pad::left?-1:1;
+        g_bridge.lifetime=(g_bridge.lifetime+direction+3)%3;
+    } else if(pressed&pad::cross) {
+        switch(g_bridge.selection) {
+        case 0:bridge_input(I::origin);break;
+        case 2:bridge_input(I::pair);break;
+        case 3:bridge_input(I::chunk);break;
+        case 4:g_bridge.erase();break;
+        case 5:begin_bridge_job(A::status);break;
+        case 6: {
+            plugins::cookie_bridge::SecretJar incoming;
+            const auto checked=plugins::cookie_bridge::parse(g_bridge.origin,g_bridge.header,g_bridge.length,
+                time(nullptr),cookie_bridge_ui::lifetimes[g_bridge.lifetime],incoming.jar);
+            if(checked!=plugins::CookieBridgeResult::ok) {
+                g_bridge.erase();screen::notify(bridge_result_message(checked));break;
+            }
+            g_bridge.action=A::import;g_bridge.confirming=true;break;
+        }
+        case 7:
+            if(!g_bridge.origin[0]){screen::notify("Set the exact HTTPS origin first");break;}
+            g_bridge.erase();g_bridge.action=A::clear;g_bridge.confirming=true;break;
+        }
+    }
+}
 
 void clear_login(PluginJob &job) noexcept
 {
@@ -1760,8 +1909,11 @@ void draw_footer(screen::Canvas &c) noexcept
                                  ? "D-pad select / change server    Cross edit / open    Circle back"
                            : g_overlay == Overlay::network_login
                                  ? "D-pad select    Cross edit / confirm    Circle cancel"
+                           : g_overlay == Overlay::cookie_bridge
+                                 ? "Local controller only    Cross select    Circle cancel"
                            : g_overlay == Overlay::plugin_details
-                                 ? (plugin_detail_actions().empty() ? "Circle close" : "Cross action    Circle close")
+                                 ? (bridge_available() ? "Cross action    Square Cookie Bridge (local)    Circle close" :
+                                        plugin_detail_actions().empty() ? "Circle close" : "Cross action    Circle close")
                            : g_overlay == Overlay::item
                                  ? "Cross action    Circle close"
                                  : g_place == Place::videos
@@ -4756,6 +4908,59 @@ void draw_plugin_details(screen::Canvas &c) noexcept
     c.text(58.f,1028.f,"Circle  Back",font::regular,22,Color::muted);
 }
 
+void draw_cookie_bridge(screen::Canvas &c) noexcept
+{
+    reference_browser_header(c,"Cookie Bridge","Local only · use your own authorized session");
+    char shown[192];
+    c.text(96.f,230.f,fit(g_bridge.plugin.title,1720,shown,sizeof shown,font::medium,32),
+           font::medium,32,Color::text);
+    if(g_bridge_job.busy) {
+        c.text(96.f,340.f,"Working with private session storage…",font::medium,30,Color::text);
+        c.text(96.f,400.f,"Wait for the confirmed operation to finish.",font::regular,25,Color::muted);
+        return;
+    }
+    if(g_bridge.confirming) {
+        c.text(96.f,340.f,g_bridge.action==cookie_bridge_ui::Action::import?
+               "Replace all stored cookies for this exact HTTPS origin?":"Clear all stored cookies for this exact HTTPS origin?",
+               font::medium,30,Color::text);
+        // Confirm the entire exact origin; never ellipsize an authorization scope.
+        const float origin_width=screen::Canvas::text_width(g_bridge.origin,font::regular,28);
+        const int origin_px=origin_width>1720.f?std::max(16,static_cast<int>(28.f*1720.f/origin_width)):28;
+        c.text(96.f,410.f,g_bridge.origin,font::regular,origin_px,Color::text);
+        if(g_bridge.action==cookie_bridge_ui::Action::import) {
+            char info[96];snprintf(info,sizeof info,"%zu staged bytes · lifetime %s · root path /",
+                                    g_bridge.length,cookie_bridge_ui::lifetime_labels[g_bridge.lifetime]);
+            c.text(96.f,475.f,info,font::regular,26,Color::muted);
+        }
+        c.text(96.f,565.f,"Cross confirm    Circle discard",font::medium,30,Color::text);
+        return;
+    }
+    const char *labels[]{"Exact HTTPS origin","Lifetime","Add masked pair","Append masked chunk",
+                         "Discard staged input","Check stored session","Import / replace","Clear selected origin"};
+    char staged[64],status[128];
+    snprintf(staged,sizeof staged,"%zu staged bytes",g_bridge.length);
+    if(g_bridge.status_known) {
+        const auto remaining=g_bridge.status.earliest_expiry-time(nullptr);
+        if(g_bridge.status.count)
+            snprintf(status,sizeof status,"%u stored · earliest expiry in %lld min",g_bridge.status.count,
+                     static_cast<long long>(std::max<std::int64_t>(0,remaining)/60));
+        else copy_text(status,sizeof status,"0 stored");
+    } else copy_text(status,sizeof status,"Not checked");
+    const char *values[]{g_bridge.origin[0]?g_bridge.origin:"Not set",cookie_bridge_ui::lifetime_labels[g_bridge.lifetime],
+                        staged,staged,"",status,"",""};
+    for(int i=0;i<8;++i) {
+        const int y=265+i*76;
+        browser_style::row(c,96,y,1728,74,g_bridge.selection==i);
+        c.text(126.f,y+48.f,labels[i],font::medium,30,home_style::ink);
+        const auto *v=fit(values[i],920,shown,sizeof shown,font::regular,25);
+        c.text(1790-screen::Canvas::text_width(v,font::regular,25),y+48.f,v,font::regular,25,home_style::ink);
+    }
+    c.text(96.f,923.f,"For a long pair, append masked chunks of at most 119 characters. No value is shown.",
+           font::regular,23,Color::muted);
+    c.text(96.f,960.f,"Stored count is not proof of login. Cookies use the selected origin and finite lifetime.",
+           font::regular,23,Color::muted);
+}
+
 void draw_browser_choices(screen::Canvas &c) noexcept
 {
     const auto &entry = g_sidebar_visible[g_sidebar_row];
@@ -4813,6 +5018,7 @@ void request_quit() noexcept
     g_torrent_job.cancel.store(true, std::memory_order_release);
     g_plugin_job.dismissed = true;
     g_file_inspection.dismissed = true;
+    g_bridge.erase();
     // close() persists playback resume and releases the decoder's cache reader.
     player::close();
     network::begin_shutdown();
@@ -4832,6 +5038,7 @@ void advance_quit() noexcept
     // another completed worker. Do not apply results or start replacement jobs.
     const bool plugin_done = join_ready(g_plugin_job);
     const bool artwork_done = join_ready(g_artwork_job);
+    const bool bridge_done = join_ready(g_bridge_job);
     const bool inspection_done = join_ready(g_file_inspection);
     const bool torrent_done = join_ready(g_torrent_job);
     const bool network_done = network::is_quiescent();
@@ -4839,8 +5046,10 @@ void advance_quit() noexcept
     // result without launching a login, network request or plugin callback.
     const bool keyboard_done = keyboard::poll() != keyboard::State::open;
     if (!plugin_done || !artwork_done || !inspection_done || !torrent_done ||
-        !network_done || !keyboard_done) return;
+        !network_done || !keyboard_done || !bridge_done) return;
     clear_login(g_plugin_job);
+    g_bridge.reset();plugins::cookie_bridge::wipe(g_bridge_job.header,sizeof g_bridge_job.header);g_bridge_job.length=0;
+    if(g_overlay==Overlay::cookie_bridge)g_overlay=Overlay::plugin_details;
     image::unload(g_artwork_job.result);
     g_torrent_job.stream.reset();
     keyboard::clear();
@@ -5401,6 +5610,49 @@ bool update_local() noexcept
     const bool page_ready = finish_plugin_page() || file_ready;
     const bool torrent_ready = finish_torrent_download();
     update_seeded_diagnostics();
+    if(bridge_private()) {
+        g_remote_pressed=0;
+        if(finish_bridge_job()) {g_bridge_last_input=screen::now_ms();return true;}
+        if(g_bridge.input!=cookie_bridge_ui::Input::none) {
+            const auto state=keyboard::poll();
+            if(state==keyboard::State::open) {
+                // Never clear a system-owned IME buffer while the dialog is open.
+                // Discard the draft immediately on timeout and reject the eventual result.
+                if(screen::now_ms()-g_bridge_last_input>=bridge_idle_ms)g_bridge.erase();
+                return true;
+            }
+            const auto field=g_bridge.input;g_bridge.input=cookie_bridge_ui::Input::none;
+            bool accepted=false;
+            if(state==keyboard::State::accepted && screen::now_ms()-g_bridge_last_input<bridge_idle_ms) {
+                accepted=field==cookie_bridge_ui::Input::origin?g_bridge.set_origin(keyboard::text()):
+                         g_bridge.stage(keyboard::text(),field==cookie_bridge_ui::Input::pair);
+                if(!accepted&&field==cookie_bridge_ui::Input::origin) {
+                    g_bridge.origin[0]=0;g_bridge.status_known=false;g_bridge.status={};
+                }
+            }
+            keyboard::clear();g_bridge_last_input=screen::now_ms();
+            if(!accepted) {
+                g_bridge.erase();
+                screen::notify("Entry cancelled, expired or invalid; staged cookies discarded");
+            }
+            return true;
+        }
+        if(g_overlay==Overlay::cookie_bridge) {
+            bool redraw=false;
+            if(!g_bridge_job.busy&&g_bridge.length&&screen::now_ms()-g_bridge_last_input>=bridge_idle_ms) {
+                g_bridge.erase();g_bridge.confirming=false;redraw=true;
+                screen::notify("Cookie Bridge timed out; staged cookies discarded");
+            }
+            const unsigned local=pad::poll();
+            if(local) {
+                g_bridge_last_input=screen::now_ms();
+                handle_cookie_bridge(local);
+                redraw=true;
+            }
+            return redraw;
+        }
+        return false;
+    }
     if(g_network_keyboard>=0) {
         const auto state=keyboard::poll();
         if(state==keyboard::State::open) return (player::active() && player::tick()) || page_ready || torrent_ready;
@@ -5569,7 +5821,13 @@ bool update_local() noexcept
             g_plugin_text_key[0] = 0;
         return true;
     }
-    const unsigned pressed = pad::poll() | std::exchange(g_remote_pressed,0u);
+    const unsigned local_pressed=pad::poll();
+    if(g_overlay==Overlay::plugin_details&&(local_pressed&pad::square)) {
+        g_remote_pressed=0;
+        if(!open_cookie_bridge())screen::notify("Cookie Bridge unavailable for this plugin or while busy");
+        return true;
+    }
+    const unsigned pressed = local_pressed | std::exchange(g_remote_pressed,0u);
     bool dirty = update_plugin_artwork(pressed) || page_ready || torrent_ready || pressed != 0;
     if (g_file_inspection.busy && !g_file_inspection.dismissed) {
         if (pressed & pad::circle) {
@@ -5860,6 +6118,8 @@ void draw(screen::Canvas &canvas) noexcept
                          {g_sidebar_visible, static_cast<std::size_t>(g_sidebar_count)}, g_sidebar_row);
     else if (g_overlay == Overlay::plugin_details)
         draw_plugin_details(canvas);
+    else if (g_overlay == Overlay::cookie_bridge)
+        draw_cookie_bridge(canvas);
     else if (g_overlay == Overlay::browser_choice)
         draw_browser_choices(canvas);
     else if (g_overlay == Overlay::menu_info)

@@ -24,6 +24,7 @@ endef
 
 $(eval $(call program,listener-ports,tests/listener_ports.cpp app/src/network.cpp app/src/network_ftp_server.cpp app/src/fs.cpp app/src/diagnostics.cpp,$(host) -pthread))
 $(eval $(call program,plugin-uninstall,tests/plugin_uninstall.cpp,$(host)))
+$(eval $(call program,cookie-bridge,tests/plugin_cookie_bridge.cpp,$(host) -pthread))
 $(eval $(call program,profile-reset,app/src/profile_reset.cpp app/src/title_access_io.cpp app/src/fs.cpp tests/profile_reset.cpp,$(host)))
 $(eval $(call program,stpp-server,tests/stpp_server.cpp app/src/stpp.cpp,-pthread -DMOVIAN_STPP_TEST,$(crypto)))
 $(eval $(call program,input-file,tests/input_file.cpp,-DMOVIAN_HAVE_SMB2))

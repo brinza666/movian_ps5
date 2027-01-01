@@ -5,6 +5,7 @@
 #include "fs.hpp"
 #include "plugin_http.hpp"
 #include "plugin_cookies.hpp"
+#include "plugin_cookie_bridge.hpp"
 #include "plugin_keyring.hpp"
 #include "torrent.hpp"
 #include "input_file.hpp"
@@ -669,6 +670,9 @@ int session_request(const char *id, const char *url, bool post, Header *headers,
         if (cookie_sent) *cookie_sent = 0;
         return http_request(url, post, headers, count, payload, length, body, capacity, response);
     }
+    // Serialize the session transaction with local Cookie Bridge worker
+    // mutations. Never call bridge functions on the drawing/input thread.
+    const std::lock_guard<std::mutex> cookie_guard(cookie_bridge::lock_for(id));
     char path[256];
     std::snprintf(path, sizeof path, "%s/%s.stores/httpcookies", installed_dir, id);
     auto *jar = static_cast<CookieJar *>(std::calloc(1, sizeof(CookieJar)));
@@ -1611,6 +1615,52 @@ bool artwork(const Plugin &plugin, const char *url, image::Image &out) noexcept
     (void)out;
 #endif
     return false;
+}
+
+namespace {
+#ifdef MOVIAN_HAVE_DUKTAPE
+bool bridge_selected(const Plugin &plugin) noexcept
+{
+    if(!storage::valid_id(plugin.id)) return false;
+    Plugin entries[max_installed]{};
+    const int count=catalog(entries);
+    for(int i=0;i<count;++i)
+        if(!std::strcmp(entries[i].id,plugin.id)&&!std::strcmp(entries[i].archive,plugin.archive))
+            return true;
+    return false;
+}
+#endif
+}
+CookieBridgeResult cookie_bridge_import(const Plugin &plugin,const char *origin,const char *header,
+                                        std::size_t length,unsigned ttl_seconds,CookieBridgeStatus &status) noexcept
+{
+    status={};
+#ifdef MOVIAN_HAVE_DUKTAPE
+    if(!bridge_selected(plugin)) return CookieBridgeResult::unavailable;
+    return cookie_bridge::import_session(plugin_roots().profile.value,plugin.id,origin,header,length,time(nullptr),ttl_seconds,status);
+#else
+    (void)plugin;(void)origin;(void)header;(void)length;(void)ttl_seconds;return CookieBridgeResult::unavailable;
+#endif
+}
+CookieBridgeResult cookie_bridge_status(const Plugin &plugin,const char *origin,CookieBridgeStatus &status) noexcept
+{
+    status={};
+#ifdef MOVIAN_HAVE_DUKTAPE
+    if(!bridge_selected(plugin)) return CookieBridgeResult::unavailable;
+    return cookie_bridge::inspect_session(plugin_roots().profile.value,plugin.id,origin,time(nullptr),false,status);
+#else
+    (void)plugin;(void)origin;return CookieBridgeResult::unavailable;
+#endif
+}
+CookieBridgeResult cookie_bridge_clear(const Plugin &plugin,const char *origin,CookieBridgeStatus &status) noexcept
+{
+    status={};
+#ifdef MOVIAN_HAVE_DUKTAPE
+    if(!bridge_selected(plugin)) return CookieBridgeResult::unavailable;
+    return cookie_bridge::inspect_session(plugin_roots().profile.value,plugin.id,origin,time(nullptr),true,status);
+#else
+    (void)plugin;(void)origin;return CookieBridgeResult::unavailable;
+#endif
 }
 
 bool kinozal_login_origin(char (&origin)[264]) noexcept

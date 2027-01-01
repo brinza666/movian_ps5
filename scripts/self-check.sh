@@ -27,6 +27,8 @@ command -v "$node" >/dev/null || { echo "Node.js required for plugin checks. Set
 "$node" tests/plugin_integer_setting.js
 if [[ -n ${MOVIAN_HOST_PLUGIN_HEADERS:-} ]]; then
     bash scripts/test-plugin-integer-setting.sh
+    bash scripts/test-cookie-bridge-native.sh
+    bash scripts/test-cookie-bridge-ui.sh
 fi
 
 echo "[self-check] Building host fixtures with $jobs jobs"
@@ -43,6 +45,7 @@ else
     "${fixture_make[@]}" -j 1 all
 fi
 (mkdir -p "$scratch/plugin-work" && cd "$scratch/plugin-work" && ../plugin-uninstall)
+(mkdir -p "$scratch/cookie-work" && cd "$scratch/cookie-work" && ../cookie-bridge)
 (mkdir -p "$scratch/profile-work" && cd "$scratch/profile-work" && ../profile-reset)
 "$scratch/stpp-server"
 timeout 15s python3 tests/listener_ports.py "$scratch/listener-ports"

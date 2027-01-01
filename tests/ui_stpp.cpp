@@ -24,16 +24,28 @@ static unsigned host_closes, host_exits;
 static int host_exit_result=-1;
 static pthread_t host_ui_thread;
 static movian::keyboard::State host_keyboard=movian::keyboard::State::idle;
+static bool host_bridge_keyboard_enabled=false,host_keyboard_masked=false;
+static char host_keyboard_text[481]{};
+
 int movian::title_access::ui_test_request_exit() noexcept {
     assert(pthread_equal(pthread_self(),host_ui_thread));
     ++host_exits; return host_exit_result;
 }
 unsigned movian::pad::poll() noexcept { return host_pressed; }
 movian::pad::Touch movian::pad::touch() noexcept { return {}; }
-bool movian::keyboard::open(const char *, const char *, const char *, int, bool) noexcept { return false; }
+bool movian::keyboard::open(const char *, const char *, const char *initial, int length, bool masked) noexcept {
+    if(!host_bridge_keyboard_enabled)return false;
+    assert(initial&&!initial[0]&&length==max_length);
+    host_keyboard_masked=masked;host_keyboard=State::open;return true;
+}
 movian::keyboard::State movian::keyboard::poll() noexcept { return host_keyboard; }
-const char *movian::keyboard::text() noexcept { return ""; }
-void movian::keyboard::clear() noexcept {}
+const char *movian::keyboard::text() noexcept { return host_bridge_keyboard_enabled?host_keyboard_text:""; }
+void movian::keyboard::clear() noexcept {
+    if(host_bridge_keyboard_enabled) {
+        std::memset(host_keyboard_text,0,sizeof host_keyboard_text);
+        host_keyboard=State::idle;
+    }
+}
 namespace movian::player {
 Kind classify(const char *) noexcept { return Kind::none; }
 bool open(const char *, char *, int, bool, const torrent::VerifiedFile *) noexcept { return false; }
@@ -185,6 +197,92 @@ int main(int argc,char **argv) {
             assert(screen::preview(ui::draw,path.c_str()));
         }
     };
+    if(argc>2&&std::string(argv[2])=="--cookie-bridge-only") {
+        plugins::prepare_file_access();
+        char error[128]{};
+        assert(plugins::install("bridge-ui.zip",error,sizeof error));
+        g_installed_count=plugins::catalog(g_installed_plugins);
+        g_plugin_catalog_loaded=true;g_plugin_catalog_selection=0;
+        for(int i=0;i<g_installed_count;++i)if(!strcmp(g_installed_plugins[i].id,"bridge-ui"))g_plugin_catalog_selection=i+1;
+        assert(g_plugin_catalog_selection>0);
+        g_place=Place::plugins;button(pad::cross);assert(g_overlay==Overlay::plugin_details);
+        // No remote pad opening path, even if a future mapping emits Square.
+        g_remote_pressed=pad::square;pump(20);assert(g_overlay==Overlay::plugin_details);
+        button(pad::square);assert(g_overlay==Overlay::cookie_bridge);
+        host_bridge_keyboard_enabled=true;
+        auto fill=[&](const char *text,bool masked) {
+            assert(host_keyboard==keyboard::State::open&&host_keyboard_masked==masked);
+            snprintf(host_keyboard_text,sizeof host_keyboard_text,"%s",text);
+            host_keyboard=keyboard::State::accepted;pump(10);
+            assert(host_keyboard==keyboard::State::idle&&host_keyboard_text[0]==0);
+        };
+        auto row=[&](int n) {
+            while(g_bridge.selection<n)button(pad::down);
+            while(g_bridge.selection>n)button(pad::up);
+            assert(g_bridge.selection==n);
+        };
+        auto zeroized=[](const char *p,std::size_t n){return std::all_of(p,p+n,[](char c){return c==0;});};
+        button(pad::cross);fill("https://synthetic.example",false);
+        assert(!strcmp(g_bridge.origin,"https://synthetic.example"));
+        row(1);button(pad::left);assert(g_bridge.lifetime==0);
+        row(2);button(pad::cross);fill("qa=synthetic-fixture",true);
+        row(3);button(pad::cross);
+        std::string long_chunk(110,'a');fill(long_chunk.c_str(),true);
+        row(2);button(pad::cross);fill("second=only-synthetic",true);
+        assert(g_bridge.length>120);
+        capture("cookie-bridge-staged.ppm");
+        // Rendering depends only on length, not content; compare two equally long staged values.
+        if(capture_dir) {
+            std::vector<uint32_t> pixels(screen::pixels(),screen::pixels()+screen::width*screen::height);
+            const char save=g_bridge.header[3];g_bridge.header[3]='Z';capture("cookie-bridge-staged-alternate.ppm");
+            g_bridge.header[3]=save;
+            assert(std::equal(pixels.begin()+120*screen::width,pixels.end(),screen::pixels()+120*screen::width));
+        }
+        stpp::Command remote;remote.kind=stpp::Command::Kind::OpenURL;remote.binding="nav";remote.text="page:home";
+        property_command(remote);assert(g_overlay==Overlay::cookie_bridge&&g_place==Place::plugins);
+        remote.kind=stpp::Command::Kind::Dynamic;remote.binding="plugin:bridge-ui";remote.text="uninstall";
+        property_command(remote);assert(!g_plugin_job.busy);
+        row(6);button(pad::cross);assert(g_bridge.confirming);
+        capture("cookie-bridge-confirm.ppm");
+        button(pad::circle);assert(!g_bridge.confirming&&g_bridge.length==0&&zeroized(g_bridge.header,sizeof g_bridge.header));
+        // Keyboard cancel must wipe all previously staged secret bytes.
+        row(2);button(pad::cross);fill("qa=cancel-me",true);
+        row(3);button(pad::cross);host_keyboard=keyboard::State::cancelled;pump(10);
+        assert(g_bridge.length==0&&zeroized(g_bridge.header,sizeof g_bridge.header));
+        row(2);button(pad::cross);fill("qa=timeout",true);
+        g_bridge_last_input=screen::now_ms()-bridge_idle_ms;pump(10);
+        assert(g_bridge.length==0&&zeroized(g_bridge.header,sizeof g_bridge.header));
+        row(2);button(pad::cross);std::string at_limit(120,'x');fill(at_limit.c_str(),true);
+        assert(g_bridge.length==0&&zeroized(g_bridge.header,sizeof g_bridge.header));
+        // Complete import: multiple masked pair/chunk inputs, explicit local confirmation.
+        row(2);button(pad::cross);fill("qa=synthetic-fixture",true);
+        row(3);button(pad::cross);fill(long_chunk.c_str(),true);
+        row(2);button(pad::cross);fill("second=synthetic",true);
+        row(6);button(pad::cross);assert(g_bridge.confirming);
+        remote.kind=stpp::Command::Kind::Action;remote.binding="nav";remote.text="Activate";
+        property_command(remote);pump(20);assert(g_bridge.confirming&&!g_bridge_job.busy);
+        button(pad::cross);
+        auto wait_bridge=[&](){
+            for(int i=0;i<200&&g_bridge_job.busy;++i)pump(5);
+            assert(!g_bridge_job.busy&&g_bridge.status_known);
+            assert(zeroized(g_bridge.header,sizeof g_bridge.header)&&zeroized(g_bridge_job.header,sizeof g_bridge_job.header));
+        };
+        wait_bridge();assert(g_bridge.status.count==2);
+        assert(g_bridge.status.earliest_expiry>=time(nullptr)+3500&&g_bridge.status.earliest_expiry<=time(nullptr)+3600);
+        capture("cookie-bridge-status.ppm");
+        row(5);button(pad::cross);wait_bridge();assert(g_bridge.status.count==2);
+        row(7);button(pad::cross);assert(g_bridge.confirming);
+        capture("cookie-bridge-clear-confirm.ppm");
+        button(pad::circle);
+        plugins::CookieBridgeStatus status{};
+        assert(plugins::cookie_bridge_status(g_bridge.plugin,g_bridge.origin,status)==plugins::CookieBridgeResult::ok&&status.count==2);
+        button(pad::cross);button(pad::cross);wait_bridge();assert(g_bridge.status.count==0);
+        capture("cookie-bridge-cleared.ppm");
+        button(pad::circle);assert(g_overlay==Overlay::plugin_details&&!bridge_private());
+        host_bridge_keyboard_enabled=false;g_property_server.stop();
+        puts("Cookie Bridge local-only controller, masked input, cancellation/zeroization, exact origin, worker import/status/clear and STPP refusal passed");
+        return 0;
+    }
     capture("classic-home.ppm");
     button(pad::right);button(pad::right);button(pad::cross);
     assert(g_overlay==Overlay::settings);

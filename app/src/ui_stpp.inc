@@ -50,6 +50,7 @@ struct PropertyBuilder {
 };
 
 void property_open(const std::string &uri) noexcept {
+    if(bridge_private()) return;
     g_overlay = Overlay::none;
     if (uri == "page:home" || uri == "movian:home") { g_place=Place::home; return; }
     if (uri == "settings:" || uri.starts_with("settings:")) {
@@ -88,6 +89,7 @@ void property_open(const std::string &uri) noexcept {
 }
 
 void property_command(const stpp::Command &command) noexcept {
+    if(bridge_private()) return;
     if (command.kind==stpp::Command::Kind::OpenURL && command.binding=="nav") {
         property_open(command.text); return;
     }
