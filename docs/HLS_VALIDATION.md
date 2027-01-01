@@ -1,7 +1,6 @@
 # HLS target validation (2027-01-01)
 
-Status: **experimental fragmented MP4 VOD demonstrated; general HLS remains
-guarded in the published build.** No external media or credentials were used.
+Historical v76 diagnostic: **experimental fragmented MP4 VOD demonstrated.** The updated v77 guarded acceptance is below. No external media or credentials were used.
 
 | Controlled 12-second H.264/AAC fixture | PS5 result |
 | --- | --- |
@@ -22,3 +21,40 @@ formats before enabling that path, then test multi-segment VOD,
 cancellation and rolling live. Preserve the TS guard. Defer the TS
 second-segment failure for separate silent-TS/standalone-TS diagnostics;
 do not infer the cause merely from the last successful packet.
+
+## v77 release candidate (guarded fMP4)
+
+The earlier unrestricted diagnostic is superseded by v77, which validates
+actual playlist parsing (including reloads), requires a whole-file
+initialization section before media, rejects master/renditions, keys,
+byte ranges, discontinuities and low-latency partial segments, and
+verifies the probed child format is MOV/MP4. The PS5 app also restricts
+protocol/format selection and uses an explicit decoder stack. Local TS
+support is not removed. HTTPS HLS and HLS seeking are not offered.
+
+Controlled firmware 4.03 PS5 acceptance of public v77 code **e0a46b7**
+with only the owner-specific QA plugin asset temporarily retained:
+
+- Direct two-segment fMP4 HLS VOD: picture 5.167 → 11.967 s,
+  360 hardware frames, 577,536 PCM frames submitted, zero drops, EOF.
+- TS without MAP, TS disguised as MP4 with fake MAP, master playlist and
+  encrypted playlist: four invalid-data refusals, same running title.
+  TS without MAP, master and encrypted playlist were rejected before
+  fetching segment/key/child playlist. The mislabeled TS was probed but
+  refused without invoking the TS child demux.
+- Rolling clear fMP4 live test: generated 48 s H.264/AAC source in
+  2 s segments, no ENDLIST, advancing window starting at nonzero
+  media sequence. The player loaded sequence 6 through 23 and repeatedly
+  refreshed the playlist. Normalized elapsed time advanced to 35 s;
+  1,080 hardware frames, 1,725,440 PCM frames submitted, zero drops.
+  Source was intentionally exhausted and the bounded reload policy ended
+  playback; the title remained alive. This is not a continuous internet
+  broadcast or indefinite-live guarantee.
+- Direct HTTP MP4 regression after live: 360 hardware frames, 576,528
+  PCM submitted, zero drops, EOF, same PID.
+
+Prerelease scope: clear **direct HTTP fMP4** VOD and controlled rolling
+live test. No general TS, master playlist, encrypted/DRM, HTTPS HLS,
+discontinuity, LL-HLS or HLS seek acceptance. See the pinned
+[VLC PS5 reference](VLC_PS5_REFERENCE.md) for a separate TS diagnosis
+and future timestamp-aware audio/clock work.

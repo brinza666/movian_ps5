@@ -1,4 +1,4 @@
-# Public status — experimental v76 preview (2027-01-01)
+# Public status — experimental v77 preview (2027-01-01)
 
 ## Verified
 - The development source underlying this snapshot was built cleanly, with the full standard host self-check and native SDK packaging passing.
@@ -32,3 +32,15 @@ The standard player handoff was missing from plugin pages and the static FFmpeg 
 
 ## Working batch F: rolling torrent playback
 Actual private synthetic torrent acceptance reaches hardware H.264/AAC playback, both ±60s rolling seeks, and EOF on baseline and two candidate runs. Reference-derived independent tail reserve avoids evicting current playback pieces when seeking to the EOF index. Startup 120 ms baseline / 170 ms candidate; forward seek 261 ms baseline / 40–60 ms candidate, backward 181 ms / 120–140 ms in controlled LAN tests. Candidate logged small AudioOut overrun counts (4,225 then 129 PCM frames over two runs), so audio pacing remains a separate regression investigation. No real external swarm speed guarantee. See [TorrServer comparison](TORRSERVER_COMPARISON.md).
+
+## v77 release acceptance
+- The preceding v76 batch fixed torrent seek PCM preroll/queue pacing:
+  4,505,360 PCM frames submitted with zero drops, 100 ms demux seeks
+  in both directions in a local controlled torrent run.
+- v77 adds direct clear HTTP fMP4 HLS; controlled VOD and rolling live
+  reproduced on real PS5 with hardware picture and zero audio drops.
+  Four unsupported/mislabeled HLS fixtures failed cleanly; direct MP4
+  regression passed. [Detailed acceptance](HLS_VALIDATION.md).
+- [VLC PS5 source review](VLC_PS5_REFERENCE.md) identifies distinct adaptive
+  and MPEG-TS demux architecture; general TS HLS remains deferred.
+- Test title PPSA99456 only. This is a prerelease, not full media-center parity.
