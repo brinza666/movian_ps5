@@ -10,6 +10,7 @@
 #include <limits>
 #include <iterator>
 #include <mutex>
+#include <pthread.h>
 
 namespace movian::plugins {
 namespace cookie_bridge
@@ -18,10 +19,17 @@ inline constexpr std::size_t max_header=4095;
 inline constexpr unsigned max_lifetime=7*86400;
 inline constexpr char filename[]="httpcookies";
 inline constexpr int dir_flags=O_RDONLY|O_DIRECTORY|O_NOFOLLOW|O_CLOEXEC;
-inline std::mutex jar_locks[16];
+// Match the title's existing noexcept pthread lock wrapper. std::mutex::lock
+// may throw and would pull unsupported exception-unwind symbols into PS5.
+struct JarLock {
+    pthread_mutex_t mutex=PTHREAD_MUTEX_INITIALIZER;
+    void lock() noexcept {pthread_mutex_lock(&mutex);}
+    void unlock() noexcept {pthread_mutex_unlock(&mutex);}
+};
+inline JarLock jar_locks[16];
 // Bounded stripes: one plugin transaction never races an import/clear for
 // that ID, while unrelated plugin workers need not all wait for one request.
-inline std::mutex &lock_for(const char *id) noexcept
+inline JarLock &lock_for(const char *id) noexcept
 {
     unsigned h=2166136261u;
     if(id)for(;*id;++id)h=(h^static_cast<unsigned char>(*id))*16777619u;
@@ -231,7 +239,7 @@ inline CookieBridgeResult import_session(int profile,const char *id,const char *
     const auto parsed=parse(origin,header,length,now,ttl,incoming.jar);
     if(parsed!=CookieBridgeResult::ok)return parsed;
     char host[264]{};if(!authority(origin,host)||!storage::valid_id(id))return CookieBridgeResult::invalid_input;
-    const std::lock_guard<std::mutex> lock(lock_for(id));
+    const std::lock_guard<JarLock> lock(lock_for(id));
     storage::Fd dir(store_dir(profile,id,true));
     if(dir.value<0)return CookieBridgeResult::storage_error;
     SecretJar existing;
@@ -246,7 +254,7 @@ inline CookieBridgeResult inspect_session(int profile,const char *id,const char 
 {
     result={};char host[264]{};
     if(!authority(origin,host)||!storage::valid_id(id)||now<=0)return CookieBridgeResult::invalid_input;
-    const std::lock_guard<std::mutex> lock(lock_for(id));
+    const std::lock_guard<JarLock> lock(lock_for(id));
     storage::Fd dir(store_dir(profile,id,false));
     if(dir.value<0)return errno==ENOENT?CookieBridgeResult::ok:CookieBridgeResult::storage_error;
     SecretJar existing;

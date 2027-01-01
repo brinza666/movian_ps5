@@ -672,7 +672,7 @@ int session_request(const char *id, const char *url, bool post, Header *headers,
     }
     // Serialize the session transaction with local Cookie Bridge worker
     // mutations. Never call bridge functions on the drawing/input thread.
-    const std::lock_guard<std::mutex> cookie_guard(cookie_bridge::lock_for(id));
+    const std::lock_guard<cookie_bridge::JarLock> cookie_guard(cookie_bridge::lock_for(id));
     char path[256];
     std::snprintf(path, sizeof path, "%s/%s.stores/httpcookies", installed_dir, id);
     auto *jar = static_cast<CookieJar *>(std::calloc(1, sizeof(CookieJar)));
