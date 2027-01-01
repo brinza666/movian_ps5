@@ -39,6 +39,48 @@ for (const count of [0, 15, 16, 17, 31, 32, 48]) {
         assert.deepStrictEqual(rows, Array.from({length: count + asyncRows}, (_, i) => 'row:' + i));
     }
 }
+// Legacy synchronous API-v2 paginator starts on assignment; its boolean
+// result determines whether another page exists. Exercise the same fresh-VM
+// route replay used by the native plugin worker, including window overflow.
+for (const pages of [[1, 2, 3], [16, 17, 18], [31, 32, 4], [2, 0]]) {
+    const expected = [];
+    pages.forEach((count, index) => {
+        for (let i = 0; i < count; ++i) expected.push('legacy:' + index + ':' + i);
+    });
+    const script = `
+        require('movian/service').create('Legacy', 'test', 'video', true);
+        new (require('movian/page').Route)('test', function(page) {
+            var pages = ${JSON.stringify(pages)}, index = 0;
+            function emit() {
+                for (var i = 0; i < pages[index]; ++i)
+                    page.appendItem('legacy:' + index + ':' + i, 'directory', {});
+            }
+            emit();
+            page.paginator = function() { ++index; emit(); return index + 1 < pages.length; };
+        });`;
+    assert.deepStrictEqual(walk(script), expected);
+}
+assert.deepStrictEqual(walk(`
+    require('movian/service').create('Both', 'test', 'video', true);
+    new (require('movian/page').Route)('test', function(page) {
+        page.appendItem('initial', 'directory', {});
+        page.paginator = function() { throw Error('Async paginator takes precedence'); };
+        page.asyncPaginator = function() { page.appendItem('async', 'directory', {}); page.haveMore(false); };
+    });`), ['initial', 'async']);
+assert.deepStrictEqual(walk(`
+    require('movian/service').create('Ended', 'test', 'video', true);
+    new (require('movian/page').Route)('test', function(page) {
+        page.appendItem('initial', 'directory', {});
+        page.paginator = function() { throw Error('Explicit end must stop'); };
+        page.haveMore(false);
+    });`), ['initial']);
+assert.deepStrictEqual(walk(`
+    require('movian/service').create('Bounded', 'test', 'video', true);
+    new (require('movian/page').Route)('test', function(page) {
+        var n = 0; page.appendItem('page:' + n, 'directory', {});
+        page.paginator = function() { page.appendItem('page:' + (++n), 'directory', {}); return true; };
+    });`), ['page:0', 'page:1', 'page:2', 'page:3']);
+
 const broken = 'torrent:browse:http://rutor.info//d.rutor.info/download/42';
 const fixed = 'torrent:browse:http://d.rutor.info/download/42';
 const unchanged = [fixed, broken + '?a=1', broken.replace('d.rutor.info', 'other.invalid')];

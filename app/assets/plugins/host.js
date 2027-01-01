@@ -614,18 +614,30 @@
                 },
                 redirect: function (uri) { page.redirected = String(uri); }
             };
+            // API-v2 Page.paginator advertises another page on assignment and
+            // returns whether more pages remain. Async callbacks instead set
+            // haveMore explicitly, and take precedence on the original host.
+            var paginator;
+            Object.defineProperty(page, 'paginator', {
+                get: function () { return paginator; },
+                set: function (callback) { paginator = callback; more = typeof callback === 'function'; }
+            });
+            function hasPaginator() {
+                return typeof page.asyncPaginator === 'function' || typeof page.paginator === 'function';
+            }
             var args = [page].concat(match.slice(1));
             if (Plugin.id === 'KinoZal.TV' && url.indexOf('KinoZal.TV:index:') === 0)
                 runKinozalDetails(routes[i].handler, args);
             else
                 routes[i].handler.apply(null, args);
             for (var index = 0; index < pageNumber; ++index) {
-                if (!more || typeof page.asyncPaginator !== 'function')
+                if (!more || !hasPaginator())
                     throw new Error('Plugin page no longer available');
                 items.length = 0;
                 more = false;
                 skip = index + 1 === pageNumber ? offset : 0;
-                page.asyncPaginator();
+                if (typeof page.asyncPaginator === 'function') page.asyncPaginator();
+                else more = !!page.paginator();
             }
             if (page.type === 'video' && page.source) {
                 var playable = streamRows(String(page.source), String(page.metadata.title));
@@ -649,7 +661,7 @@
                     appendRow({url: page.redirected, type: 'link', title: 'Open link'});
                 }
             }
-            var nextRoute = more && pageNumber < 3 && typeof page.asyncPaginator === 'function'
+            var nextRoute = more && pageNumber < 3 && hasPaginator()
                 ? '#page:' + (pageNumber + 1) + ':' + url : '';
             if (items.length > 16 || (items.length === 16 && nextRoute)) {
                 items.length = 15;
