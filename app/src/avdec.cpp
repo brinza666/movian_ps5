@@ -61,6 +61,8 @@ AVIOContext *g_torrent_io = nullptr;
 AVIOContext *g_network_io = nullptr;
 network::File *g_network_input = nullptr;
 bool g_remote_direct=false;
+bool g_hls_input=false;
+double g_hls_origin=0;
 bool g_private_stream=false;
 std::uint64_t g_remote_open_deadline=0;
 const torrent::VerifiedFile *g_torrent_input = nullptr;
@@ -431,7 +433,16 @@ bool start_thread() noexcept
 {
     stop_thread();
     g_run.store(true, std::memory_order_relaxed);
-    if (pthread_create(&g_thread, nullptr, decode_loop, nullptr) != 0)
+    pthread_attr_t attr;
+    if (pthread_attr_init(&attr) != 0)
+    {
+        g_run.store(false, std::memory_order_relaxed);
+        return false;
+    }
+    const int stack_result = pthread_attr_setstacksize(&attr, 1024 * 1024);
+    const int created = stack_result == 0 ? pthread_create(&g_thread, &attr, decode_loop, nullptr) : stack_result;
+    pthread_attr_destroy(&attr);
+    if (created != 0)
     {
         g_run.store(false, std::memory_order_relaxed);
         return false;
@@ -599,7 +610,7 @@ int end_hardware(int result) noexcept
 int show_hardware_frame(double step) noexcept
 {
     const int64_t shown = hwdec_shown_pts(g_hw);
-    g_pts = shown >= 0 ? static_cast<double>(shown) / 1e6 : g_pts + step;
+    g_pts = shown >= 0 ? static_cast<double>(shown) / 1e6 - g_hls_origin : g_pts + step;
     present();
     return 1;
 }
@@ -680,7 +691,7 @@ int sw_pull() noexcept
             if (p == AV_NOPTS_VALUE)
                 p = g_vframe->pts;
             if (p != AV_NOPTS_VALUE)
-                g_pts = av_q2d(g_tb) * static_cast<double>(p);
+                g_pts = av_q2d(g_tb) * static_cast<double>(p) - g_hls_origin;
             else
                 g_pts += 1.0 / 30.0;
             g_scaler = sws_getCachedContext(g_scaler, g_vframe->width, g_vframe->height,
@@ -891,7 +902,7 @@ bool open(const char *path, char *why, int why_cap, PcmFn pcm,
         return false;
     }
     const bool needs_probe = !stream || stream->complete();
-    g_remote_direct=remote_http; g_private_stream=remote_http || range;
+    g_remote_direct=remote_http; g_private_stream=remote_http || range; g_hls_input=hls;
     const AVInputFormat *input_hint = hls ? av_find_input_format("hls") : range ? nullptr : !stream ? mpeg_program_stream(path) :
         needs_probe ? nullptr : av_find_input_format(stream->uses_cache() ? "matroska" : "mov");
     if (stream)
@@ -941,13 +952,20 @@ bool open(const char *path, char *why, int why_cap, PcmFn pcm,
         av_dict_set(&open_options,"protocol_whitelist","http,tcp",0);
         av_dict_set(&open_options,"rw_timeout","6000000",0);
         av_dict_set(&open_options,"user_agent","Movian/PS5",0);
+        if (hls) {
+            av_dict_set(&open_options,"format_whitelist","hls,mov",0);
+            av_dict_set(&open_options,"http_persistent","0",0);
+            av_dict_set(&open_options,"http_multiple","0",0);
+            av_dict_set(&open_options,"max_reload","4",0);
+            av_dict_set(&open_options,"m3u8_hold_counters","8",0);
+        }
     }
     const int opened = avformat_open_input(&g_fmt, path, input_hint, &open_options);
     av_dict_free(&open_options);
     if (opened < 0)
     {
         record_decode("input open failed", opened, input_hint != nullptr, 0);
-        copy_text(why, why_cap, "FFmpeg could not open the file");
+        copy_text(why, why_cap, hls ? "Only clear direct fMP4 HTTP HLS is supported" : "FFmpeg could not open the file");
         close();
         return false;
     }
@@ -1003,6 +1021,8 @@ bool open(const char *path, char *why, int why_cap, PcmFn pcm,
     g_tb = st->time_base;
     g_duration = g_fmt->duration > 0 ? static_cast<double>(g_fmt->duration) / AV_TIME_BASE : 0;
     g_pcm = pcm;
+    g_hls_origin = hls && g_fmt->start_time != AV_NOPTS_VALUE
+        ? static_cast<double>(g_fmt->start_time) / AV_TIME_BASE : 0;
     g_clock = 0;
     g_pts = 0;
     g_ended = false;
@@ -1079,7 +1099,7 @@ bool progressive() noexcept
 bool seekable() noexcept
 {
 #ifdef MOVIAN_HAVE_FFMPEG
-    if (g_private_stream && g_duration<=0) return false;
+    if (g_hls_input || (g_private_stream && g_duration<=0)) return false;
     return !g_torrent_input || g_torrent_input->uses_cache() || g_torrent_input->complete();
 #else
     return false;
@@ -1130,7 +1150,7 @@ void close() noexcept
         avio_context_free(&g_network_io);
     }
     network::close(g_network_input);
-    g_remote_direct=false; g_private_stream=false; g_remote_open_deadline=0;
+    g_remote_direct=false; g_private_stream=false; g_remote_open_deadline=0; g_hls_input=false; g_hls_origin=0;
     g_network_input=nullptr;
     g_torrent_input = nullptr;
     g_torrent_offset = 0;

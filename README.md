@@ -4,7 +4,7 @@
   <p>Native C++20 media-center homebrew for PS5.</p>
   <a href="https://github.com/brinza666/movian_ps5/actions/workflows/ci.yml?query=branch%3Apublic%2Fverified-v76-20270101"><img alt="Public preview CI" src="https://github.com/brinza666/movian_ps5/actions/workflows/ci.yml/badge.svg?branch=public%2Fverified-v76-20270101"></a>
   <a href="LICENSE">GPL-3.0-or-later</a>
-  <p><strong>Experimental v76 · Test title PPSA99456</strong></p>
+  <p><strong>Experimental v77 · Test title PPSA99456</strong></p>
   <p><a href="docs/STATUS.md">Status</a> · <a href="docs/MILESTONES.md">Roadmap</a> · <a href="docs/BUILDING.md">Build</a> · <a href="docs/DEPLOY.md">Test</a> · <a href="CONTRIBUTING.md">Contribute</a></p>
 </div>
 
@@ -12,7 +12,7 @@
 
 Movian for PS5 is an independently developed native media-center port, inspired by Movian/Showtime and desktop M7 behavior. It uses C++20, FFmpeg and platform video decoding, with a home-screen title, controller-friendly UI, network browsing, plugins, and a native BitTorrent implementation.
 
-This is a **developer preview**, not a stable release. The public v76 snapshot builds and passes host/CI checks. Its underlying development checkout was also installed on one owner-controlled firmware 4.03 PS5: 24/24 package files verified, focused title process and Home-screen rendering confirmed. The public snapshot itself has a distinct build ID. Playback and seeking require new runtime acceptance.
+This is a **developer preview**, not a stable release. Controlled tests on one owner-controlled firmware 4.03 PS5 have verified local hardware video, plugin HTTP MP4, rolling torrent playback with bidirectional seeks, and experimental fMP4 HLS. See [HLS validation](docs/HLS_VALIDATION.md) and [torrent results](docs/TORRSERVER_COMPARISON.md) for precise batch-specific evidence. Internet sources and general HLS compatibility remain incomplete.
 
 ## Feature status
 
@@ -21,8 +21,8 @@ This is a **developer preview**, not a stable release. The public v76 snapshot b
 | Native title and Home UI | Console startup and rendering verified | Broader input, navigation and runtime stability |
 | Local media | Historical controlled H.264/HEVC and stereo PCM fixtures | Repeat current format, track, EOF and seek checks |
 | Network media | Historical SMB2/FTP playback, sound and seeks | Current fixture repeat, discovery and error recovery |
-| Plugins | Host-tested Duktape routes, install and scoped uninstall | Compatibility, upgrade/reinstall, persistent login |
-| BitTorrent | Host cache and peer fixtures; historical small RAM playback | Sustained playback, magnet/DHT, rolling-cache seek recovery |
+| Plugins | Host-tested Duktape routes and controlled plugin HTTP MP4 | Broader plugin compatibility, persistent login and streaming formats |
+| BitTorrent | Controlled rolling-cache playback, ±60s seeks and zero-drop audio | Internet swarm performance and wider media formats |
 | STPP | Host protocol and shared setting callbacks | Current console control, resources and player coverage |
 | Settings and UI | Functional subset plus inventory of pending controls | Expand verified consumers rather than placeholder toggles |
 

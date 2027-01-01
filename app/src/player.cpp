@@ -509,11 +509,10 @@ bool open_remote(const char *uri,const char *title,char *why,int why_cap) noexce
     if (source.kind==plugins::MediaKind::invalid) {
         copy_text(why,why_cap,"Unsupported video URL"); return false;
     }
-    // HLS demuxing is linked, but current PS5 TS/AAC playback exits after
-    // the first frame in both hardware and software tests. Keep the route
-    // recognizable and fail cleanly until the isolated decoder defect is fixed.
-    if (source.kind==plugins::MediaKind::http_hls || source.kind==plugins::MediaKind::https_hls) {
-        copy_text(why,why_cap,"HLS playback paused pending decoder stability fix"); return false;
+    // The pinned PS5 FFmpeg rejects TS, master, encrypted and unsupported
+    // HLS playlists on actual parse/reload; only direct clear fMP4 over HTTP.
+    if (source.kind==plugins::MediaKind::https_hls) {
+        copy_text(why,why_cap,"HTTPS HLS not yet supported"); return false;
     }
     g_remote_playback=true;
     network::RangeSource range{};

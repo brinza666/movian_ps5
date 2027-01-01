@@ -62,6 +62,7 @@ if [[ ! -d $SRC ]]; then
 fi
 
 python3 "$ROOT/scripts/patch-ffmpeg-network.py" "$SRC"
+python3 "$ROOT/scripts/patch-ffmpeg-hls.py" "$SRC"
 cd "$SRC"
 # Reconfigure when the parser/bsf set changes. HEVC parser only (no software
 # HEVC decoder: that crashed this title). VLC packetizes from extra data;
@@ -97,7 +98,9 @@ fi
 make -j"$JOBS"
 make install
 install -m 644 "$DAV1D_PREFIX/lib/libdav1d.a" "$PREFIX/lib/libdav1d.a"
+install -m 644 COPYING.LGPLv2.1 "$PREFIX/COPYING.LGPLv2.1"
+install -m 644 LICENSE.md "$PREFIX/LICENSE.md"
 grep -q '^#define CONFIG_HTTP_PROTOCOL 1$' config_components.h
 grep -q '^#define CONFIG_HLS_DEMUXER 1$' config_components.h
-printf 'ffmpeg 6.1.2 http+hls\n' > "$PREFIX/.movian-http-hls"
+printf 'ffmpeg 6.1.2 http+hls guarded-fmp4-v1\n' > "$PREFIX/.movian-http-hls"
 echo "ffmpeg static libs in $PREFIX"
