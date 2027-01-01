@@ -20,6 +20,42 @@ struct Fd {
     ~Fd() { if(value>=0) ::close(value); }
     Fd(const Fd &)=delete;
 };
+// SDK stubs can advertise descriptor operations which are not callable in
+// the guarded title loader. A non-null import is not proof of runtime support.
+// Keep native mutation/status disabled until that capability is verified;
+// host fixtures exercise the real POSIX implementation. No path fallback.
+struct DescriptorOps {
+    bool verified=false;
+    decltype(&::openat) open_relative=nullptr;
+    decltype(&::mkdirat) mkdir_relative=nullptr;
+    decltype(&::fstatat) stat_relative=nullptr;
+    decltype(&::renameat) rename_relative=nullptr;
+    decltype(&::unlinkat) unlink_relative=nullptr;
+    bool readable() const noexcept { return verified&&open_relative; }
+    bool writable() const noexcept {
+        return readable()&&mkdir_relative&&stat_relative&&rename_relative&&unlink_relative;
+    }
+    bool removable() const noexcept { return readable()&&stat_relative&&unlink_relative; }
+};
+inline DescriptorOps descriptor_ops() noexcept {
+#if defined(MOVIAN_HOST_PREVIEW) && !defined(MOVIAN_TEST_DESCRIPTOR_UNVERIFIED)
+    // Volatile loads retain nullable function-pointer semantics. Do not rely
+    // on a compiler optimizing an imported function address to non-null.
+    auto *volatile open_relative=&::openat;
+    auto *volatile mkdir_relative=&::mkdirat;
+    auto *volatile stat_relative=&::fstatat;
+    auto *volatile rename_relative=&::renameat;
+    auto *volatile unlink_relative=&::unlinkat;
+    return {true,open_relative,mkdir_relative,stat_relative,rename_relative,unlink_relative};
+#else
+    // Deliberately do not probe or call unverified native imports. Re-enable
+    // only after independent runtime capability evidence, not SDK metadata.
+    return {};
+#endif
+}
+inline bool descriptor_unavailable(int code) noexcept {
+    return code==ENOSYS||code==ENOTSUP;
+}
 inline bool valid_id(const char *id) {
     if(!id || !*id || std::strlen(id)>63 || !std::strcmp(id,".") || !std::strcmp(id,"..")) return false;
     for(auto *p=id;*p;++p)
@@ -82,14 +118,15 @@ inline int first_child(int fd,char (&name)[256]) {
     const int error=errno;std::free(buffer);errno=error;return result;
 #endif
 }
-inline bool remove_tree(int parent,const char *name,unsigned depth,unsigned &budget) {
+inline bool remove_tree(int parent,const char *name,unsigned depth,unsigned &budget,const DescriptorOps &ops) {
+    if(!ops.removable()){errno=ENOSYS;return false;}
     if(depth>16 || !budget) { errno=EOVERFLOW;return false; }
     --budget;
-    Fd dir(openat(parent,name,O_RDONLY|O_DIRECTORY|O_NOFOLLOW|O_CLOEXEC));
+    Fd dir(ops.open_relative(parent,name,O_RDONLY|O_DIRECTORY|O_NOFOLLOW|O_CLOEXEC));
     if(dir.value<0) {
         if(errno==ENOENT) return true;
         if(errno==ENOTDIR || errno==ELOOP || errno==EMLINK)
-            return unlinkat(parent,name,0)==0 || errno==ENOENT;
+            return ops.unlink_relative(parent,name,0)==0 || errno==ENOENT;
         return false;
     }
     struct stat opened{};if(fstat(dir.value,&opened)) return false;
@@ -97,14 +134,15 @@ inline bool remove_tree(int parent,const char *name,unsigned depth,unsigned &bud
         char child[256];const int count=first_child(dir.value,child);
         if(count<0) return false;
         if(!count) break;
-        if(!remove_tree(dir.value,child,depth+1,budget)) return false;
+        if(!remove_tree(dir.value,child,depth+1,budget,ops)) return false;
     }
     struct stat current{};
-    if(fstatat(parent,name,&current,AT_SYMLINK_NOFOLLOW)) return errno==ENOENT;
+    if(ops.stat_relative(parent,name,&current,AT_SYMLINK_NOFOLLOW)) return errno==ENOENT;
     if(current.st_dev!=opened.st_dev || current.st_ino!=opened.st_ino) { errno=ESTALE;return false; }
-    return unlinkat(parent,name,AT_REMOVEDIR)==0 || errno==ENOENT;
+    return ops.unlink_relative(parent,name,AT_REMOVEDIR)==0 || errno==ENOENT;
 }
-inline bool remove_plugin(const char *id,const char *archive,char *error,int capacity) {
+inline bool remove_plugin(const char *id,const char *archive,char *error,int capacity,
+                          const DescriptorOps &ops=descriptor_ops()) {
     auto fail=[&](const char *stage) {
         const int code=errno;
         if(error && capacity>0) std::snprintf(error,capacity,"Could not uninstall plugin: %s (errno %d)",stage,code);
@@ -115,12 +153,13 @@ inline bool remove_plugin(const char *id,const char *archive,char *error,int cap
     char expected[256],package[80];
     std::snprintf(expected,sizeof expected,MOVIAN_DOWNLOAD0 "/plugins-v23/%s.zip",id);
     if(!archive || std::strcmp(archive,expected)) { errno=EINVAL;return fail("package path mismatch"); }
+    if(!ops.removable()){errno=ENOSYS;return fail("descriptor storage unavailable; nothing removed");}
     Fd profile(::open(MOVIAN_DOWNLOAD0,O_RDONLY|O_DIRECTORY|O_NOFOLLOW|O_CLOEXEC));
     if(profile.value<0) return fail("profile directory");
-    Fd root(openat(profile.value,"plugins-v23",O_RDONLY|O_DIRECTORY|O_NOFOLLOW|O_CLOEXEC));
+    Fd root(ops.open_relative(profile.value,"plugins-v23",O_RDONLY|O_DIRECTORY|O_NOFOLLOW|O_CLOEXEC));
     if(root.value<0) return fail("plugin directory");
     std::snprintf(package,sizeof package,"%s.zip",id);
-    Fd file(openat(root.value,package,O_RDONLY|O_NOFOLLOW|O_NONBLOCK|O_CLOEXEC));
+    Fd file(ops.open_relative(root.value,package,O_RDONLY|O_NOFOLLOW|O_NONBLOCK|O_CLOEXEC));
     if(file.value<0) return fail("installed package");
     struct stat opened{};
     if(fstat(file.value,&opened)) return fail("package status");
@@ -128,16 +167,16 @@ inline bool remove_plugin(const char *id,const char *archive,char *error,int cap
     unsigned budget=16384;
     for(const char *suffix:{".settings",".stores"}) {
         char data[80];std::snprintf(data,sizeof data,"%s%s",id,suffix);
-        if(!remove_tree(root.value,data,0,budget)) return fail("private data removal; package retained");
+        if(!remove_tree(root.value,data,0,budget,ops)) return fail("private data removal; package retained");
     }
     char descriptor[80];std::snprintf(descriptor,sizeof descriptor,"%s.torrent",id);
-    if(unlinkat(root.value,descriptor,0) && errno!=ENOENT) return fail("torrent descriptor; package retained");
+    if(ops.unlink_relative(root.value,descriptor,0) && errno!=ENOENT) return fail("torrent descriptor; package retained");
     char temporary[80];std::snprintf(temporary,sizeof temporary,".%s.tmp",id);
-    if(unlinkat(root.value,temporary,0) && errno!=ENOENT) return fail("temporary package; package retained");
+    if(ops.unlink_relative(root.value,temporary,0) && errno!=ENOENT) return fail("temporary package; package retained");
     struct stat current{};
-    if(fstatat(root.value,package,&current,AT_SYMLINK_NOFOLLOW)) return fail("package recheck");
+    if(ops.stat_relative(root.value,package,&current,AT_SYMLINK_NOFOLLOW)) return fail("package recheck");
     if(current.st_dev!=opened.st_dev || current.st_ino!=opened.st_ino) { errno=ESTALE;return fail("package changed"); }
-    if(unlinkat(root.value,package,0)) return fail("package removal");
+    if(ops.unlink_relative(root.value,package,0)) return fail("package removal");
     return true;
 }
 } // namespace movian::plugins::storage

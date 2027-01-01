@@ -402,7 +402,7 @@ const char *bridge_result_message(plugins::CookieBridgeResult result) noexcept
     switch(result) {
     case R::ok:return "Cookie Bridge completed";
     case R::invalid_input:return "Invalid origin or Cookie header. No changes made.";
-    case R::unavailable:return "Selected plugin unavailable";
+    case R::unavailable:return "Cookie Bridge unavailable for this runtime or plugin";
     case R::capacity:return "Cookie limit exceeded. No changes made.";
     default:return "Private session storage unavailable. No changes made.";
     }
@@ -423,6 +423,11 @@ void *bridge_worker(void *arg) noexcept
 }
 bool begin_bridge_job(cookie_bridge_ui::Action action) noexcept
 {
+    if(!plugins::storage::descriptor_ops().writable()) {
+        g_bridge.erase();g_bridge.confirming=false;g_bridge.status_known=false;
+        screen::notify("Cookie Bridge storage unavailable on this runtime");
+        return false;
+    }
     if(g_bridge_job.busy||g_plugin_job.busy||g_artwork_job.busy||!g_bridge.origin[0]) {
         g_bridge.erase();
         g_bridge.confirming=false;
@@ -439,8 +444,15 @@ bool begin_bridge_job(cookie_bridge_ui::Action action) noexcept
         std::memcpy(job.header,g_bridge.header,job.length);
     }
     g_bridge.erase();g_bridge.confirming=false;g_bridge.status_known=false;
-    job.busy=true;
-    if(!pthread_create(&job.thread,nullptr,bridge_worker,&job)) return true;
+    pthread_attr_t attr;
+    const int initialized=pthread_attr_init(&attr);
+    if(!initialized) {
+        const int stack=pthread_attr_setstacksize(&attr,2*1024*1024);
+        const int created=stack?stack:pthread_create(&job.thread,&attr,bridge_worker,&job);
+        pthread_attr_destroy(&attr);
+        job.busy=created==0;
+        if(job.busy)return true;
+    }
     job.busy=false;plugins::cookie_bridge::wipe(job.header,sizeof job.header);job.length=0;
     screen::notify("Cookie Bridge worker unavailable");return false;
 }
@@ -482,6 +494,11 @@ void handle_cookie_bridge(unsigned pressed) noexcept
     using A=cookie_bridge_ui::Action;
     using I=cookie_bridge_ui::Input;
     if(g_bridge_job.busy)return; // A confirmed atomic operation cannot be interrupted.
+    if(!plugins::storage::descriptor_ops().writable()) {
+        g_bridge.erase();g_bridge.confirming=false;g_bridge.status_known=false;
+        if(pressed&(pad::circle|pad::options)){g_bridge.reset();g_overlay=Overlay::plugin_details;}
+        return;
+    }
     if(g_bridge.confirming) {
         if(pressed&(pad::circle|pad::options|pad::left)) {
             g_bridge.confirming=false;g_bridge.erase();return;
@@ -4914,6 +4931,13 @@ void draw_cookie_bridge(screen::Canvas &c) noexcept
     char shown[192];
     c.text(96.f,230.f,fit(g_bridge.plugin.title,1720,shown,sizeof shown,font::medium,32),
            font::medium,32,Color::text);
+    if(!plugins::storage::descriptor_ops().writable()) {
+        c.text(96.f,340.f,"Private session storage unavailable on this title runtime",font::medium,30,Color::text);
+        c.text(96.f,402.f,"No session was read, imported or cleared.",font::regular,25,Color::muted);
+        c.text(96.f,463.f,"Cookie Bridge requires verified descriptor support.",font::regular,25,Color::muted);
+        c.text(96.f,1028.f,"Circle  Back",font::regular,22,Color::muted);
+        return;
+    }
     if(g_bridge_job.busy) {
         c.text(96.f,340.f,"Working with private session storage…",font::medium,30,Color::text);
         c.text(96.f,400.f,"Wait for the confirmed operation to finish.",font::regular,25,Color::muted);

@@ -173,20 +173,32 @@ inline CookieBridgeResult replace(CookieJar &jar,const CookieJar &incoming,const
 }
 // Descriptor-relative, no symlink traversal. The root fd was captured by
 // prepare_file_access; the caller checks catalog identity before mutation.
-inline int store_dir(int profile,const char *id,bool create) noexcept
+inline int store_dir(int profile,const char *id,bool create,
+                     const storage::DescriptorOps &ops=storage::descriptor_ops()) noexcept
 {
     if(profile<0||!storage::valid_id(id)){errno=EINVAL;return -1;}
-    if(create&&mkdirat(profile,"plugins-v23",0700)&&errno!=EEXIST)return -1;
-    storage::Fd root(openat(profile,"plugins-v23",dir_flags));
+    if(create?!ops.writable():!ops.readable()){errno=ENOSYS;return -1;}
+    // Resolve before any creation; ENOSYS/ENOTSUP must not make directories.
+    auto open_dir=[&](int parent,const char *name) {
+        int fd=ops.open_relative(parent,name,dir_flags);
+        if(fd<0&&create&&errno==ENOENT) {
+            if(ops.mkdir_relative(parent,name,0700)&&errno!=EEXIST)return -1;
+            fd=ops.open_relative(parent,name,dir_flags);
+        }
+        return fd;
+    };
+    storage::Fd root(open_dir(profile,"plugins-v23"));
     if(root.value<0)return -1;
     char folder[80];std::snprintf(folder,sizeof folder,"%s.stores",id);
-    if(create&&mkdirat(root.value,folder,0700)&&errno!=EEXIST)return -1;
-    return openat(root.value,folder,dir_flags);
+    return open_dir(root.value,folder);
 }
-inline CookieBridgeResult read_jar(int dir,CookieJar &jar) noexcept
+inline CookieBridgeResult read_jar(int dir,CookieJar &jar,
+                                   const storage::DescriptorOps &ops=storage::descriptor_ops()) noexcept
 {
-    storage::Fd fd(openat(dir,filename,O_RDONLY|O_NOFOLLOW|O_CLOEXEC|O_NONBLOCK));
-    if(fd.value<0)return errno==ENOENT?CookieBridgeResult::ok:CookieBridgeResult::storage_error;
+    if(!ops.readable())return CookieBridgeResult::unavailable;
+    storage::Fd fd(ops.open_relative(dir,filename,O_RDONLY|O_NOFOLLOW|O_CLOEXEC|O_NONBLOCK));
+    if(fd.value<0)return errno==ENOENT?CookieBridgeResult::ok:
+        storage::descriptor_unavailable(errno)?CookieBridgeResult::unavailable:CookieBridgeResult::storage_error;
     struct stat st{};
     if(fstat(fd.value,&st)||!S_ISREG(st.st_mode)||st.st_nlink!=1||
        st.st_size!=static_cast<off_t>(sizeof jar))return CookieBridgeResult::storage_error;
@@ -207,17 +219,19 @@ inline CookieBridgeResult read_jar(int dir,CookieJar &jar) noexcept
     }
     return CookieBridgeResult::ok;
 }
-inline CookieBridgeResult save_jar(int dir,const CookieJar &jar) noexcept
+inline CookieBridgeResult save_jar(int dir,const CookieJar &jar,
+                                   const storage::DescriptorOps &ops=storage::descriptor_ops()) noexcept
 {
+    if(!ops.writable())return CookieBridgeResult::unavailable;
     // Refuse existing symlinks/hardlinks rather than replace any unverified object.
     struct stat st{};
-    if(!fstatat(dir,filename,&st,AT_SYMLINK_NOFOLLOW)) {
+    if(!ops.stat_relative(dir,filename,&st,AT_SYMLINK_NOFOLLOW)) {
         if(!S_ISREG(st.st_mode)||st.st_nlink!=1)return CookieBridgeResult::storage_error;
-    } else if(errno!=ENOENT)return CookieBridgeResult::storage_error;
+    } else if(errno!=ENOENT)return storage::descriptor_unavailable(errno)?CookieBridgeResult::unavailable:CookieBridgeResult::storage_error;
     static std::atomic<unsigned> serial{0};
     char tmp[80];std::snprintf(tmp,sizeof tmp,".httpcookies.bridge.%ld.%u",static_cast<long>(getpid()),++serial);
-    const int fd=openat(dir,tmp,O_WRONLY|O_CREAT|O_EXCL|O_NOFOLLOW|O_CLOEXEC,0600);
-    if(fd<0)return CookieBridgeResult::storage_error;
+    const int fd=ops.open_relative(dir,tmp,O_WRONLY|O_CREAT|O_EXCL|O_NOFOLLOW|O_CLOEXEC,0600);
+    if(fd<0)return storage::descriptor_unavailable(errno)?CookieBridgeResult::unavailable:CookieBridgeResult::storage_error;
     const auto *p=reinterpret_cast<const unsigned char *>(&jar);std::size_t done=0;
     while(done<sizeof jar) {
         const auto n=::write(fd,p+done,sizeof jar-done);
@@ -227,44 +241,56 @@ inline CookieBridgeResult save_jar(int dir,const CookieJar &jar) noexcept
     }
     bool ok=done==sizeof jar&&!fsync(fd);
     if(::close(fd))ok=false;
-    if(ok&&!renameat(dir,tmp,dir,filename))return CookieBridgeResult::ok;
-    unlinkat(dir,tmp,0);
+    if(ok) {
+        if(!ops.rename_relative(dir,tmp,dir,filename))return CookieBridgeResult::ok;
+        const int error=errno;
+        if(!ops.unlink_relative(dir,tmp,0)&&storage::descriptor_unavailable(error))
+            return CookieBridgeResult::unavailable;
+        return CookieBridgeResult::storage_error;
+    }
+    ops.unlink_relative(dir,tmp,0);
     return CookieBridgeResult::storage_error;
 }
 inline CookieBridgeResult import_session(int profile,const char *id,const char *origin,const char *header,
-                                         std::size_t length,std::int64_t now,unsigned ttl,CookieBridgeStatus &result) noexcept
+                                         std::size_t length,std::int64_t now,unsigned ttl,CookieBridgeStatus &result,
+                                         const storage::DescriptorOps &ops=storage::descriptor_ops()) noexcept
 {
     result={};
+    if(!ops.writable())return CookieBridgeResult::unavailable;
     SecretJar incoming;
     const auto parsed=parse(origin,header,length,now,ttl,incoming.jar);
     if(parsed!=CookieBridgeResult::ok)return parsed;
     char host[264]{};if(!authority(origin,host)||!storage::valid_id(id))return CookieBridgeResult::invalid_input;
     const std::lock_guard<JarLock> lock(lock_for(id));
-    storage::Fd dir(store_dir(profile,id,true));
-    if(dir.value<0)return CookieBridgeResult::storage_error;
+    storage::Fd dir(store_dir(profile,id,true,ops));
+    if(dir.value<0)return storage::descriptor_unavailable(errno)?CookieBridgeResult::unavailable:CookieBridgeResult::storage_error;
     SecretJar existing;
-    auto rc=read_jar(dir.value,existing.jar);if(rc!=CookieBridgeResult::ok)return rc;
+    auto rc=read_jar(dir.value,existing.jar,ops);if(rc!=CookieBridgeResult::ok)return rc;
     rc=replace(existing.jar,incoming.jar,host,now);if(rc!=CookieBridgeResult::ok)return rc;
-    rc=save_jar(dir.value,existing.jar);
+    rc=save_jar(dir.value,existing.jar,ops);
     if(rc==CookieBridgeResult::ok)result=status(existing.jar,host,now);
     return rc;
 }
 inline CookieBridgeResult inspect_session(int profile,const char *id,const char *origin,std::int64_t now,
-                                          bool clear,CookieBridgeStatus &result) noexcept
+                                          bool clear,CookieBridgeStatus &result,
+                                          const storage::DescriptorOps &ops=storage::descriptor_ops()) noexcept
 {
-    result={};char host[264]{};
+    result={};
+    if(clear?!ops.writable():!ops.readable())return CookieBridgeResult::unavailable;
+    char host[264]{};
     if(!authority(origin,host)||!storage::valid_id(id)||now<=0)return CookieBridgeResult::invalid_input;
     const std::lock_guard<JarLock> lock(lock_for(id));
-    storage::Fd dir(store_dir(profile,id,false));
-    if(dir.value<0)return errno==ENOENT?CookieBridgeResult::ok:CookieBridgeResult::storage_error;
+    storage::Fd dir(store_dir(profile,id,false,ops));
+    if(dir.value<0)return errno==ENOENT?CookieBridgeResult::ok:
+        storage::descriptor_unavailable(errno)?CookieBridgeResult::unavailable:CookieBridgeResult::storage_error;
     SecretJar existing;
-    auto rc=read_jar(dir.value,existing.jar);if(rc!=CookieBridgeResult::ok)return rc;
+    auto rc=read_jar(dir.value,existing.jar,ops);if(rc!=CookieBridgeResult::ok)return rc;
     existing.jar.prune(now);
     result=status(existing.jar,host,now);
     if(clear&&result.count) {
         clear_authority(existing.jar,host);
-        rc=save_jar(dir.value,existing.jar);
-        if(rc==CookieBridgeResult::ok)result={};
+        rc=save_jar(dir.value,existing.jar,ops);
+        result={};
     }
     return rc;
 }

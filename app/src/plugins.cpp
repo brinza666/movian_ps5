@@ -1179,11 +1179,16 @@ bool uninstall(const Plugin &plugin, char *error, int capacity) noexcept
         copy_text(error, capacity, "This plugin is included in the build");
         return false;
     }
+    const auto ops=storage::descriptor_ops();
+    if(!ops.removable()) {
+        copy_text(error,capacity,"Plugin removal unavailable on this title runtime; nothing removed");
+        return false;
+    }
 #ifdef MOVIAN_HAVE_DUKTAPE
     const std::lock_guard<ActivePackage> lock(active_package);
     active_package.forget(plugin.archive);
 #endif
-    return storage::remove_plugin(plugin.id, plugin.archive, error, capacity);
+    return storage::remove_plugin(plugin.id,plugin.archive,error,capacity,ops);
 }
 
 bool open(const Plugin &plugin, const char *url, Page &page, char *error, int capacity) noexcept
@@ -1636,8 +1641,9 @@ CookieBridgeResult cookie_bridge_import(const Plugin &plugin,const char *origin,
 {
     status={};
 #ifdef MOVIAN_HAVE_DUKTAPE
-    if(!bridge_selected(plugin)) return CookieBridgeResult::unavailable;
-    return cookie_bridge::import_session(plugin_roots().profile.value,plugin.id,origin,header,length,time(nullptr),ttl_seconds,status);
+    const auto ops=storage::descriptor_ops();
+    if(!ops.writable()||!bridge_selected(plugin)) return CookieBridgeResult::unavailable;
+    return cookie_bridge::import_session(plugin_roots().profile.value,plugin.id,origin,header,length,time(nullptr),ttl_seconds,status,ops);
 #else
     (void)plugin;(void)origin;(void)header;(void)length;(void)ttl_seconds;return CookieBridgeResult::unavailable;
 #endif
@@ -1646,8 +1652,9 @@ CookieBridgeResult cookie_bridge_status(const Plugin &plugin,const char *origin,
 {
     status={};
 #ifdef MOVIAN_HAVE_DUKTAPE
-    if(!bridge_selected(plugin)) return CookieBridgeResult::unavailable;
-    return cookie_bridge::inspect_session(plugin_roots().profile.value,plugin.id,origin,time(nullptr),false,status);
+    const auto ops=storage::descriptor_ops();
+    if(!ops.readable()||!bridge_selected(plugin)) return CookieBridgeResult::unavailable;
+    return cookie_bridge::inspect_session(plugin_roots().profile.value,plugin.id,origin,time(nullptr),false,status,ops);
 #else
     (void)plugin;(void)origin;return CookieBridgeResult::unavailable;
 #endif
@@ -1656,8 +1663,9 @@ CookieBridgeResult cookie_bridge_clear(const Plugin &plugin,const char *origin,C
 {
     status={};
 #ifdef MOVIAN_HAVE_DUKTAPE
-    if(!bridge_selected(plugin)) return CookieBridgeResult::unavailable;
-    return cookie_bridge::inspect_session(plugin_roots().profile.value,plugin.id,origin,time(nullptr),true,status);
+    const auto ops=storage::descriptor_ops();
+    if(!ops.writable()||!bridge_selected(plugin)) return CookieBridgeResult::unavailable;
+    return cookie_bridge::inspect_session(plugin_roots().profile.value,plugin.id,origin,time(nullptr),true,status,ops);
 #else
     (void)plugin;(void)origin;return CookieBridgeResult::unavailable;
 #endif

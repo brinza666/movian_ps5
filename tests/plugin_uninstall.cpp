@@ -24,6 +24,19 @@ int main() {
     assert(!remove_plugin("target",(base+"other.zip").c_str(),error,sizeof error));
     assert(!remove_plugin("movian-ps5-samples",package.c_str(),error,sizeof error));
     assert(fs::exists(package)&&fs::exists(base+"target.settings/key"));
+    using movian::plugins::storage::descriptor_ops;
+    const auto available=descriptor_ops();
+    for(int which=0;which<4;++which) {
+        auto ops=available;
+        switch(which){case 0:ops.verified=false;break;case 1:ops.open_relative=nullptr;break;
+            case 2:ops.stat_relative=nullptr;break;case 3:ops.unlink_relative=nullptr;break;}
+        assert(!remove_plugin("target",package.c_str(),error,sizeof error,ops));
+        assert(errno==ENOSYS&&std::strstr(error,"unavailable"));
+        for(const auto *suffix:{".zip",".settings/key",".stores/store.json",".torrent"})
+            assert(fs::exists(base+"target"+suffix));
+        assert(fs::exists(base+".target.tmp"));
+    }
+
     assert(remove_plugin("target",package.c_str(),error,sizeof error)&&!error[0]);
     for(const auto *suffix:{".zip",".settings",".stores",".torrent"}) assert(!fs::exists(base+"target"+suffix));
     assert(!fs::exists(base+".target.tmp"));

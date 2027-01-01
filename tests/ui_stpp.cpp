@@ -197,7 +197,8 @@ int main(int argc,char **argv) {
             assert(screen::preview(ui::draw,path.c_str()));
         }
     };
-    if(argc>2&&std::string(argv[2])=="--cookie-bridge-only") {
+    const bool bridge_unavailable=argc>2&&std::string(argv[2])=="--cookie-bridge-unavailable";
+    if(bridge_unavailable||(argc>2&&std::string(argv[2])=="--cookie-bridge-only")) {
         plugins::prepare_file_access();
         char error[128]{};
         assert(plugins::install("bridge-ui.zip",error,sizeof error));
@@ -210,6 +211,31 @@ int main(int argc,char **argv) {
         g_remote_pressed=pad::square;pump(20);assert(g_overlay==Overlay::plugin_details);
         button(pad::square);assert(g_overlay==Overlay::cookie_bridge);
         host_bridge_keyboard_enabled=true;
+        if(bridge_unavailable) {
+            assert(!plugins::storage::descriptor_ops().writable());
+            capture("cookie-bridge-unavailable.ppm");
+            button(pad::cross);button(pad::down);button(pad::cross);
+            assert(host_keyboard==keyboard::State::idle&&!g_bridge_job.busy&&!g_bridge.length);
+            assert(!begin_bridge_job(cookie_bridge_ui::Action::status));
+            assert(!begin_bridge_job(cookie_bridge_ui::Action::import));
+            assert(!begin_bridge_job(cookie_bridge_ui::Action::clear));
+            plugins::CookieBridgeStatus status{2,99};
+            const auto &plugin=g_bridge.plugin;
+            constexpr char origin[]="https://synthetic.invalid";
+            assert(plugins::cookie_bridge_status(plugin,origin,status)==plugins::CookieBridgeResult::unavailable);
+            assert(!status.count&&!status.earliest_expiry);
+            assert(plugins::cookie_bridge_import(plugin,origin,"qa=x",4,3600,status)==plugins::CookieBridgeResult::unavailable);
+            assert(plugins::cookie_bridge_clear(plugin,origin,status)==plugins::CookieBridgeResult::unavailable);
+            assert(!std::filesystem::exists("download0/plugins-v23/bridge-ui.stores"));
+            assert(std::filesystem::exists("download0/plugins-v23/bridge-ui.zip"));
+            // Unavailable uninstall is rejected before deleting any file.
+            assert(!plugins::uninstall(plugin,error,sizeof error)&&std::strstr(error,"unavailable"));
+            assert(std::filesystem::exists("download0/plugins-v23/bridge-ui.zip"));
+            button(pad::circle);assert(g_overlay==Overlay::plugin_details&&!bridge_private());
+            host_bridge_keyboard_enabled=false;g_property_server.stop();
+            puts("Unverified descriptor runtime: unavailable UI, no IME or worker, no storage mutation passed");
+            return 0;
+        }
         auto fill=[&](const char *text,bool masked) {
             assert(host_keyboard==keyboard::State::open&&host_keyboard_masked==masked);
             snprintf(host_keyboard_text,sizeof host_keyboard_text,"%s",text);

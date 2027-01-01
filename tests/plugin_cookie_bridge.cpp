@@ -8,6 +8,7 @@
 namespace fs=std::filesystem;
 using namespace movian::plugins;
 using namespace movian::plugins::cookie_bridge;
+static int unsupported_open(int,const char*,int,...) {errno=ENOSYS;return -1;}
 int main()
 {
     constexpr auto ok=CookieBridgeResult::ok,bad=CookieBridgeResult::invalid_input;
@@ -25,6 +26,33 @@ int main()
         assert(inspect_session(profile.value,id,origin,when,false,result)==ok&&result.count==count);
     };
     check("fixture",site,now,0); assert(!fs::exists("profile/plugins-v23"));
+    const auto unavailable=CookieBridgeResult::unavailable;
+    const auto available=storage::descriptor_ops();assert(available.writable());
+    auto missing=available;
+    missing.verified=false; // Even non-null SDK addresses do not verify a runtime.
+    auto deny=[&](const storage::DescriptorOps &ops) {
+        result={7,99};
+        assert(import_session(profile.value,"fixture",site,"qa=x",4,now,50,result,ops)==unavailable);
+        assert(!result.count&&!result.earliest_expiry);
+        assert(inspect_session(profile.value,"fixture",site,now,true,result,ops)==unavailable);
+        assert(!result.count&&!result.earliest_expiry);
+        assert(!fs::exists("profile/plugins-v23"));
+    };
+    deny(missing); assert(inspect_session(profile.value,"fixture",site,now,false,result,missing)==unavailable);
+    missing=available;missing.open_relative=nullptr;deny(missing);
+    assert(inspect_session(profile.value,"fixture",site,now,false,result,missing)==unavailable);
+    missing=available;missing.mkdir_relative=nullptr;deny(missing);
+    missing=available;missing.stat_relative=nullptr;deny(missing);
+    missing=available;missing.rename_relative=nullptr;deny(missing);
+    missing=available;missing.unlink_relative=nullptr;deny(missing);
+    // Non-null but unsupported open must be recognized without creating a root.
+    missing=available;missing.open_relative=unsupported_open;
+    deny(missing);assert(inspect_session(profile.value,"fixture",site,now,false,result,missing)==unavailable);
+    missing=available;missing.mkdir_relative=[](int,const char*,mode_t) noexcept->int {errno=ENOTSUP;return -1;};
+    assert(import_session(profile.value,"fixture",site,"qa=x",4,now,50,result,missing)==unavailable);
+    assert(!fs::exists("profile/plugins-v23"));
+    // A valid but inaccessible profile is not a successful empty status.
+    assert(inspect_session(-1,"fixture",site,now,false,result)==io);
     assert(put("fixture",site,"Cookie: qa=alpha; empty=")==ok&&result.count==2&&result.earliest_expiry==1050);
     assert(put("fixture",other,"qa=other")==ok&&result.count==1);
     assert(put("second",site,"qa=separate")==ok&&result.count==1);
@@ -33,6 +61,25 @@ int main()
     check("fixture","https://sub.qa.example",now,0);
     check("fixture",site,1050,0);
     assert(put("fixture",site,"qa=replace")==ok&&result.count==1);
+    // Refused mutations on existing storage leave exact bytes unchanged.
+    const std::string jar_path="profile/plugins-v23/fixture.stores/httpcookies";
+    auto bytes=[&](){std::ifstream in(jar_path,std::ios::binary);return std::string((std::istreambuf_iterator<char>(in)),{});};
+    const auto before=bytes();assert(!before.empty());
+    for(int which=0;which<6;++which) {
+        missing=available;
+        switch(which){case 0:missing.verified=false;break;case 1:missing.open_relative=nullptr;break;
+            case 2:missing.mkdir_relative=nullptr;break;case 3:missing.stat_relative=nullptr;break;
+            case 4:missing.rename_relative=nullptr;break;case 5:missing.unlink_relative=nullptr;break;}
+        assert(import_session(profile.value,"fixture",site,"qa=bad",6,now,50,result,missing)==unavailable);
+        assert(inspect_session(profile.value,"fixture",site,now,true,result,missing)==unavailable);
+        assert(bytes()==before);
+    }
+    missing=available;missing.rename_relative=[](int,const char*,int,const char*) noexcept->int {errno=ENOSYS;return -1;};
+    assert(import_session(profile.value,"fixture",site,"qa=bad",6,now,50,result,missing)==unavailable);
+    assert(inspect_session(profile.value,"fixture",site,now,true,result,missing)==unavailable);
+    assert(!result.count&&!result.earliest_expiry&&bytes()==before);
+    for(const auto &file:fs::directory_iterator(fs::path(jar_path).parent_path()))assert(file.path().filename()=="httpcookies");
+
     storage::Fd dir(store_dir(profile.value,"fixture",false));
     SecretJar saved;assert(read_jar(dir.value,saved.jar)==ok);
     char header[4096]{};
@@ -93,5 +140,5 @@ int main()
     fs::create_hard_link("outside/marker","profile/plugins-v23/hard.stores/httpcookies");
     assert(put("hard",site,"qa=x")==io&&fs::file_size("outside/marker")==4);
     wipe(header,sizeof header);
-    std::puts("Cookie Bridge exact origin/TTL, atomic replacement, plugin isolation, masked status, input/capacity rejection, clear and link safety passed");
+    std::puts("Cookie Bridge exact origin/TTL, atomic replacement, plugin isolation, masked status, input/capacity rejection, clear, link safety and fail-closed descriptor capabilities passed");
 }
