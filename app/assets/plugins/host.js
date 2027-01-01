@@ -34,6 +34,69 @@
         return value;
     }
 
+    // Native KV is private to the executing plugin, not the global Movian
+    // database. Tuple keys are data only (never file paths or URLs to fetch).
+    // Use the existing atomic 32 KiB plugin store and route completion flush.
+    var kvStoreName = '.movian-kv-v1';
+    function kvKey(url, domain, key) {
+        if (typeof url !== 'string' || url.length > 2048 ||
+            typeof domain !== 'string' || domain.length > 128 ||
+            typeof key !== 'string' || !key || key.length > 128)
+            throw new Error('Invalid plugin KV key');
+        return JSON.stringify([url, domain, key]);
+    }
+    function kvGet(url, domain, key) {
+        var name = kvKey(url, domain, key), table = openStore(kvStoreName);
+        return Object.prototype.hasOwnProperty.call(table, name) && typeof table[name] === 'string'
+            ? table[name] : undefined;
+    }
+    // Duktape strings encode UTF-16 surrogate units separately. Count their
+    // maximum native byte size rather than relying on JS string length.
+    function kvBytes(text) {
+        var bytes = 0;
+        for (var i = 0; i < text.length; ++i) {
+            var code = text.charCodeAt(i);
+            bytes += code < 128 ? 1 : code < 2048 ? 2 : 3;
+        }
+        return bytes;
+    }
+    var kvstore = {
+        getString: function (url, domain, key, fallback) {
+            var value = kvGet(url, domain, key);
+            return value === undefined ? (fallback === undefined ? '' : fallback) : value;
+        },
+        getInteger: function (url, domain, key, fallback) {
+            var value = kvGet(url, domain, key);
+            if (value === undefined || !/^-?[0-9]+$/.test(value)) return fallback;
+            var number = Number(value);
+            return Math.abs(number) <= 9007199254740991 ? number : fallback;
+        },
+        getBoolean: function (url, domain, key, fallback) {
+            var value = kvGet(url, domain, key);
+            if (value === 'true' || value === '1') return true;
+            if (value === 'false' || value === '0') return false;
+            return fallback;
+        },
+        set: function (url, domain, key, value) {
+            var name = kvKey(url, domain, key);
+            if (typeof value !== 'string' && typeof value !== 'boolean' &&
+                (typeof value !== 'number' || Math.floor(value) !== value || Math.abs(value) > 9007199254740991))
+                throw new Error('Invalid plugin KV value');
+            var table = openStore(kvStoreName);
+            var present = Object.prototype.hasOwnProperty.call(table, name), previous = table[name];
+            if (!present && Object.keys(table).length >= 256)
+                throw new Error('Too many plugin KV entries');
+            var written = String(value);
+            if (kvBytes(written) > 32768) throw new Error('Plugin KV value too large');
+            table[name] = written;
+            if (kvBytes(JSON.stringify(table)) > 32768) {
+                if (present) table[name] = previous;
+                else delete table[name];
+                throw new Error('Plugin KV store too large');
+            }
+        }
+    };
+
     // Standard API-v2 video handoffs: expose bounded HTTP(S) sources as
     // individual playable rows, not a raw JSON string truncated by the C bridge.
     function streamRows(uri, title, mime) {
@@ -368,6 +431,7 @@
         },
         'movian/settings': settings,
         'movian/store': {create: openStore},
+        'native/kvstore': kvstore,
         'movian/itemhook': {
             create: function (config) {
                 if (itemHooks.length === 8 || typeof config.handler !== 'function')

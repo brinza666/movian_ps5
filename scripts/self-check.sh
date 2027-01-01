@@ -22,6 +22,7 @@ command -v "$node" >/dev/null || { echo "Node.js required for plugin checks. Set
 "$node" --check app/assets/plugins/host.js
 "$node" tests/plugin_rows.js
 "$node" tests/plugin_http_callbacks.js
+"$node" tests/plugin_kvstore.js
 
 echo "[self-check] Building host fixtures with $jobs jobs"
 fixture_make=(make --no-print-directory -f scripts/self-check.mk out="$scratch")

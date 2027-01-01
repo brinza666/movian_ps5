@@ -49,3 +49,14 @@ Uninstall, while the package remained; normal restart and existing catalog
 were confirmed. Existing host storage-removal fixtures pass, so a native
 uninstall regression test is required. Do not claim a native uninstall
 pass or repeatedly attempt the same path. Other plugins were not removed.
+
+### Native KV compatibility
+API-v2 plugins may now use `native/kvstore` typed string/integer/boolean
+lookups and primitive writes, including defaults. The backing store is scoped
+to the executing plugin ID and uses the existing atomic route-completion save.
+Tuple keys are serialized as data, not interpreted as paths or fetched URLs.
+The store is limited to 256 entries / 32 KiB of native string bytes. Rejected
+oversize writes preserve the previous pending value. Node and Duktape 2.7
+regressions cover replay, isolation, keys, types and size limits. This is a
+bounded compatibility building block, not a claim that the full Zona Black
+startup, its external metadata/FS modules, or provider playback are supported.
