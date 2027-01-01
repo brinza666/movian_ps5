@@ -34,6 +34,36 @@
         return value;
     }
 
+    // Standard API-v2 video handoffs: expose bounded HTTP(S) sources as
+    // individual playable rows, not a raw JSON string truncated by the C bridge.
+    function streamRows(uri, title, mime) {
+        var params = null, sources, rows = [], badHeaders = false;
+        if (typeof uri !== 'string') return rows;
+        if (uri.indexOf('videoparams:') === 0) {
+            try { params = JSON.parse(uri.slice(12)); } catch (_) { return rows; }
+            if (!params || !Array.isArray(params.sources) || params.sources.length > 32) return rows;
+            sources = params.sources;
+            title = params.title || title;
+            badHeaders = !!(params.headers || params.httpHeaders || params.http_headers);
+        } else sources = [{url: uri, mimetype: mime}];
+        sources.slice(0, 8).forEach(function(source) {
+            if (!source || typeof source.url !== 'string') return;
+            var url = source.url;
+            var hls = /^(hls|hlsv):/.test(url) || /\.m3u8(?:[?#]|$)/i.test(url) ||
+                /mpegurl/i.test(String(source.mimetype || mime || ''));
+            url = url.replace(/^(hls|hlsv):/, '');
+            // Do not leak credentials or silently forward unsupported player headers.
+            if (!/^https?:\/\/[^\/?#@]+(?:[\/?]|$)/.test(url) ||
+                /[\x00-\x20\x7f-\uffff\\#]/.test(url) || url.length > 1019) return;
+            if (badHeaders || source.headers || source.httpHeaders || source.http_headers || source.cookies) {
+                rows.push({url: '', type: 'notice', title: 'Stream requires unsupported request headers'});
+                return;
+            }
+            rows.push({url: (hls ? 'hls:' : '') + url, type: 'stream',
+                title: richText(title || 'Play video') + (sources.length > 1 ? ' [' + (rows.length+1) + ']' : '')});
+        });
+        return rows;
+    }
     function finishPage(page) {
         Object.keys(stores).forEach(function (name) {
             var next = JSON.stringify(stores[name].value);
@@ -46,8 +76,11 @@
     function richText(value) {
         if (value && typeof value.toRichString === 'function')
             value = value.toRichString();
+        return entityDecode(String(value || '').replace(/<[^>]*>/g, ''));
+    }
+    function entityDecode(value) {
         var named = {amp: '&', quot: '"', apos: "'", lt: '<', gt: '>', nbsp: ' '};
-        return String(value || '').replace(/<[^>]*>/g, '').replace(
+        return String(value || '').replace(
             /&(#x[0-9a-f]+|#\d+|amp|quot|apos|lt|gt|nbsp);/ig,
             function (match, key) {
                 if (key[0] !== '#') return named[key.toLowerCase()] || match;
@@ -331,6 +364,7 @@
             }
         },
         'native/string': {
+            entityDecode: entityDecode,
             isUtf8: function (value) {
                 try { decodeUtf8(value); return true; } catch (_) { return false; }
             },
@@ -359,6 +393,9 @@
             }
         },
         'movian/prop': {},
+        // Optional XML imports should not prevent a plugin's unrelated M3U
+        // routes from loading. Actual XML parsing fails explicitly if invoked.
+        'movian/xml': {parse: function () { throw new Error('XML playlist parsing unavailable'); }},
         'movian/html': {parse: function (html) {
             if (!nativeParseHtml) throw new Error('HTML parser unavailable in this build');
             var document = new HtmlNode(nativeParseHtml(String(html)));
@@ -498,6 +535,9 @@
                 if (skip) --skip;
                 else if (items.length < 17) items.push(row);
             };
+            // Legacy plugins attach optional item menu actions to returned
+            // handles. This port does not expose or execute those actions yet.
+            function itemHandle() { return {addOptAction: function () {}}; }
             var page = {
                 type: 'directory',
                 model: {},
@@ -539,15 +579,25 @@
                                 title = 'KinoZal download link missing';
                             }
                         }
-                        appendRow({url: link, type: rowType, title: title,
+                        var media = rowType === 'video' &&
+                            /^(videoparams:|https?:\/\/|hlsv?:)/.test(link);
+                        if (media) {
+                            var choices = streamRows(link, title, metadata && metadata.mimetype);
+                            if (metadata && (metadata.headers || metadata.httpHeaders || metadata.http_headers))
+                                choices = [{url: '', type: 'notice', title: 'Stream requires unsupported request headers'}];
+                            if (choices.length) choices.forEach(appendRow);
+                            else appendRow({url: '', type: 'notice', title: 'No supported video source'});
+                        } else appendRow({url: link, type: rowType, title: title,
                                     icon: String(metadata && metadata.icon || ''),
                                     detail: richText(metadata && (metadata.description || metadata.synopsis) || '')});
                     }
+                    return itemHandle();
                 },
                 appendPassiveItem: function (type, data, metadata) {
                     var title = metadata && metadata.title || data;
                     if (typeof title === 'string')
                         appendRow({url: '', type: 'notice', title: title});
+                    return itemHandle();
                 },
                 redirect: function (uri) { page.redirected = String(uri); }
             };
@@ -564,6 +614,11 @@
                 skip = index + 1 === pageNumber ? offset : 0;
                 page.asyncPaginator();
             }
+            if (page.type === 'video' && page.source) {
+                var playable = streamRows(String(page.source), String(page.metadata.title));
+                if (playable.length) playable.forEach(appendRow);
+                else appendRow({url: '', type: 'notice', title: 'No supported video source'});
+            }
             if (consent && !offset) items.unshift({url: 'tosaccepted=1', type: 'consent', title: 'Accept plugin terms'});
             if (page.redirected && items.length >= 16) {
                 items.push({}); // Defer descriptor import until its row is visible.
@@ -572,6 +627,11 @@
                 if (page.redirected.indexOf(embedded) === 0 && nativeImportTorrent) {
                     var title = nativeImportTorrent(page.redirected.slice(embedded.length));
                     appendRow({url: '#torrent-file', type: 'torrent-file', title: title});
+                } else if (page.redirected.indexOf('videoparams:') === 0 ||
+                           (page.type === 'video' && /^(https?:\/\/|hlsv?:)/.test(page.redirected))) {
+                    var redirectedSources = streamRows(page.redirected, String(page.metadata.title));
+                    if (redirectedSources.length) redirectedSources.forEach(appendRow);
+                    else appendRow({url: '', type: 'notice', title: 'No supported video source'});
                 } else {
                     appendRow({url: page.redirected, type: 'link', title: 'Open link'});
                 }
@@ -583,7 +643,7 @@
                 nextRoute = '#rows:' + (offset + (consent && !offset ? 14 : 15)) + ':' + currentRoute;
             }
             if (nextRoute) items.push({url: nextRoute, type: 'next', title: 'Next page'});
-            return finishPage({title: String(page.metadata.title), items: items, notice: notice});
+            return finishPage({title: richText(page.metadata.title), items: items, notice: notice});
         }
         throw new Error('Plugin route not found');
     };

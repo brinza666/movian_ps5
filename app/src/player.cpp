@@ -15,6 +15,8 @@
 #include "font.hpp"
 #include "image.hpp"
 #include "navigation.hpp"
+#include "plugin_media.hpp"
+#include "network.hpp"
 #include "pad.hpp"
 #include "paths.hpp"
 #include "settings.hpp"
@@ -44,6 +46,9 @@ char g_title[96] = "";
 char g_error[128] = "";
 plm_t *g_plm = nullptr;
 bool g_use_ffmpeg = false;
+bool g_remote_playback=false;
+plugins::RangeMedia g_remote_range;
+int remote_read(std::int64_t total,std::int64_t offset,unsigned char *out,int size) { return g_remote_range.read(total,offset,out,size); }
 movian::image::Image g_picture{};
 std::uint64_t g_last_ms = 0;
 std::atomic<bool> g_paused{false};
@@ -497,6 +502,42 @@ bool open(const char *path, char *why, int why_cap, bool from_start,
     return true;
 }
 
+bool open_remote(const char *uri,const char *title,char *why,int why_cap) noexcept
+{
+    close();
+    const auto source=plugins::media_source(uri);
+    if (source.kind==plugins::MediaKind::invalid) {
+        copy_text(why,why_cap,"Unsupported video URL"); return false;
+    }
+    if (source.kind==plugins::MediaKind::https_hls) {
+        copy_text(why,why_cap,"HTTPS HLS segment transport is pending"); return false;
+    }
+    g_remote_playback=true;
+    network::RangeSource range{};
+    const bool native_https=source.kind==plugins::MediaKind::https_file;
+    if (native_https) {
+        if (!g_remote_range.open(source.url)) {
+            copy_text(why,why_cap,"HTTPS media needs a valid byte-range response");
+            g_remote_playback=false; return false;
+        }
+        range={g_remote_range.size(),remote_read};
+    }
+    if (!audio::init()) fprintf(stderr,"[movian] player: audio init failed\n");
+    audio::set_volume(settings::get().volume);
+    // For range-backed HTTPS, a fixed dummy demuxer name avoids logging URLs.
+    if (!avdec::open(native_https?"remote-video":source.url,why,why_cap,on_ffmpeg_pcm,nullptr,
+                    native_https?&range:nullptr,!native_https,source.kind==plugins::MediaKind::http_hls)) {
+        g_remote_range.close();g_remote_playback=false;return false;
+    }
+    g_use_ffmpeg=true;
+    g_src_w=avdec::width();g_src_h=avdec::height();g_duration=avdec::duration();
+    copy_text(g_title,sizeof g_title,title && *title?title:"Remote video");
+    g_path[0]=0;
+    g_paused=false;g_ended=false;g_torrent_error=false;reset_overlay();
+    g_last_ms=screen::now_ms();g_saved_ms=g_opened_ms=g_last_ms;g_error[0]=0;
+    return true;
+}
+
 void close() noexcept
 {
     if ((g_plm || g_use_ffmpeg) && !g_ended)
@@ -513,6 +554,7 @@ void close() noexcept
         g_use_ffmpeg = false;
     }
     free_picture();
+    g_remote_range.close(); g_remote_playback=false;
     audio::clear();
     g_path[0] = 0;
     g_title[0] = 0;
@@ -747,7 +789,7 @@ bool tick() noexcept
                     persist_resume();
                     screen::notify("Torrent playback interrupted. Reopen the torrent to retry.");
                 }
-                else
+                else if (!g_remote_playback)
                     settings::clear_resume();
             }
         }

@@ -270,6 +270,9 @@ if [[ $title_access_test == 1 ]]; then
     cp "$starter/kit/THIRD_PARTY_NOTICES.md" "$stage/assets/licenses/starter-notices.txt"
 fi
 if [[ -f $ffmpeg_prefix/lib/libavcodec.a && -f $ffmpeg_prefix/lib/libavformat.a && -f $ffmpeg_prefix/lib/libavutil.a ]]; then
+    if [[ ! -f $ffmpeg_prefix/.movian-http-hls ]]; then
+        echo "Rebuild FFmpeg with scripts/build-ffmpeg-ps5.sh (HTTP/HLS support required)." >&2; exit 2
+    fi
     echo "Linking static FFmpeg from $ffmpeg_prefix"
     mkdir -p "$kit/ffmpeg-ps5"
     rsync -rcl --delete "$ffmpeg_prefix/include" "$ffmpeg_prefix/lib" "$kit/ffmpeg-ps5/"

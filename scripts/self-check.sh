@@ -44,6 +44,7 @@ if [[ -f $starter/kit/tests/test_elevation.cpp ]]; then
 fi
 "$scratch/input-file"
 "$scratch/plugin-http-native"
+"$scratch/plugin-media"
 "$scratch/network-posix"
 (mkdir -p "$scratch/diagnostics-work/download0" && cd "$scratch/diagnostics-work" && ../diagnostics)
 "$scratch/settings-clock"

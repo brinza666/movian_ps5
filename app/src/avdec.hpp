@@ -19,7 +19,7 @@ using PcmFn = void (*)(const float *interleaved, int frames, int rate);
 [[nodiscard]] bool available() noexcept;
 bool open(const char *path, char *why, int why_cap, PcmFn pcm,
           const torrent::VerifiedFile *stream = nullptr,
-          const network::RangeSource *range = nullptr) noexcept;
+          const network::RangeSource *range = nullptr, bool remote_http=false, bool hls=false) noexcept;
 [[nodiscard]] bool progressive() noexcept;
 [[nodiscard]] bool seekable() noexcept;
 void close() noexcept;

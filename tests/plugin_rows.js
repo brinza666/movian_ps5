@@ -164,3 +164,28 @@ if (process.argv[2]) {
     console.log('Offline RuTor rows', rows.length, 'releases', releases.length, 'last browse link OK');
 }
 console.log('Plugin row tests passed');
+
+// Real API-v2 pages from the official Online TV reference use page.type,
+// page.source and videoparams; selecting each source must reach a player row.
+function streamPage(body) {
+    const ctx = vm.createContext({Plugin:{manifest:'{}',id:'fixture',path:''},
+      __movianReadStore:()=>'',__movianSaveStore:()=>true,__movianLoadOption:()=>undefined});
+    vm.runInContext(host, ctx);
+    vm.runInContext("require('movian/service').create('Stream','stream','video',true); new (require('movian/page').Route)('stream',function(page){" + body + "});",ctx);
+    return JSON.parse(JSON.stringify(ctx.openPluginPage('stream').items));
+}
+const vp = 'videoparams:' + JSON.stringify({title:'QA',sources:[
+    {url:'http://192.0.2.15/video.mp4'},
+    {url:'https://example.test/live?x=1',mimetype:'application/x-mpegURL'},
+    {url:'file:///etc/passwd'},
+    {url:'https://user:pass@example.test/private.mp4'},
+    {url:'https://example.test/'+'A'.repeat(1020)}]});
+const streamRows = streamPage('page.type="video"; page.source='+JSON.stringify(vp)+';');
+assert.deepStrictEqual(streamRows.map(x=>[x.type,x.url]),[
+    ['stream','http://192.0.2.15/video.mp4'],['stream','hls:https://example.test/live?x=1']]);
+assert.strictEqual(streamPage('page.appendItem("hlsv:http://192.0.2.15/live.m3u8","video",{title:"Live"});')[0].url,'hls:http://192.0.2.15/live.m3u8');
+assert.strictEqual(streamPage('page.redirect('+JSON.stringify(vp)+');')[0].type,'stream');
+assert.strictEqual(streamPage('page.type="video";page.source="videoparams:{bad";')[0].type,'notice');
+assert.strictEqual(streamPage('page.appendItem("http://192.0.2.15/clip","video",{headers:{Cookie:"private"}});')[0].type,'notice');
+assert.strictEqual(streamPage('page.appendItem("torrent:browse:https://example.test/file.torrent","video",{});')[0].type,'video');
+console.log('Standard page.source, videoparams, direct HLS, redirects, bounds and header refusal passed');

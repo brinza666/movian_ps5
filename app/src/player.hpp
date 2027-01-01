@@ -28,6 +28,8 @@ enum class Kind
 // the last saved position for this path (if any).
 bool open(const char *path, char *why, int why_cap, bool from_start = false,
           const torrent::VerifiedFile *stream = nullptr) noexcept;
+// User-selected plugin URL, not persisted as a resume path or logged.
+bool open_remote(const char *uri,const char *title,char *why,int why_cap) noexcept;
 void close() noexcept;
 [[nodiscard]] bool active() noexcept;
 [[nodiscard]] bool playing() noexcept;

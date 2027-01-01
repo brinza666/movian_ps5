@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Small static FFmpeg for the Movian PS5 playback test with passive FTP.
+# Small static FFmpeg for Movian PS5 playback with passive FTP and clear HTTP/HLS.
 # Includes H.264, AAC and E-AC-3. HEVC uses the platform hardware decoder.
 set -euo pipefail
 SDK=${PS5_PAYLOAD_SDK:-$HOME/.ps5-starter/ps5-payload-sdk}
@@ -66,7 +66,7 @@ cd "$SRC"
 # Reconfigure when the parser/bsf set changes. HEVC parser only (no software
 # HEVC decoder: that crashed this title). VLC packetizes from extra data;
 # FFmpeg still needs the parser to name hev1/hvc1 streams.
-if [[ ! -f ffbuild/config.mak ]] || ! grep -q '#define CONFIG_FTP_PROTOCOL 1' config_components.h 2>/dev/null || ! grep -q '#define CONFIG_LIBDAV1D_DECODER 1' config_components.h || ! grep -q -- '-D__PROSPERO__' ffbuild/config.mak; then
+if [[ ! -f ffbuild/config.mak ]] || ! grep -q '#define CONFIG_FTP_PROTOCOL 1' config_components.h 2>/dev/null || ! grep -q '#define CONFIG_HTTP_PROTOCOL 1' config_components.h 2>/dev/null || ! grep -q '#define CONFIG_HLS_DEMUXER 1' config_components.h 2>/dev/null || ! grep -q '#define CONFIG_LIBDAV1D_DECODER 1' config_components.h || ! grep -q -- '-D__PROSPERO__' ffbuild/config.mak; then
     make distclean >/dev/null 2>&1 || true
     PKG_CONFIG_LIBDIR="$DAV1D_PREFIX/lib/pkgconfig" ./configure \
         --prefix="$PREFIX" \
@@ -85,16 +85,19 @@ if [[ ! -f ffbuild/config.mak ]] || ! grep -q '#define CONFIG_FTP_PROTOCOL 1' co
         --disable-muxers --disable-encoders --disable-hwaccels \
         --disable-x86asm --disable-inline-asm --disable-autodetect \
         --disable-everything \
-        --enable-demuxer=mpegps,mpegts,mov,matroska,avi,mp3,aac \
+        --enable-demuxer=mpegps,mpegts,mov,matroska,avi,mp3,aac,hls \
         --enable-libdav1d --pkg-config-flags=--static \
         --enable-decoder=mpeg1video,mpeg2video,mpeg4,h264,vp8,vp9,libdav1d,rawvideo,aac,ac3,eac3,mp2,mp3,opus,vorbis,pcm_s16le \
         --enable-parser=mpegvideo,mpeg4video,h264,hevc,vp8,vp9,av1,aac,ac3,mpegaudio,opus,vorbis \
         --enable-bsf=h264_mp4toannexb,hevc_mp4toannexb \
-        --enable-protocol=file,ftp,tcp \
+        --enable-protocol=file,ftp,tcp,http \
         --extra-cflags="-O2 -fPIC -D__PROSPERO__" \
         --extra-ldflags="-fPIC"
 fi
 make -j"$JOBS"
 make install
 install -m 644 "$DAV1D_PREFIX/lib/libdav1d.a" "$PREFIX/lib/libdav1d.a"
+grep -q '^#define CONFIG_HTTP_PROTOCOL 1$' config_components.h
+grep -q '^#define CONFIG_HLS_DEMUXER 1$' config_components.h
+printf 'ffmpeg 6.1.2 http+hls\n' > "$PREFIX/.movian-http-hls"
 echo "ffmpeg static libs in $PREFIX"

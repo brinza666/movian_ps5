@@ -28,6 +28,7 @@ $(eval $(call program,profile-reset,app/src/profile_reset.cpp app/src/title_acce
 $(eval $(call program,stpp-server,tests/stpp_server.cpp app/src/stpp.cpp,-pthread -DMOVIAN_STPP_TEST,$(crypto)))
 $(eval $(call program,input-file,tests/input_file.cpp,-DMOVIAN_HAVE_SMB2))
 $(eval $(call program,plugin-http-native,app/src/plugin_http.cpp tests/plugin_http_native.cpp,-pthread))
+$(eval $(call program,plugin-media,app/src/plugin_media.cpp app/src/plugin_http.cpp tests/plugin_media.cpp,$(host)))
 $(eval $(call program,diagnostics,app/src/diagnostics.cpp tests/diagnostics.cpp,$(host) -pthread))
 $(eval $(call program,settings-clock,app/src/settings.cpp tests/settings_clock.cpp,$(host)))
 $(eval $(call program,settings-seek,app/src/settings.cpp tests/settings_seek.cpp,$(host)))

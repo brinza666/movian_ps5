@@ -59,6 +59,9 @@ AVFormatContext *g_fmt = nullptr;
 AVIOContext *g_torrent_io = nullptr;
 AVIOContext *g_network_io = nullptr;
 network::File *g_network_input = nullptr;
+bool g_remote_direct=false;
+bool g_private_stream=false;
+std::uint64_t g_remote_open_deadline=0;
 const torrent::VerifiedFile *g_torrent_input = nullptr;
 std::uint64_t g_torrent_offset = 0;
 bool g_reading_packet = false;
@@ -195,8 +198,8 @@ void record_torrent_seek(const char *format, ...) noexcept
 
 void log_ffmpeg(void *, int level, const char *format, std::va_list arguments) noexcept
 {
-    if (level > AV_LOG_WARNING)
-        return;
+    if (level > AV_LOG_WARNING || g_private_stream)
+        return; // remote FFmpeg errors can include signed URLs
     char message[512];
     std::vsnprintf(message, sizeof message, format, arguments);
     if (auto *log = std::fopen("/download0/hevc-test-ffmpeg.log", "a"))
@@ -254,6 +257,11 @@ pthread_mutex_t g_lock = PTHREAD_MUTEX_INITIALIZER;
 pthread_t g_thread{};
 bool g_thread_on = false;
 std::atomic<bool> g_run{false};
+int remote_interrupt(void *) noexcept
+{
+    if (g_remote_open_deadline) return monotonic_us() >= g_remote_open_deadline;
+    return !g_run.load(std::memory_order_relaxed);
+}
 
 int torrent_read(void *, std::uint8_t *buffer, int size)
 {
@@ -368,14 +376,16 @@ int read_packet()
         av_packet_free(&g_torrent_seek_packet);
         return 0;
     }
-    if (!g_torrent_input && !g_network_input)
+    if (!g_torrent_input && !g_network_input && !g_remote_direct)
         return av_read_frame(g_fmt, g_pkt);
     g_reading_packet = true;
     // Only the decode worker enters libavformat on a progressive input
     // after open. The UI can still draw and close while a piece is pending.
+    if (g_private_stream) g_peer_buffering=true;
     pthread_mutex_unlock(&g_lock);
     const int result = av_read_frame(g_fmt, g_pkt);
     pthread_mutex_lock(&g_lock);
+    if (g_private_stream) g_peer_buffering=false;
     g_reading_packet = false;
     if (g_torrent_io && g_pending_seek.load(std::memory_order_relaxed) >= 0 && result < 0)
     {
@@ -841,19 +851,20 @@ bool available() noexcept
 
 bool open(const char *path, char *why, int why_cap, PcmFn pcm,
           const torrent::VerifiedFile *stream,
-          const network::RangeSource *range) noexcept
+          const network::RangeSource *range, bool remote_http, bool hls) noexcept
 {
 #ifdef MOVIAN_HAVE_FFMPEG
     close();
     // Avoid FFmpeg's terminal probing in a title without a terminal.
     av_log_set_callback(log_ffmpeg);
-    if (!path || !path[0] || (range && stream))
+    if (!path || !path[0] || (range && stream) || (remote_http && (range || stream)))
     {
         copy_text(why, why_cap, range && stream ? "conflicting inputs" : "empty path");
         return false;
     }
     const bool needs_probe = !stream || stream->complete();
-    const AVInputFormat *input_hint = range ? nullptr : !stream ? mpeg_program_stream(path) :
+    g_remote_direct=remote_http; g_private_stream=remote_http || range;
+    const AVInputFormat *input_hint = hls ? av_find_input_format("hls") : range ? nullptr : !stream ? mpeg_program_stream(path) :
         needs_probe ? nullptr : av_find_input_format(stream->uses_cache() ? "matroska" : "mov");
     if (stream)
     {
@@ -891,7 +902,20 @@ bool open(const char *path, char *why, int why_cap, PcmFn pcm,
         g_fmt->pb=g_network_io;
         g_fmt->flags|=AVFMT_FLAG_CUSTOM_IO;
     }
-    const int opened = avformat_open_input(&g_fmt, path, input_hint, nullptr);
+    AVDictionary *open_options=nullptr;
+    if (remote_http) {
+        g_fmt=avformat_alloc_context();
+        if (!g_fmt || (hls && !input_hint)) {
+            copy_text(why,why_cap,"HTTP/HLS input unavailable");close();return false;
+        }
+        g_remote_open_deadline=monotonic_us()+15'000'000;
+        g_fmt->interrupt_callback={remote_interrupt,nullptr};
+        av_dict_set(&open_options,"protocol_whitelist","http,tcp",0);
+        av_dict_set(&open_options,"rw_timeout","6000000",0);
+        av_dict_set(&open_options,"user_agent","Movian/PS5",0);
+    }
+    const int opened = avformat_open_input(&g_fmt, path, input_hint, &open_options);
+    av_dict_free(&open_options);
     if (opened < 0)
     {
         record_decode("input open failed", opened, input_hint != nullptr, 0);
@@ -911,6 +935,7 @@ bool open(const char *path, char *why, int why_cap, PcmFn pcm,
         close();
         return false;
     }
+    g_remote_open_deadline=0;
     g_vindex = av_find_best_stream(g_fmt, AVMEDIA_TYPE_VIDEO, -1, -1, nullptr, 0);
     g_aindex = av_find_best_stream(g_fmt, AVMEDIA_TYPE_AUDIO, -1, g_vindex, nullptr, 0);
     if (g_vindex < 0)
@@ -1007,7 +1032,7 @@ bool open(const char *path, char *why, int why_cap, PcmFn pcm,
     (void)path;
     (void)pcm;
     (void)stream;
-    (void)range;
+    (void)range; (void)remote_http; (void)hls;
     if (why && why_cap > 0)
         std::snprintf(why, static_cast<std::size_t>(why_cap), "FFmpeg not linked in this binary");
     return false;
@@ -1026,6 +1051,7 @@ bool progressive() noexcept
 bool seekable() noexcept
 {
 #ifdef MOVIAN_HAVE_FFMPEG
+    if (g_private_stream && g_duration<=0) return false;
     return !g_torrent_input || g_torrent_input->uses_cache() || g_torrent_input->complete();
 #else
     return false;
@@ -1076,6 +1102,7 @@ void close() noexcept
         avio_context_free(&g_network_io);
     }
     network::close(g_network_input);
+    g_remote_direct=false; g_private_stream=false; g_remote_open_deadline=0;
     g_network_input=nullptr;
     g_torrent_input = nullptr;
     g_torrent_offset = 0;

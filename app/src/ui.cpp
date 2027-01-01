@@ -2537,6 +2537,18 @@ void update_plugins(unsigned pressed) noexcept
                 }
             }
         }
+        else if (!std::strcmp(item.type,"stream"))
+        {
+            branch="stream";
+            char why[128]{};
+            if (player::open_remote(item.url,item.title,why,sizeof why)) {
+                g_queue_n=0; g_auto_advanced=false; g_overlay=Overlay::none;
+                screen::notify("Plugin video"); append_log("Plugin stream opened");
+            } else {
+                screen::notify(why[0]?why:"Plugin video unavailable");
+                append_log("Plugin stream open failed"); // no URL or credentials
+            }
+        }
         else if (std::strcmp(item.type, "video") == 0 &&
                  std::strcmp(item.url, "file:///app0/assets/hevc-test.mp4") == 0)
             play_path(MOVIAN_APP0 "/assets/hevc-test.mp4", item.title, true);
