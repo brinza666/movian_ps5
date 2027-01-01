@@ -13,6 +13,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <ctime>
+#include <iterator>
 #include <sys/stat.h>
 
 namespace movian::settings
@@ -218,6 +219,17 @@ void load_settings_file() noexcept
             parse_bool(v, &g_data.show_extensions);
         else if (std::strcmp(k, "playback_clock") == 0)
             parse_bool(v, &g_data.playback_clock);
+        else if (std::strcmp(k, "banner_seconds") == 0) {
+            for (int seconds : banner_durations) {
+                char label[8];
+                std::snprintf(label, sizeof label, "%d", seconds);
+                if (std::strcmp(label, v) == 0) g_data.banner_seconds = seconds;
+            }
+        }
+        else if (std::strcmp(k, "banner_title") == 0)
+            parse_bool(v, &g_data.banner_title);
+        else if (std::strcmp(k, "banner_audio_subtitles") == 0)
+            parse_bool(v, &g_data.banner_audio_subtitles);
         else if (std::strcmp(k, "custom_repo_url") == 0 && valid_repo_url(v))
             std::snprintf(g_data.custom_repo_url, sizeof g_data.custom_repo_url, "%s", v);
         else if (std::strcmp(k, "seek") == 0)
@@ -491,7 +503,7 @@ void save() noexcept
                   "resume=%d\nseek=%d\nseek_backward=%d\nseek_forward=%d\nup_down_mode=%d\nclock24=%d\ndebug=%d\nhwdec=%d\nshowall=%d\nautonext=%d\nnewest=%d\nrepeat=%d\nshuffle=%d\nvolume=%d\nrepo=%d\ntorrent_trackers=%d\ntorrent_progressive=%d\n"
                   "torrent_cache_path=%d\nremote_diagnostics=%d\ntorrent_cache_mib=%u\ntorrent_read_ahead=%u\ntorrent_preload=%d\n"
                   "torrent_connections=%u\ntorrent_requests=%u\ntorrent_block_timeout=%u\ntorrent_retrackers=%u\ntorrent_tracker_protocols=%u\n"
-                  "resume_ask=%d\nshow_extensions=%d\nplayback_clock=%d\nremote_control=%d\ncustom_repo_url=%s\n",
+                  "resume_ask=%d\nshow_extensions=%d\nplayback_clock=%d\nremote_control=%d\ncustom_repo_url=%s\nbanner_seconds=%d\nbanner_title=%d\nbanner_audio_subtitles=%d\n",
                   g_data.resume ? 1 : 0, clamp_seek(g_data.seek_step), clamp_seek_override(g_data.seek_backward),
                   clamp_seek_override(g_data.seek_forward), g_data.up_down_mode == 1, g_data.clock_24h ? 1 : 0,
                   g_data.debug_log ? 1 : 0, g_data.hw_decode ? 1 : 0, g_data.show_all ? 1 : 0,
@@ -502,7 +514,8 @@ void save() noexcept
                   g_data.torrent_read_ahead, g_data.torrent_preload, g_data.torrent_connections,
                   g_data.torrent_requests, g_data.torrent_block_timeout, g_data.torrent_retrackers,
                   g_data.torrent_tracker_protocols,
-                  g_data.resume_ask, g_data.show_extensions, g_data.playback_clock, g_data.remote_control, g_data.custom_repo_url);
+                  g_data.resume_ask, g_data.show_extensions, g_data.playback_clock, g_data.remote_control, g_data.custom_repo_url,
+                  g_data.banner_seconds, g_data.banner_title, g_data.banner_audio_subtitles);
     write_atomic(settings_path, body);
 }
 
@@ -634,6 +647,26 @@ void set_torrent_cache_choice(int choice, unsigned limit_mib) noexcept
     if (choice < 0 || choice >= torrent_cache_choice_count(limit_mib)) return;
     g_data.torrent_cache_mib = torrent_cache_presets[choice];
     save();
+}
+
+int banner_duration_choice() noexcept
+{
+    for (int i = 0; i < static_cast<int>(std::size(banner_durations)); ++i)
+        if (banner_durations[i] == g_data.banner_seconds) return i;
+    return 2; // default 5 seconds
+}
+
+void set_banner_duration_choice(int choice) noexcept
+{
+    if (choice < 0 || choice >= static_cast<int>(std::size(banner_durations))) return;
+    g_data.banner_seconds = banner_durations[choice];
+    save();
+}
+
+bool info_banner_visible(std::uint64_t elapsed_ms, bool controls_or_status) noexcept
+{
+    return controls_or_status || (g_data.banner_seconds > 0 &&
+        elapsed_ms < static_cast<std::uint64_t>(g_data.banner_seconds) * 1000);
 }
 
 void cycle_volume(int delta) noexcept

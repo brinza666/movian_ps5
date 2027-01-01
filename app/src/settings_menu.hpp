@@ -13,7 +13,7 @@ enum Action {
     torrent_settings, about_info, manage_bookmarks, extensions, playback_clock, custom_repository,
     peer_connections, peer_requests, retrackers,
     system_name, smb_large, smb_attributes, ftp_enabled, ftp_port, ftp_user, ftp_password, network_servers,
-    tracker_protocols, remote_control, quit, seek_backward, seek_forward, cache_size, clear_torrent_cache, up_down_control,
+    tracker_protocols, remote_control, quit, seek_backward, seek_forward, cache_size, clear_torrent_cache, up_down_control, banner_duration, banner_title, banner_tracks,
 };
 struct Row
 {
@@ -54,7 +54,7 @@ inline constexpr Row general[] = {
 inline constexpr Row video[] = {
     heading("Accelerated Decoding"), select("OpenGL Driver"), select("OpenGL Adapter"), select("UI Refresh"),
     toggle("Hardware decode", hardware),
-    heading("Info Banner"), number("Duration"), toggle("Title"), toggle("Description"), toggle("Audio & Subtitles"),
+    heading("Info Banner"), select("Duration", banner_duration), toggle("Title", banner_title), toggle("Description"), toggle("Audio & Subtitles", banner_tracks),
     heading("Visuals & Actions"), toggle("Show clock during playback", playback_clock),
     toggle("Automatically play next video in list", auto_next), select("Resume video playback", resume),
     number("Count video as played when reaching"), select("Step when seeking backward", seek_backward),

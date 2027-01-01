@@ -807,6 +807,16 @@ void setting_value(int row, char *dst, std::size_t cap) noexcept
     case settings_menu::up_down_control:
         copy_text(dst, cap, d.up_down_mode == 1 ? "Master volume" : "Seek (PS5)");
         break;
+    case settings_menu::banner_duration:
+        if (d.banner_seconds == 0) copy_text(dst, cap, "Off");
+        else snprintf(dst, cap, "%d seconds", d.banner_seconds);
+        break;
+    case settings_menu::banner_title:
+        copy_text(dst, cap, d.banner_title ? "On" : "Off");
+        break;
+    case settings_menu::banner_tracks:
+        copy_text(dst, cap, d.banner_audio_subtitles ? "On" : "Off");
+        break;
     case settings_menu::extensions:
         copy_text(dst, cap, d.show_extensions ? "On" : "Off");
         break;
@@ -970,6 +980,10 @@ void setting_nudge(int row, int delta) noexcept
         d.up_down_mode = d.up_down_mode == 1 ? 0 : 1;
         settings::save();
         break;
+    case settings_menu::banner_title:
+        d.banner_title = !d.banner_title; settings::save(); break;
+    case settings_menu::banner_tracks:
+        d.banner_audio_subtitles = !d.banner_audio_subtitles; settings::save(); break;
     case settings_menu::extensions:
         d.show_extensions = !d.show_extensions;
         g_videos_dirty = true;
@@ -3716,8 +3730,9 @@ int setting_choices(int action) noexcept
     case smb_large: case ftp_enabled: case remote_control:
     case auto_next: case shuffle: case debug: case hardware: case show_all: case newest:
     case trackers: case progressive: case diagnostics: case extensions: case playback_clock:
-    case time_format: case up_down_control:
+    case time_format: case up_down_control: case banner_title: case banner_tracks:
         return 2;
+    case banner_duration: return std::size(settings::banner_durations);
     case resume: case repeat: case cache: case tracker_protocols: return 3;
     case smb_attributes: return 4;
     case seek: return std::size(settings::seek_steps);
@@ -3748,6 +3763,9 @@ int current_choice(int action) noexcept
     case shuffle: return d.shuffle;
     case time_format: return !d.clock_24h;
     case up_down_control: return d.up_down_mode == 1;
+    case banner_duration: return settings::banner_duration_choice();
+    case banner_title: return d.banner_title;
+    case banner_tracks: return d.banner_audio_subtitles;
     case debug: return d.debug_log;
     case hardware: return d.hw_decode;
     case show_all: return d.show_all;
@@ -3803,6 +3821,9 @@ void apply_setting_choice(int action, int choice) noexcept
     case repository: d.repo_preset = choice; d.custom_repo_url[0] = 0; break;
     case cache: d.torrent_cache_path = choice; break;
     case up_down_control: d.up_down_mode = choice == 1; break;
+    case banner_duration: settings::set_banner_duration_choice(choice); return;
+    case banner_title: d.banner_title = choice == 1; break;
+    case banner_tracks: d.banner_audio_subtitles = choice == 1; break;
     case cache_size: settings::set_torrent_cache_choice(choice, torrent::cache_limit_mib(static_cast<torrent::CacheStorage>(d.torrent_cache_path))); return;
     case peer_connections: d.torrent_connections = choice + 1; break;
     case peer_requests: d.torrent_requests = choice + 4; break;
@@ -3879,6 +3900,10 @@ void choice_label(int action, int choice, char *value, std::size_t cap) noexcept
     case cache_size: if (!choice) copy_text(value, cap, "Auto"); else snprintf(value, cap, "%u MiB", settings::torrent_cache_presets[choice]); break;
     case time_format: copy_text(value, cap, choice ? "12 Hour" : "24 Hour"); break;
     case up_down_control: copy_text(value, cap, choice ? "Master volume" : "Seek (PS5)"); break;
+    case banner_duration:
+        if (!choice) copy_text(value, cap, "Off");
+        else snprintf(value, cap, "%d seconds", settings::banner_durations[choice]);
+        break;
     case peer_connections: snprintf(value, cap, "%d", choice + 1); break;
     case peer_requests: snprintf(value, cap, "%d", choice + 4); break;
     case retrackers: copy_text(value, cap, retracker_labels[choice]); break;

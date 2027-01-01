@@ -9,6 +9,7 @@
 #include "fs.hpp"
 
 #include <cstddef>
+#include <cstdint>
 
 namespace movian::settings
 {
@@ -18,6 +19,7 @@ constexpr int max_bookmarks = 24;
 constexpr int repo_preset_count = 5;
 inline constexpr int seek_steps[] = {5, 10, 30, 60};
 inline constexpr int directional_seek_steps[] = {0, 5, 10, 30, 60}; // 0 inherits the shared step
+inline constexpr int banner_durations[] = {0, 3, 5, 10, 15, 30};
 inline constexpr int volume_presets[] = {50, 75, 100};
 inline constexpr unsigned torrent_cache_presets[] = {0, 8, 16, 24, 32, 48, 64, 96, 128, 192, 256, 384, 512};
 inline constexpr char mprepo_short_url[] = "https://bit.ly/mprepo";
@@ -30,6 +32,9 @@ struct Data
     bool resume_ask = false;
     bool show_extensions = true;
     bool playback_clock = false;
+    int banner_seconds = 5;
+    bool banner_title = true;
+    bool banner_audio_subtitles = false;
     char custom_repo_url[384]{};
     int seek_step = 10; // 5, 10, 30, or 60 seconds
     int seek_backward = 0; // 0 inherits seek_step
@@ -97,6 +102,9 @@ void set_seek_override(int direction, int choice) noexcept;
 [[nodiscard]] int torrent_cache_choice_count(unsigned limit_mib) noexcept;
 [[nodiscard]] int torrent_cache_choice(unsigned limit_mib) noexcept;
 void set_torrent_cache_choice(int choice, unsigned limit_mib) noexcept;
+[[nodiscard]] int banner_duration_choice() noexcept;
+void set_banner_duration_choice(int choice) noexcept;
+[[nodiscard]] bool info_banner_visible(std::uint64_t elapsed_ms, bool controls_or_status) noexcept;
 void cycle_volume(int delta) noexcept;
 int adjust_master_volume(int direction) noexcept;
 void cycle_repeat(int delta) noexcept;

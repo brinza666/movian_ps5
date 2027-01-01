@@ -898,9 +898,27 @@ void draw(screen::Canvas &c) noexcept
     }
 
     const bool transport = g_panel == Panel::transport;
-    if (!transport && !g_paused && !g_ended && !g_torrent_error &&
-        screen::now_ms() - g_opened_ms > 2600)
-        return;
+    const bool controls_or_status = transport || g_paused || g_ended || g_torrent_error;
+    if (!settings::info_banner_visible(screen::now_ms() - g_opened_ms, controls_or_status)) return;
+    if (settings::get().banner_audio_subtitles)
+    {
+        char track_info[160]{};
+        avdec::Track track{};
+        bool found = false;
+        if (g_use_ffmpeg)
+            for (int i = 0; avdec::track(avdec::TrackKind::audio, i, track); ++i)
+                if (track.stream == avdec::selected_audio_track()) { found = true; break; }
+        if (found)
+            std::snprintf(track_info, sizeof track_info, "Audio: %s %s  |  Subtitles: Off (rendering pending)",
+                          track.language[0] ? track.language : "Undetermined", track.format);
+        else
+            std::snprintf(track_info, sizeof track_info, "Audio: %s  |  Subtitles: Off (rendering pending)",
+                          g_src_rate > 0 ? "Default" : "None");
+        c.round_rect(60, 40, 1000, 46, 8, Color::surface, 225);
+        c.clip(72, 40, 976, 46);
+        c.text(76.f, 70.f, track_info, font::regular, 20, Color::text);
+        c.unclip();
+    }
 
     constexpr int bar_x = 60, bar_w = 1800;
     const int bar_y = transport ? 928 : 1008;
@@ -914,9 +932,11 @@ void draw(screen::Canvas &c) noexcept
                   g_use_ffmpeg ? avdec::mode() : "SW", g_use_ffmpeg ? avdec::codec_name() : "MPEG-1",
                   g_src_w, g_src_h);
     const float badge_x = 1860.f - screen::Canvas::text_width(badge, font::mono_medium, 18);
-    c.clip(60, bar_y - 68, static_cast<int>(badge_x) - 96, 65);
-    c.text(60.f, bar_y - 25.f, g_title, font::semibold, 24, Color::text);
-    c.unclip();
+    if (controls_or_status || settings::get().banner_title) {
+        c.clip(60, bar_y - 68, static_cast<int>(badge_x) - 96, 65);
+        c.text(60.f, bar_y - 25.f, g_title, font::semibold, 24, Color::text);
+        c.unclip();
+    }
     c.text(badge_x, bar_y - 25.f, badge, font::mono_medium, 18, Color::accent);
 
     c.round_rect(bar_x, bar_y, bar_w, 6, 3, Color::line);

@@ -41,5 +41,17 @@ int main()
     assert(adjust_master_volume(-1) == 0);
     load();
     assert(get().volume == 0);
-    puts("Directional seek overrides and volume control preference, persistence and bounds passed");
+    assert(get().banner_seconds == 5 && get().banner_title && !get().banner_audio_subtitles);
+    assert(info_banner_visible(4999, false) && !info_banner_visible(5000, false));
+    set_banner_duration_choice(0);
+    assert(!info_banner_visible(0, false) && info_banner_visible(90000, true));
+    set_banner_duration_choice(3); // 10 seconds
+    get().banner_title = false; get().banner_audio_subtitles = true; save();
+    load();
+    assert(banner_duration_choice() == 3 && !get().banner_title && get().banner_audio_subtitles);
+    assert(info_banner_visible(9999, false) && !info_banner_visible(10000, false));
+    set_banner_duration_choice(99); assert(get().banner_seconds == 10);
+    std::ofstream("download0/settings.txt") << "banner_seconds=999999999999999999999\n";
+    load(); assert(get().banner_seconds == 5);
+    puts("Directional seek, master volume and info banner preferences, persistence and bounds passed");
 }
