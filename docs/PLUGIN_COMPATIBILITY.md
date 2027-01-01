@@ -60,3 +60,13 @@ oversize writes preserve the previous pending value. Node and Duktape 2.7
 regressions cover replay, isolation, keys, types and size limits. This is a
 bounded compatibility building block, not a claim that the full Zona Black
 startup, its external metadata/FS modules, or provider playback are supported.
+
+### Route-local Page model
+Page, model and root aliases now share route-local type, metadata, loading,
+entry count and source data. Metadata notices/errors can reach the existing
+native page notice; a route-local liveness check works through synchronous
+pagination and is invalidated on normal or exceptional completion. Node and
+Duktape 2.7 tests cover these aliases without provider access. This is not a
+GLW property tree: global native properties, createRoot, live property/event
+subscriptions and custom GLW actions remain unavailable. Optional custom-view
+fallback is preserved.

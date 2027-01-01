@@ -89,3 +89,12 @@ covered all 14 categories, nested-page return, cancellation and persistent
 value changes/restoration. Native screenshots confirm the categories, Video
 settings and a chooser; the bundled local HEVC sample still reaches EOF.
 Plugin/catalog and player re-layout remain subsequent slices.
+
+### Stage 3 implementation
+The same opt-in interface appearance now styles plugin catalog, repository
+category and item pages, ZIP picker, plugin routes, and local media list/grid.
+Controller selection, paging, details/import and file identities remain.
+Focused actual shared-code controller tests used synthetic plugin/catalog
+and file fixtures. Native PS5 screens confirm installed plugin catalog,
+scrolling, local sample route, and plugin details with separate artwork and
+label/value columns, including a real-console overlap correction.

@@ -70,3 +70,17 @@ Additional target checks on the same release binary:
   packaged files, relaunched and played bundled 1080p hardware HEVC to EOF:
   180 hardware frames, 288,768 PCM frames, zero drops. Public release
   archive build footer matches the tested binary.
+
+## Segmented MPEG-TS packet-only isolation
+A private diagnostic build of the pre-guard FFmpeg 6.1.2 HTTP/HLS stack read
+two generated MPEG-TS segments, with no decoder creation or audio/picture
+output. `avformat_open_input`, 309 `av_read_frame`/unref operations (120
+video + 189 audio), EOF and cleanup succeeded in both an isolated Linux
+6.1.2 build and on the PS5 using a 1 MiB worker. The fixture server observed
+exactly three GETs (playlist and two segments). The diagnostic deliberately
+skipped `avformat_find_stream_info` and moved opening into the worker: it
+narrows the prior playback failure but does not establish consumer fault
+or prove TS HLS playback. Next isolate stream-info probing with otherwise
+identical packet-only instrumentation, then packet consumption if warranted.
+The normal build with guarded fMP4-only HLS was restored; the private probe,
+fixture address and unguarded build are not published.
