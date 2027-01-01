@@ -14,7 +14,7 @@ enum Action {
     torrent_settings, about_info, manage_bookmarks, extensions, playback_clock, custom_repository,
     peer_connections, peer_requests, retrackers,
     system_name, smb_large, smb_attributes, ftp_enabled, ftp_port, ftp_user, ftp_password, network_servers,
-    tracker_protocols, remote_control, quit, seek_backward, seek_forward, cache_size, clear_torrent_cache, up_down_control, banner_duration, banner_title, banner_tracks, ignore_the, video_zoom, video_vscale, video_vpan, video_hscale, video_hpan, wrap_lists,
+    tracker_protocols, remote_control, quit, seek_backward, seek_forward, cache_size, clear_torrent_cache, up_down_control, banner_duration, banner_title, banner_tracks, ignore_the, video_zoom, video_vscale, video_vpan, video_hscale, video_hpan, wrap_lists, reference_home,
 };
 struct Row
 {
@@ -117,7 +117,7 @@ inline constexpr Row language[] = {
     toggle("Ignore 'The' at beginning of words when sorting", ignore_the),
 };
 inline constexpr Row appearance[] = {
-    {"Fonts"}, heading("Look"), number("Font and icon size"),
+    {"Fonts"}, heading("Look"), select("Home appearance (PS5)", reference_home), number("Font and icon size"),
     number("Interface horizontal shrink"), number("Interface vertical shrink"),
     toggle("Wrap when reaching beginning/end of lists", wrap_lists), toggle("Emulate Up/Down buttons with mouse wheel"),
     select("Loading Indicator"), heading("Background"), text("Custom background image"),

@@ -37,6 +37,7 @@ void movian::keyboard::clear() noexcept {}
 namespace movian::player {
 Kind classify(const char *) noexcept { return Kind::none; }
 bool open(const char *, char *, int, bool, const torrent::VerifiedFile *) noexcept { return false; }
+bool open_remote(const char *, const char *, char *, int) noexcept { return false; }
 void close() noexcept { ++host_closes; }
 bool active() noexcept { return false; }
 bool playing() noexcept { return false; }
@@ -174,6 +175,48 @@ int main(int argc,char **argv) {
         std::signal(SIGINT,stop_serving);std::signal(SIGTERM,stop_serving);
         printf("Shared UI STPP listening on ws://127.0.0.1:%u/api/stpp\n",g_property_server.port());fflush(stdout);
         while(serving) pump();g_property_server.stop();return 0;
+    }
+    // Physical-controller boundary: same Home selections and chooser as PS5.
+    auto button=[&](unsigned b){host_pressed=b; (void)ui::update(); host_pressed=0; (void)ui::update();};
+    const char *capture_dir=std::getenv("MOVIAN_UI_HOME_CAPTURE_DIR");
+    auto capture=[&](const char *name) {
+        if(capture_dir) {
+            const auto path=std::filesystem::path(capture_dir)/name;
+            assert(screen::preview(ui::draw,path.c_str()));
+        }
+    };
+    capture("classic-home.ppm");
+    button(pad::right);button(pad::right);button(pad::cross);
+    assert(g_overlay==Overlay::settings);
+    for(int i=0;i<14&&g_settings_category!=5;++i) button(pad::down);
+    assert(g_settings_category==5);
+    button(pad::cross);
+    for(int i=0;i<30&&selected_setting().action!=settings_menu::reference_home;++i) button(pad::down);
+    assert(selected_setting().action==settings_menu::reference_home);
+    button(pad::cross);assert(g_overlay==Overlay::setting_detail);
+    button(pad::down);button(pad::circle);assert(!settings::get().reference_home);
+    button(pad::cross);button(pad::down);button(pad::cross);assert(settings::get().reference_home);
+    settings::load();assert(settings::get().reference_home);
+    button(pad::circle);button(pad::circle);assert(g_overlay==Overlay::none&&g_home_tile==2);
+    capture("reference-home.ppm");
+    button(pad::up);assert(g_home_search_focused);capture("reference-search.ppm");
+    button(pad::down);button(pad::left);button(pad::left);assert(g_home_tile==0);
+    button(pad::cross);assert(g_place==Place::plugins);
+    button(pad::circle);assert(g_place==Place::home&&g_overlay==Overlay::none&&g_home_tile==0);
+    button(pad::right);button(pad::right);button(pad::cross);
+    assert(g_overlay==Overlay::settings&&g_settings_category==5);
+    button(pad::cross);
+    for(int i=0;i<30&&selected_setting().action!=settings_menu::reference_home;++i) button(pad::down);
+    assert(selected_setting().action==settings_menu::reference_home);
+    button(pad::cross);button(pad::up);button(pad::cross);settings::load();
+    assert(!settings::get().reference_home);
+    button(pad::circle);button(pad::circle);assert(g_overlay==Overlay::none&&g_home_tile==2);
+    capture("restored-classic.ppm");
+    g_home_tile=0;
+    puts("Controller Home appearance choose/cancel/reload and rollback, search focus and Plugins route passed");
+    if(argc>2 && std::string(argv[2])=="--home-only") {
+        g_property_server.stop();
+        return 0;
     }
     Wire wire(g_property_server.port());
     auto url=wire.subscribe(0,{"navigators","current","currentpage","url"});assert(wire.text(url)=="page:home");

@@ -29,6 +29,7 @@
 #include "plugin_http.hpp"
 #include "settings.hpp"
 #include "settings_menu.hpp"
+#include "ui_reference_home.hpp"
 #include "torrent.hpp"
 #include "stpp.hpp"
 #include "title_access.hpp"
@@ -814,6 +815,8 @@ void setting_value(int row, char *dst, std::size_t cap) noexcept
         if (d.banner_seconds == 0) copy_text(dst, cap, "Off");
         else snprintf(dst, cap, "%d seconds", d.banner_seconds);
         break;
+    case settings_menu::reference_home:
+        copy_text(dst, cap, d.reference_home ? "M7-inspired" : "Classic PS5"); break;
     case settings_menu::wrap_lists:
         copy_text(dst, cap, d.wrap_lists ? "On" : "Off"); break;
     case settings_menu::ignore_the:
@@ -3742,7 +3745,7 @@ int setting_choices(int action) noexcept
     case smb_large: case ftp_enabled: case remote_control:
     case auto_next: case shuffle: case debug: case hardware: case show_all: case newest:
     case trackers: case progressive: case diagnostics: case extensions: case playback_clock:
-    case time_format: case up_down_control: case banner_title: case banner_tracks: case ignore_the: case wrap_lists:
+    case time_format: case up_down_control: case banner_title: case banner_tracks: case ignore_the: case wrap_lists: case reference_home:
         return 2;
     case video_zoom: case video_vscale: case video_vpan: case video_hscale: case video_hpan:
         return video::presets(static_cast<video::Adjustment>(action-video_zoom)).size();
@@ -3781,6 +3784,7 @@ int current_choice(int action) noexcept
         return video::choice(d.video_transform,static_cast<video::Adjustment>(action-video_zoom));
     case banner_duration: return settings::banner_duration_choice();
     case wrap_lists: return d.wrap_lists;
+    case reference_home: return d.reference_home;
     case ignore_the: return d.ignore_leading_the;
     case banner_title: return d.banner_title;
     case banner_tracks: return d.banner_audio_subtitles;
@@ -3843,6 +3847,7 @@ void apply_setting_choice(int action, int choice) noexcept
         settings::set_video_adjustment(static_cast<video::Adjustment>(action-video_zoom),choice); return;
     case banner_duration: settings::set_banner_duration_choice(choice); return;
     case wrap_lists: d.wrap_lists=choice==1; break;
+    case reference_home: d.reference_home=choice==1; break;
     case ignore_the: d.ignore_leading_the = choice == 1; g_videos_dirty = true; break;
     case banner_title: d.banner_title = choice == 1; break;
     case banner_tracks: d.banner_audio_subtitles = choice == 1; break;
@@ -3922,6 +3927,7 @@ void choice_label(int action, int choice, char *value, std::size_t cap) noexcept
     case cache_size: if (!choice) copy_text(value, cap, "Auto"); else snprintf(value, cap, "%u MiB", settings::torrent_cache_presets[choice]); break;
     case time_format: copy_text(value, cap, choice ? "12 Hour" : "24 Hour"); break;
     case up_down_control: copy_text(value, cap, choice ? "Master volume" : "Seek (PS5)"); break;
+    case reference_home: copy_text(value, cap, choice ? "M7-inspired" : "Classic PS5"); break;
     case video_zoom: case video_vscale: case video_vpan: case video_hscale: case video_hpan:
         snprintf(value, cap, "%d%%", video::presets(static_cast<video::Adjustment>(action-video_zoom))[choice]); break;
     case banner_duration:
@@ -5521,12 +5527,55 @@ void draw(screen::Canvas &canvas) noexcept
     }
     else
     {
-        canvas.clear(Color::bg);
-        draw_tab_bar(canvas);
+        const bool ref_home = settings::get().reference_home && g_place == Place::home &&
+                              g_overlay == Overlay::none;
+        if (ref_home)
+        {
+            char clock[24]; format_clock(clock, sizeof clock);
+            home_style::header(canvas, clock, g_home_query, g_home_search_focused);
+            for (int i = 0; i <= last_home_tile; ++i)
+            {
+                const auto &tile = home_tiles[i];
+                const auto icon = [](HomeAction action) {
+                    using Icon = home_style::Icon;
+                    switch (action) {
+                    case HomeAction::plugins: return Icon::plugins;
+                    case HomeAction::network: return Icon::network;
+                    case HomeAction::settings: return Icon::settings;
+                    case HomeAction::library: return Icon::library;
+                    case HomeAction::title_data: return Icon::title_data;
+                    case HomeAction::usb: return Icon::usb;
+                    case HomeAction::resume: return Icon::resume;
+                    case HomeAction::bookmarks: return Icon::bookmarks;
+                    }
+                    return Icon::library;
+                }(tile.action);
+                home_style::tile(canvas, i, icon, tile.title,
+                                     !g_home_search_focused && g_home_tile == i);
+            }
+            if (!g_home_search_focused)
+            {
+                const auto &selected = home_tiles[g_home_tile];
+                char detail[96];
+                if (selected.action == HomeAction::resume)
+                {
+                    const auto resume = settings::last_resume();
+                    format_resume_detail(detail, sizeof detail, resume);
+                    if (!resume.valid) copy_text(detail,sizeof detail,"No saved position");
+                }
+                else copy_text(detail,sizeof detail, selected.detail);
+                home_style::centered(canvas,960,850,detail,26,Color::muted);
+            }
+        }
+        else
+        {
+            canvas.clear(Color::bg);
+            draw_tab_bar(canvas);
+        }
         switch (g_place)
         {
         case Place::home:
-            draw_home(canvas);
+            if (!ref_home) draw_home(canvas);
             break;
         case Place::videos:
             draw_videos(canvas);
@@ -5541,7 +5590,7 @@ void draw(screen::Canvas &canvas) noexcept
             draw_placeholder(canvas, g_place);
             break;
         }
-        if (g_place != Place::videos)
+        if (g_place != Place::videos && !ref_home)
             draw_status_strip(canvas);
     }
     if (g_overlay == Overlay::sidebar)

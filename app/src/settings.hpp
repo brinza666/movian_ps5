@@ -51,6 +51,7 @@ struct Data
     bool auto_next = true;
     bool newest_first = false;
     bool ignore_leading_the = false;
+    bool reference_home = false; // Opt-in M7-inspired home; existing profiles keep current appearance.
     bool wrap_lists = true; // M7 default; disables wrapping in supported lists when Off
     int repeat = 0; // 0 off, 1 one, 2 folder
     bool shuffle = false;

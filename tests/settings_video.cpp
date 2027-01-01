@@ -41,6 +41,11 @@ int main()
     settings::load();
     assert(settings::get().video_transform.zoom==100 && settings::get().video_transform.vertical_pan==0);
     assert(settings::get().wrap_lists);
+    assert(!settings::get().reference_home);
+    settings::get().reference_home=true; settings::save(); settings::load();
+    assert(settings::get().reference_home);
+    settings::get().reference_home=false; settings::save(); settings::load();
+    assert(!settings::get().reference_home);
     settings::get().wrap_lists=false; settings::save(); settings::load(); assert(!settings::get().wrap_lists);
     using navigation::step_index;
     assert(step_index(0,-1,3,true)==2 && step_index(2,1,3,true)==0);
