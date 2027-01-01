@@ -17,3 +17,6 @@ Use [BUILDING.md](BUILDING.md), [DEPLOY.md](DEPLOY.md), [PORTING_PLAN.md](PORTIN
 - Session expiry: regression reproduces a full cookie jar refusing a valid fresh cookie after short-lived entries expire; expired slots are now reclaimed without discarding live cookies.
 - Seeking preferences: independent backward/forward PS5 presets (5, 10, 30, 60 seconds or inherit shared step) persist across settings reload; old profiles inherit automatically. Left/right and up/down skip, transport controls, scrub direction and STPP skip dispatch use the selected preference. The fixed L2/R2 60-second shortcuts remain unchanged. Current console exercise pending.
 - STPP client: outbound action frames are bounded while encoding, and embedded NUL/invalid names are rejected; original valid protocol vectors remain intact.
+
+## Working batch B
+A fresh offline desktop M7 7.0.273 run confirmed the cache budget and playback-direction control UI. The PS5 preview now exposes the existing cache-size policy on the main BitTorrent settings page, a narrowly scoped inactive-transfer cache action, and a Master volume alternative to legacy vertical seek controls. Host fixture checks cover persistence, bounds, active-transfer refusal and isolation of unrelated files. These are PS5-specific implementations, not full desktop parity; console acceptance is pending.

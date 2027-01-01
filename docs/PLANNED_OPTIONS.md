@@ -183,7 +183,7 @@ with an isolated fixture. These are independent acceptance tests for each row.
 | S015 | Video → Count video as played when reaching | number: observe, exercise consumer, reset/reopen |
 | S016 | Video → Step when seeking backward | Implemented PS5 presets with inherited shared step; host persistence test passed. Console acceptance and exact desktop parity pending. |
 | S017 | Video → Step when seeking forward | Implemented PS5 presets with inherited shared step; host persistence test passed. Console acceptance and exact desktop parity pending. |
-| S018 | Video → Up / Down during video playback controls | select: observe, exercise consumer, reset/reopen |
+| S018 | Video → Up / Down during video playback controls | Implemented PS5 legacy seek and Master volume choices; persistence and bounded volume host-tested. Per-file volume and channel +/- remain pending. |
 | S019 | Video → Video zoom | number: observe, exercise consumer, reset/reopen |
 | S020 | Video → Vertical scale | number: observe, exercise consumer, reset/reopen |
 | S021 | Video → Vertical pan | number: observe, exercise consumer, reset/reopen |
@@ -279,8 +279,8 @@ with an isolated fixture. These are independent acceptance tests for each row.
 | S111 | BitTorrent → Max upload speed | number: observe, exercise consumer, reset/reopen |
 | S112 | BitTorrent → Max usage of free space for caching torrents | number: observe, exercise consumer, reset/reopen |
 | S113 | BitTorrent → Max memory for active transfers | number: observe, exercise consumer, reset/reopen |
-| S114 | BitTorrent → Max cache size per torrent | number: observe, exercise consumer, reset/reopen |
-| S115 | BitTorrent → Clear cache | action: observe, exercise consumer, reset/reopen |
+| S114 | BitTorrent → Max cache size per torrent | Implemented PS5 cache presets on primary page; shared with advanced setting, capped by storage, host-tested. Exact desktop range and console acceptance pending. |
+| S115 | BitTorrent → Clear cache | Implemented scoped inactive transfer cache release only; refuses active worker/player, no directory sweep; disposable storage isolation fixture passed. Console acceptance pending. |
 | S116 | Developer → Disable HTTP connection reuse | toggle: observe, exercise consumer, reset/reopen |
 | S117 | Developer → SW Create video thumbnails | select: observe, exercise consumer, reset/reopen |
 | S118 | Developer → HLS SD width limit | select: observe, exercise consumer, reset/reopen |

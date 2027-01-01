@@ -43,3 +43,13 @@ Updated 2027-01-01. The goal is to accumulate real working functionality across 
 When an item has two substantive attempts without new relevant evidence, defer the item and move to another ready task. Record stable ID, last attempt, files/commit, exact test and result, blocker, prerequisite, resume condition and acceptance criteria. A quota, lease or unsafe deployment is not a failed feature and must not bypass security or data protections.
 
 See [porting plan](PORTING_PLAN.md), [planned settings inventory](PLANNED_OPTIONS.md) and [status](STATUS.md) for detailed context.
+
+## Working batch B — desktop-reference controls (host acceptance)
+
+| Task | Progress | Next evidence |
+| --- | --- | --- |
+| B01 / S114 | Primary Max cache size per torrent chooser now drives the existing verified rolling-cache budget, with RAM/disk-specific bounds and persisted presets. | Reopen settings and confirm effective allocation on controlled console fixture. |
+| B02 / S115 | Clear cache action releases only the inactive transfer's owned cache; refuses active transfer/playback; no directory sweep; isolation guard host tested. | Use disposable controlled transfer/cache, verify idle release and unrelated files unaffected. Exact full desktop cache semantics remain separate. |
+| B03 / S018 | Added Master volume for Up/Down in playback, with backwards-compatible PS5 seek default. Host persistence and clamped volume tests. | Verify controller volume change while local clip plays, reset and restart. Per-file volume and channels remain pending. |
+
+Fresh official M7 7.0.273 was run offline in a private Ubuntu environment. Observed desktop settings expose a per-torrent cache budget, clear cache, and the Master volume / Per-file volume / Channel +/- chooser. PS5 choices deliberately stay within supported consumers; desktop values are design evidence, not copied code or a promise of identical bounds.
