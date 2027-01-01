@@ -86,3 +86,8 @@ Batch C private console acceptance: default banner/title rendered; Title Off hid
 Batch D private console visual acceptance (combined build): opened live Video adjustments, changed zoom 125%, vertical scale 90%, vertical pan +5%, horizontal scale 110%, horizontal pan -5%; picture visibly transformed, then reset all values and fitted picture. Media list Up at first wrapped to last, Down returned first. No additional setting work blocks streaming priorities.
 
 Next HLS investigation: reproduce first-frame exit on TS/AAC HLS without user data, collect target-specific crash evidence and separate demux, audio frame and presentation layers. Stop after two attempts without new evidence, retain a precise resume trigger. Do not retry unbounded scrapers. Reference [Buksa's documentation](https://buksa.github.io/movian-docs/), [DevKit](https://github.com/Buksa/movian-devkit) and [Plugin SDK](https://github.com/Buksa/movian-plugin-sdk).
+
+## Working batch F — TorrServer-inspired rolling seek
+- Real controlled PS5 plugin → private torrent descriptor → file picker → tracker/peer → progressive hardware H.264/AAC rolling playback. 122 MB synthetic MKV, 256 KiB pieces, 120 seconds, 8.15 Mbit/s.
+- [TorrServer reference comparison](TORRSERVER_COMPARISON.md) records bounded head/tail cache change, same startup threshold, host regressions and actual PS5 A/B first-picture/seek timings.
+- Tests use only generated media; a real external swarm, source-specific availability and broader supported plugin routing remain distinct acceptance tasks.

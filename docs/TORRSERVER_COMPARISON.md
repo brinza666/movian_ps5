@@ -1,0 +1,26 @@
+# TorrServer reference and native torrent performance
+Reference: [YouROK/TorrServer](https://github.com/YouROK/TorrServer), GPL-3, inspected at [e685e2c7](https://github.com/YouROK/TorrServer/tree/e685e2c7a735814a969e19df9b4953ae887ecdab). This is an upstream Go torrent-stream server with HTTP delivery. It is not evidence that that upstream build runs directly on PS5. We reuse proven design principles in the existing native C++ implementation, not a copied server or unreviewed binary.
+
+## Architecture comparison
+- [Preload](https://github.com/YouROK/TorrServer/blob/e685e2c7a735814a969e19df9b4953ae887ecdab/server/torr/preload.go): separate responsive beginning/end readers, bounded according to cache settings.
+- [Cache](https://github.com/YouROK/TorrServer/blob/e685e2c7a735814a969e19df9b4953ae887ecdab/server/storage/torrstor/cache.go): protect head/tail pieces from eviction and weight current reader requests/read-ahead.
+- [Defaults](https://github.com/YouROK/TorrServer/blob/e685e2c7a735814a969e19df9b4953ae887ecdab/server/settings/btsets.go): 64 MiB cache, 50% preload, 95% reader read-ahead, 25 connections. PS5 has a different resource budget; do not blindly copy those values.
+
+## Native implementation
+The existing 16 MiB Auto RAM cache now reserves at most one eighth of its slots, bounded by 2 MiB (piece-aligned), for EOF/index data. At 256 KiB pieces: 56 rolling slots (14 MiB) and 8 protected tail slots (2 MiB). Startup remains two verified pieces, no extra allocation. Requested pieces take priority; once startup is ready, otherwise idle peers can warm the independent tail. Explicit cache budgets, disk and complete small-file behavior remain unchanged.
+
+Host red/green regression: in a 400-piece control, requesting tail piece 399 evicted currently useful head piece 15 with the old single modulo ring, but not with the separate tail reservoir. All independent piece-cache, multi-peer/DHT/private-exclusion and optional sequential/rolling Matroska tests passed. This is a read/cache strategy improvement, not a claim of improved arbitrary internet swarm speed.
+
+## Reproducible target experiment
+Use original generated diagnostic H.264/AAC video, a private torrent with a controlled local peer and tracker, 256 KiB pieces. The optional Local samples QA server route requests the descriptor through the same HTTP plugin handoff. No external media or accounts. Record exact private build, verified package, first hardware picture time relative to start, requested seek target and actual returned frame, PCM/EOF, and server piece order. Both baseline and candidate use Auto settings. Keep the public branch sanitized and separate from the local acceptance build.
+
+| Metric | Baseline private test | Tail-reservoir private test |
+| --- | ---: | ---: |
+| Media | 122,345,120 bytes, 120s, 8.15 Mbit/s | same |
+| RAM cache and startup | 16 MiB / two verified pieces | same |
+| Transfer start → first hardware frame | 120 ms | 170 ms |
+| +60-second seek operation | 261 ms | 40 ms |
+| −60-second seek operation | 181 ms | 140 ms |
+| Tail piece 466 | first fetched on forward seek | fetched during initial background fill |
+
+Single controlled LAN run per build, not a statistical guarantee. The target captures show both seek operations returning moving pictures at the new times. Baseline reached EOF with zero AudioOut drops; candidate EOF is tested independently. The tail reserve trades a small part of sequential headroom for faster index seeks; the remaining rolling window is still substantially larger than the original 2 MiB Auto behavior.
