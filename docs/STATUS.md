@@ -20,3 +20,6 @@ Use [BUILDING.md](BUILDING.md), [DEPLOY.md](DEPLOY.md), [PORTING_PLAN.md](PORTIN
 
 ## Working batch B
 A fresh offline desktop M7 7.0.273 run confirmed the cache budget and playback-direction control UI. The PS5 preview now exposes the existing cache-size policy on the main BitTorrent settings page, a narrowly scoped inactive-transfer cache action, and a Master volume alternative to legacy vertical seek controls. Host fixture checks cover persistence, bounds, active-transfer refusal and isolation of unrelated files. These are PS5-specific implementations, not full desktop parity; console acceptance is pending.
+
+## Working batch C
+The observed M7 video and Languages screens motivated four concrete additions: configurable automatic info-banner duration, title visibility, optional actual selected-audio/subtitle status (subtitle rendering still pending), and opt-in filename sorting ignoring leading “The ”. The sort policy changes comparison keys, not filenames; date ordering and folders-first remain intact. Host regression tests exercise banner timing/persistence and bounded local listings. The optional controlled SMB2/FTP service regression has been extended but has not yet been executed. Exact PS5 visual and remote-service acceptance remain pending.

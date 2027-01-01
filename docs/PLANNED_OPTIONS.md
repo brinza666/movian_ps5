@@ -176,10 +176,10 @@ with an isolated fixture. These are independent acceptance tests for each row.
 | S008 | Video → OpenGL Driver | select: observe, exercise consumer, reset/reopen |
 | S009 | Video → OpenGL Adapter | select: observe, exercise consumer, reset/reopen |
 | S010 | Video → UI Refresh | select: observe, exercise consumer, reset/reopen |
-| S011 | Video → Duration | number: observe, exercise consumer, reset/reopen |
-| S012 | Video → Title | toggle: observe, exercise consumer, reset/reopen |
+| S011 | Video → Duration | PS5 automatic startup banner Off / 3 / 5 / 10 / 15 / 30 seconds; default 5; manual controls and paused/error/EOF status remain available. Host policy/persistence tested; console pending. |
+| S012 | Video → Title | Automatic banner title visibility preference, default On; title remains in explicit controls/status. Host persistence tested; console pending. |
 | S013 | Video → Description | toggle: observe, exercise consumer, reset/reopen |
-| S014 | Video → Audio & Subtitles | toggle: observe, exercise consumer, reset/reopen |
+| S014 | Video → Audio & Subtitles | Optional banner shows the selected audio track language/format (or default/none) and explicit subtitle Off/rendering-pending status. Not subtitle rendering. Host persistence tested; console pending. |
 | S015 | Video → Count video as played when reaching | number: observe, exercise consumer, reset/reopen |
 | S016 | Video → Step when seeking backward | Implemented PS5 presets with inherited shared step; host persistence test passed. Console acceptance and exact desktop parity pending. |
 | S017 | Video → Step when seeking forward | Implemented PS5 presets with inherited shared step; host persistence test passed. Console acceptance and exact desktop parity pending. |
@@ -244,7 +244,7 @@ with an isolated fixture. These are independent acceptance tests for each row.
 | S076 | Languages → Secondary subtitle language code | text: observe, exercise consumer, reset/reopen |
 | S077 | Languages → Tertiary subtitle language code | text: observe, exercise consumer, reset/reopen |
 | S078 | Languages → Default character set | select: observe, exercise consumer, reset/reopen |
-| S079 | Languages → Ignore 'The' at beginning of words when sorting | toggle: observe, exercise consumer, reset/reopen |
+| S079 | Languages → Ignore 'The' at beginning of words when sorting | Opt-in media filename order, local and network directory comparator; original paths and date/folder precedence retained. Local bounded-list and persistence host tests passed; service and console tests pending. |
 | S080 | Look and feel → Fonts | action: observe, exercise consumer, reset/reopen |
 | S081 | Look and feel → Font and icon size | number: observe, exercise consumer, reset/reopen |
 | S082 | Look and feel → Interface horizontal shrink | number: observe, exercise consumer, reset/reopen |

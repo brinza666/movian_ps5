@@ -53,3 +53,14 @@ See [porting plan](PORTING_PLAN.md), [planned settings inventory](PLANNED_OPTION
 | B03 / S018 | Added Master volume for Up/Down in playback, with backwards-compatible PS5 seek default. Host persistence and clamped volume tests. | Verify controller volume change while local clip plays, reset and restart. Per-file volume and channels remain pending. |
 
 Fresh official M7 7.0.273 was run offline in a private Ubuntu environment. Observed desktop settings expose a per-torrent cache budget, clear cache, and the Master volume / Per-file volume / Channel +/- chooser. PS5 choices deliberately stay within supported consumers; desktop values are design evidence, not copied code or a promise of identical bounds.
+
+## Working batch C — playback banner and file-browser order
+
+| Task | Status / acceptance |
+| --- | --- |
+| C01 / S011 | Automatic startup banner duration follows the selected preset; Off leaves manual controls, pause/EOF and error status available. Test 0/5/10-second boundaries and settings reload; target render pending. |
+| C02 / S012 | Startup title visibility; explicit transport/status title remains. Settings persistence tested; target visual acceptance pending. |
+| C03 / S014 | Display selected audio language and format plus actual subtitle Off state; subtitle rendering and description remain deferred. Settings persistence tested; target render pending. |
+| C04 / S079 | Ignore leading case-insensitive English “The ” in media filename ordering. Preserve displayed names/paths, ties, folder priority and date ordering. Local bounded-directory and persistence regression; optional SMB2/FTP service fixture extended to test cached listing refresh. |
+
+Batch B acceptance on the separate private console build based on the private baseline: master volume 100→95→100 during local HEVC fixture, mode and 32 MiB RAM cache setting persisted across restart, empty-cache clear action clicked; actual inactive cache eviction is host-only. All original preferences restored. Not evidence of an exact public binary or all desktop features.
