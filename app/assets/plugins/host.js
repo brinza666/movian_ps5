@@ -351,6 +351,23 @@
         callback(failure, response);
     }
 
+    // Two known KinoZal versions hardcode the release year in category routes.
+    // Update only the exact empty-query recent-film/series route and browse
+    // parameter. Preserve explicit searches, unknown versions and other sites.
+    function kinozalRecentYear(url, post) {
+        if (post || Plugin.id !== 'KinoZal.TV' || !activePageRoot ||
+            !/^KinoZal\.TV:(nfilms|films|serials):$/.test(activePageRoot.url)) return url;
+        var version;
+        try { version=JSON.parse(Plugin.manifest).version; } catch (_) { return url; }
+        var old=version==='0.1.3.10'?'2021':version==='0.1.7'?'2026':'';
+        if (!old || !/^https:\/\/[^/?#]+\/browse\.php\?/.test(url)) return url;
+        var now=new Date(), year=now.getFullYear();
+        if (year<2020 || year>2100) return url;
+        // Early January releases mostly still belong to the previous year.
+        if (now.getMonth()===0 && now.getDate()<=7) year--;
+        if (year<=Number(old)) return url;
+        return url.replace(new RegExp('([?&]d=)'+old+'(?=&|$)'), '$1'+String(year));
+    }
     function httpRequestSync(url, ctrl) {
         ctrl = ctrl || {};
         url = String(url);
@@ -368,6 +385,7 @@
             });
         });
         var post = String(ctrl.method || (ctrl.postdata ? 'POST' : 'GET')).toUpperCase();
+        url = kinozalRecentYear(url, post !== 'GET');
         if (post !== 'GET' && post !== 'POST') throw new Error('Unsupported HTTP method');
         var body = post === 'POST' ? query(ctrl.postdata) : '';
         if (post === 'POST' && !headers['content-type'])

@@ -161,7 +161,7 @@ inline constexpr Row search[] = {{"Search sources"}, {"Search history"}};
 inline constexpr Row developer[] = {
     toggle("Disable HTTP connection reuse"), select("SW Create video thumbnails"), select("HLS SD width limit"),
     toggle("Enable indexer option"), heading("Debug log filtering"),
-    toggle("Debug all HTTP requests"), toggle("Debug various ecmascript engine things"), toggle("Log AV-diff stats"),
+    toggle("HTTP / plugin route trace", debug), toggle("Debug various ecmascript engine things"), toggle("Log AV-diff stats"),
     toggle("Debug HLS"), toggle("Debug FTP Client"), toggle("Debug FTP Server"), toggle("Debug directory listings"),
     toggle("Debug library indexer"), toggle("Debug SMB/CIFS (Windows File Sharing)"),
     toggle("Debug read/writes to URL key/value store"), toggle("Debug icecast streaming"),

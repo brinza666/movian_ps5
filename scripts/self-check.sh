@@ -22,6 +22,7 @@ command -v "$node" >/dev/null || { echo "Node.js required for plugin checks. Set
 "$node" --check app/assets/plugins/host.js
 "$node" tests/plugin_rows.js
 "$node" tests/plugin_http_callbacks.js
+"$node" tests/plugin_kinozal_recent.js
 "$node" tests/plugin_kvstore.js
 "$node" tests/plugin_page_model.js
 "$node" tests/plugin_integer_setting.js

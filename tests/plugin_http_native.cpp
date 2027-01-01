@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "plugin_http.hpp"
+#include "plugin_http_trace.hpp"
 #include "plugin_cookies.hpp"
 #include "diagnostics.hpp"
 #include <algorithm>
@@ -260,5 +261,13 @@ int main() {
                         body, sizeof body, response) == refused);
     assert(!std::strcmp(response.failure_stage, "KinoZal CA") && live == 0);
     assert(std::find(calls.begin(), calls.end(), "send request") == calls.end());
+    using namespace movian::plugins::http_trace;
+    assert(auth_pair("uid=fixture; pass=mock"));
+    assert(!auth_pair("xuid=fixture; pass=mock"));
+    assert(!auth_pair("uid=fixture; pass="));
+    assert(!auth_pair("uid=fixture; note=pass=mock"));
+    constexpr char html[]="<form action='takelogin.php'><input name='password'><table class=\"t_peer w100p\"><td class=\"nam\"><a href='details.php'>";
+    const auto m=markers(html,sizeof html-1);assert(m.login&&m.browse&&m.details&&!m.logout);
+    assert(!markers(html,4).login);assert(!markers(nullptr,0).browse);
     std::puts("Native HTTP initialization/retry, stage errors, response reset and resource cleanup passed");
 }

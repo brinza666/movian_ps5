@@ -4,6 +4,7 @@
 #include "paths.hpp"
 #include "fs.hpp"
 #include "plugin_http.hpp"
+#include "plugin_http_trace.hpp"
 #include "plugin_cookies.hpp"
 #include "plugin_cookie_bridge.hpp"
 #include "plugin_temporary_session.hpp"
@@ -664,7 +665,7 @@ duk_ret_t load_option(duk_context *ctx)
 
 int session_request(const char *id, const char *url, bool post, Header *headers, int count,
                     const char *payload, std::size_t length, char *body, std::size_t capacity,
-                    HttpResponse &response, int *cookie_sent = nullptr,bool allow_temporary=true)
+                    HttpResponse &response, int *cookie_sent = nullptr,bool allow_temporary=true,http_trace::Session *trace=nullptr)
 {
     if (std::strncmp(url, "https://", 8) || !storage::valid_id(id))
     {
@@ -676,11 +677,11 @@ int session_request(const char *id, const char *url, bool post, Header *headers,
     const std::lock_guard<cookie_bridge::JarLock> cookie_guard(cookie_bridge::lock_for(id));
     char temp_header[4096]{};
     bool explicit_cookie=false;
-    for(int i=0;i<count;++i)if(!strcasecmp(headers[i].name,"Cookie"))explicit_cookie=true;
+    for(int i=0;i<count;++i)if(!strcasecmp(headers[i].name,"Cookie")){explicit_cookie=true;if(trace){trace->source="explicit";trace->pair|=http_trace::auth_pair(headers[i].value);}}
     const auto token=allow_temporary?temporary_session::begin(id,url,time(nullptr),monotonic_ms(),temp_header,explicit_cookie):0;
     if(token) {
         const bool appended=!explicit_cookie&&*temp_header;
-        if(appended)headers[count++]={"Cookie",temp_header};
+        if(appended){headers[count++]={"Cookie",temp_header};if(trace){trace->source="temporary";trace->pair=http_trace::auth_pair(temp_header);}}
         const int rc=http_request(url,post,headers,count,payload,length,body,capacity,response);
         if(appended)headers[count-1]={nullptr,nullptr};
         cookie_bridge::wipe(temp_header,sizeof temp_header);
@@ -707,7 +708,7 @@ int session_request(const char *id, const char *url, bool post, Header *headers,
     bool cookie_appended = false;
     if (!explicit_cookie) {
         jar->header(url, cookies, now);
-        if (*cookies) { headers[count++] = {"Cookie", cookies}; cookie_appended = true; }
+        if (*cookies) { headers[count++] = {"Cookie", cookies}; cookie_appended = true; if(trace){trace->source="persistent";trace->pair=http_trace::auth_pair(cookies);} }
     }
     const int rc = http_request(url, post, headers, count, payload, length, body, capacity, response);
     if (!rc) changed |= jar->update(url, response.headers, time(nullptr));
@@ -716,6 +717,7 @@ int session_request(const char *id, const char *url, bool post, Header *headers,
     erase(cookies, sizeof cookies);
     erase(reinterpret_cast<char *>(jar), sizeof *jar);
     std::free(jar);
+    if(cookie_appended)headers[count-1]={nullptr,nullptr};
     if (cookie_sent) *cookie_sent = cookie_appended ? 1 : 0;
     return rc;
 }
@@ -762,9 +764,9 @@ duk_ret_t request_http(duk_context *ctx)
     HttpResponse response;
     // Count session restoration and the page fetch as HTTP wait time.
     const auto started = monotonic_ms();
-    if (kinozal)
-        kinozal_restore_session(url);
-    const int rc = session_request(budget.plugin_id, url, post, headers, count, payload, length, body, capacity, response);
+    const bool restored=kinozal&&kinozal_restore_session(url);
+    http_trace::Session trace{};
+    const int rc = session_request(budget.plugin_id,url,post,headers,count,payload,length,body,capacity,response,nullptr,true,&trace);
     const auto elapsed = monotonic_ms() - started;
     budget.deadline += elapsed;
     if (kinozal)
@@ -777,6 +779,10 @@ duk_ret_t request_http(duk_context *ctx)
                      budget.plugin_id, response.status, static_cast<unsigned>(rc),
                      response.length, static_cast<unsigned long long>(elapsed),
                      response.failure_stage ? response.failure_stage : "-");
+        if(settings::get().debug_log) {
+            const auto m=kinozal&&rc>=0?http_trace::markers(body,response.length):http_trace::Markers{};
+            std::fprintf(log,"plugin trace id=%s restore=%d source=%s auth_pair=%d login_form=%d browse_markup=%d details_link=%d logout_link=%d\n",budget.plugin_id,restored,trace.source,trace.pair,m.login,m.browse,m.details,m.logout);
+        }
         std::fclose(log);
     }
     if (rc < 0)
@@ -1268,12 +1274,16 @@ bool open(const Plugin &plugin, const char *url, Page &page, char *error, int ca
         return false;
     duk_get_global_string(ctx, "openPluginPage");
     duk_push_string(ctx, url ? url : "");
-    if (duk_pcall(ctx, 1) != DUK_EXEC_SUCCESS ||
-        duk_safe_call(ctx, read_page, &page, 1, 1) != DUK_EXEC_SUCCESS)
-    {
-        copy_text(error, capacity, duk_safe_to_string(ctx, -1));
-        return false;
+    const bool page_ok=duk_pcall(ctx,1)==DUK_EXEC_SUCCESS && duk_safe_call(ctx,read_page,&page,1,1)==DUK_EXEC_SUCCESS;
+    if(settings::get().debug_log) {
+        unsigned stream=0, directory=0;
+        for(int i=0;i<page.count;++i){stream+=!std::strcmp(page.items[i].type,"stream")||!std::strcmp(page.items[i].type,"video");directory+=!std::strcmp(page.items[i].type,"directory");}
+        if(auto *log=std::fopen(MOVIAN_DOWNLOAD0 "/plugin-http.log","a")) {
+            std::fprintf(log,"plugin route id=%s ok=%d http=%u rows=%d video_rows=%u directory_rows=%u notice=%d\n",checked.id,page_ok,engine.budget.requests,page.count,stream,directory,page.notice[0]!=0);
+            std::fclose(log);
+        }
     }
+    if(!page_ok){copy_text(error,capacity,duk_safe_to_string(ctx,-1));return false;}
     return true;
 #else
     (void)plugin;
