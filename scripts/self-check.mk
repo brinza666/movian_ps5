@@ -31,6 +31,7 @@ $(eval $(call program,plugin-http-native,app/src/plugin_http.cpp tests/plugin_ht
 $(eval $(call program,plugin-media,app/src/plugin_media.cpp app/src/plugin_http.cpp tests/plugin_media.cpp,$(host)))
 $(eval $(call program,diagnostics,app/src/diagnostics.cpp tests/diagnostics.cpp,$(host) -pthread))
 $(eval $(call program,settings-clock,app/src/settings.cpp tests/settings_clock.cpp,$(host)))
+$(eval $(call program,audio-pacing,app/src/audio.cpp app/src/diagnostics.cpp tests/audio_pacing.cpp,$(host) -DMOVIAN_AUDIO_TEST -pthread))
 $(eval $(call program,settings-seek,app/src/settings.cpp tests/settings_seek.cpp,$(host)))
 $(eval $(call program,settings-video,app/src/settings.cpp tests/settings_video.cpp,$(host)))
 $(eval $(call program,fs-sort,app/src/fs.cpp tests/fs_sort.cpp,$(host)))

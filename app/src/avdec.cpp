@@ -10,6 +10,7 @@
 #include "avdec.hpp"
 #include "diagnostics.hpp"
 #include "audio.hpp"
+#include "audio_preroll.hpp"
 #include "torrent.hpp"
 #include "network.hpp"
 #include "paths.hpp"
@@ -135,6 +136,8 @@ int g_pcm_input_rate = 0;
 AVSampleFormat g_pcm_input_format = AV_SAMPLE_FMT_NONE;
 bool g_pcm_reported = false;
 unsigned long long g_pcm_frames = 0;
+std::int64_t g_audio_seek_floor = -1;
+unsigned long long g_pcm_preroll = 0;
 bool g_ended = false;
 bool g_torrent_error = false;
 unsigned g_hw_presented = 0;
@@ -502,10 +505,31 @@ void convert_pcm(const AVFrame *frame) noexcept
         g_pcm_buf = buffer;
         g_pcm_cap = capacity;
     }
+    const std::int64_t delay = swr_get_delay(g_resampler, audio::rate);
     auto *out = reinterpret_cast<std::uint8_t *>(g_pcm_buf);
     auto **in = frame ? const_cast<const std::uint8_t **>(frame->extended_data) : nullptr;
     const int written = swr_convert(g_resampler, &out, g_pcm_cap, in, input_samples);
     if (written <= 0)
+        return;
+    // Backward keyframe seeks can decode almost a second of old audio in a
+    // few milliseconds. Decode it to warm the codec/resampler, but never
+    // enqueue samples preceding the requested playback position.
+    int skip = 0;
+    if (frame && g_audio_seek_floor >= 0)
+    {
+        const auto pts = frame->best_effort_timestamp != AV_NOPTS_VALUE
+                             ? frame->best_effort_timestamp : frame->pts;
+        if (pts != AV_NOPTS_VALUE)
+        {
+            const auto start = av_rescale_q(pts, g_fmt->streams[g_aindex]->time_base,
+                                             AVRational{1, audio::rate}) - delay;
+            skip = audio::preroll_frames(start, g_audio_seek_floor, written);
+            if (skip < written)
+                g_audio_seek_floor = -1;
+        }
+    }
+    g_pcm_preroll += skip;
+    if (skip == written)
         return;
     if (!g_pcm_reported)
     {
@@ -513,8 +537,8 @@ void convert_pcm(const AVFrame *frame) noexcept
                       g_pcm_input_layout.nb_channels, audio::rate, static_cast<unsigned>(written));
         g_pcm_reported = true;
     }
-    g_pcm(g_pcm_buf, written, audio::rate);
-    g_pcm_frames += written;
+    g_pcm(g_pcm_buf + 2 * skip, written - skip, audio::rate);
+    g_pcm_frames += written - skip;
 }
 
 void emit_audio() noexcept
@@ -539,9 +563,9 @@ void finish_audio() noexcept
         convert_pcm(nullptr);
     if (auto *log = std::fopen("/download0/hevc-test-decode.log", "a"))
     {
-        std::fprintf(log, "v52 %s PCM EOF codec=%s frames=%llu\n",
+        std::fprintf(log, "v52 %s PCM EOF codec=%s frames=%llu preroll=%llu\n",
                      g_acodec->codec_id == AV_CODEC_ID_EAC3 ? "E-AC-3" : "audio",
-                     g_codec, g_pcm_frames);
+                     g_codec, g_pcm_frames, g_pcm_preroll);
         std::fclose(log);
     }
 }
@@ -610,6 +634,8 @@ int hw_pull() noexcept
         if (filtered != AVERROR(EAGAIN) || g_hw_demux_result == AVERROR_EOF)
             return end_hardware(filtered);
 
+        if (!audio::decode_headroom())
+            return 0;
         g_hw_demux_result = read_packet();
         if (g_hw_demux_result == AVERROR_EOF)
         {
@@ -692,6 +718,8 @@ int sw_pull() noexcept
             return -1;
         }
 
+        if (!audio::decode_headroom())
+            return 0;
         const int rr = read_packet();
         if (rr == AVERROR(EAGAIN))
             return 0;
@@ -1115,6 +1143,8 @@ void close() noexcept
     g_scaler = nullptr;
     g_pcm_reported = false;
     g_pcm_frames = 0;
+    g_audio_seek_floor = -1;
+    g_pcm_preroll = 0;
     std::free(g_pcm_buf);
     av_bsf_free(&g_video_bsf);
     g_picture_pts = -1;
@@ -1351,6 +1381,9 @@ bool seek_locked(double seconds) noexcept
         audio::clear();
         if (g_torrent_input) g_pcm_reported = false;
         g_pcm_frames = 0;
+        g_pcm_preroll = 0;
+        g_audio_seek_floor = g_torrent_input
+            ? av_rescale_q(ts, AV_TIME_BASE_Q, AVRational{1, audio::rate}) : -1;
         if (g_vcodec)
             avcodec_flush_buffers(g_vcodec);
         if (g_acodec)
@@ -1451,6 +1484,8 @@ bool select_audio_track(int stream) noexcept
             reset_resampler();
             audio::clear();
             g_pcm_frames = 0;
+            g_audio_seek_floor = -1;
+            g_pcm_preroll = 0;
             g_pcm_reported = false;
             record_decode("audio track selected", stream, next->codec_id, 0);
             selected = true;

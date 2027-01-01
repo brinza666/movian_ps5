@@ -48,6 +48,7 @@ fi
 "$scratch/network-posix"
 (mkdir -p "$scratch/diagnostics-work/download0" && cd "$scratch/diagnostics-work" && ../diagnostics)
 "$scratch/settings-clock"
+"$scratch/audio-pacing"
 (mkdir -p "$scratch/seek-settings-work" && cd "$scratch/seek-settings-work" && ../settings-seek)
 (mkdir -p "$scratch/video-settings-work" && cd "$scratch/video-settings-work" && ../settings-video)
 (mkdir -p "$scratch/fs-sort-work" && cd "$scratch/fs-sort-work" && ../fs-sort)

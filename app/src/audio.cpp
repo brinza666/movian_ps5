@@ -50,18 +50,26 @@ bool g_submitting = false;
 unsigned long long g_submitted = 0;
 unsigned long long g_nonzero = 0;
 unsigned long long g_dropped = 0;
+int g_peak_queued = 0;
 int g_output_error = 0;
 std::atomic<bool> g_ready{false};
 std::atomic<int> g_volume{100};
 std::atomic<bool> g_mute{false};
+#ifndef MOVIAN_HOST_PREVIEW
 int g_handle = -1;
+#endif
 
 int next_index(int i) noexcept
 {
     return i + 1 >= cap_frames ? 0 : i + 1;
 }
 
-#ifndef MOVIAN_HOST_PREVIEW
+int queued() noexcept
+{
+    return (g_write - g_read + cap_frames) % cap_frames;
+}
+
+#if !defined(MOVIAN_HOST_PREVIEW) || defined(MOVIAN_AUDIO_TEST)
 int pull(std::int16_t *out, int frames, int &nonzero) noexcept
 {
     int count = 0;
@@ -79,6 +87,9 @@ int pull(std::int16_t *out, int frames, int &nonzero) noexcept
     return count;
 }
 
+#endif
+
+#ifndef MOVIAN_HOST_PREVIEW
 void *output(void *) noexcept
 {
     if (g_handle < 0)
@@ -172,7 +183,38 @@ void push(const float *interleaved, int frames) noexcept
         g_ring[2 * g_write + 1] = static_cast<std::int16_t>(rg * 32767.f);
         g_write = nxt;
     }
+    const int count = queued();
+    if (count > g_peak_queued)
+        g_peak_queued = count;
 }
+
+bool decode_headroom() noexcept
+{
+#if !defined(MOVIAN_HOST_PREVIEW) || defined(MOVIAN_AUDIO_TEST)
+    const RingGuard lock;
+    // Leave half the fixed ring available for a decoder burst or EOF flush.
+    return !g_ready.load(std::memory_order_relaxed) || queued() < cap_frames / 2;
+#else
+    return true; // host preview has no AudioOut consumer
+#endif
+}
+
+#ifdef MOVIAN_AUDIO_TEST
+int test_consume(int frames) noexcept
+{
+    const RingGuard lock;
+    std::int16_t scratch[grain * 2];
+    int total = 0;
+    while (frames > 0)
+    {
+        const int n = frames > grain ? grain : frames;
+        int nonzero = 0;
+        total += pull(scratch, n, nonzero);
+        frames -= n;
+    }
+    return total;
+}
+#endif
 
 void clear() noexcept
 {
@@ -181,6 +223,7 @@ void clear() noexcept
     g_read = g_write = 0;
     g_submitting = false;
     g_submitted = g_nonzero = g_dropped = 0;
+    g_peak_queued = 0;
 }
 
 bool drained() noexcept
@@ -196,12 +239,12 @@ bool drained() noexcept
 void log_drain() noexcept
 {
     const RingGuard lock;
-    diagnostics::record("audio", "drain submitted=%llu nonzero=%llu dropped=%llu result=%#x",
-                        g_submitted, g_nonzero, g_dropped, static_cast<unsigned>(g_output_error));
+    diagnostics::record("audio", "drain submitted=%llu nonzero=%llu dropped=%llu peak_queued=%d result=%#x",
+                        g_submitted, g_nonzero, g_dropped, g_peak_queued, static_cast<unsigned>(g_output_error));
     if (auto *log = std::fopen("/download0/hevc-test-decode.log", "a"))
     {
-        std::fprintf(log, "v52 AudioOut drain submitted=%llu nonzero=%llu dropped=%llu rc=%#x ready=%d\n",
-                     g_submitted, g_nonzero, g_dropped, static_cast<unsigned>(g_output_error),
+        std::fprintf(log, "v52 AudioOut drain submitted=%llu nonzero=%llu dropped=%llu peak_queued=%d rc=%#x ready=%d\n",
+                     g_submitted, g_nonzero, g_dropped, g_peak_queued, static_cast<unsigned>(g_output_error),
                      g_ready.load(std::memory_order_relaxed));
         std::fclose(log);
     }

@@ -19,7 +19,13 @@ bool init() noexcept;
 
 // Interleaved stereo float -1..1. Extra samples are dropped if the ring is full.
 void push(const float *interleaved, int frames) noexcept;
+// Decoder yields between demux packets when queued PCM reaches half a second.
+// Never waits while the decoder/UI mutex is held.
+[[nodiscard]] bool decode_headroom() noexcept;
 void clear() noexcept;
+#ifdef MOVIAN_AUDIO_TEST
+int test_consume(int frames) noexcept;
+#endif
 [[nodiscard]] bool drained() noexcept;
 void log_drain() noexcept;
 
