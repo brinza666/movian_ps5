@@ -1,0 +1,73 @@
+# Linux Movian look-and-feel parity for PS5
+
+Owner direction: make PS5 look recognizably like Linux Movian where
+usability is preserved. Keep working PS5-specific improvements; no
+wholesale rewrite or replacement of playback, plugin or settings models.
+
+## Reference audit
+
+Official M7 7.0.273 was opened in an isolated offline Linux-compatible
+runtime at 1280×720. The review captured the home, global settings,
+12 settings categories including scroll states, selected deeper font/
+metadata provider pages, plugin and browser surfaces, and compared actual
+PS5 captures and current UI source. Offline catalog and network discovery
+were empty; not every nested chooser/action or value was exercised.
+The declared PS5 settings inventory counted 180 rows, including 51
+handler IDs, one explicit pending SMB attribute handler, eight child
+pages and 120 placeholders. A handler ID is not a hardware acceptance pass.
+See the existing [M7 capability inventory](M7_CAPABILITIES.md),
+[planned options](PLANNED_OPTIONS.md) and [UI work list](UI_WORK_LIST.md).
+Original reference captures and full matrix are kept privately; no
+bundled reference artwork, fonts or texture are being copied.
+
+## Visual map and implementation
+
+| Reference surface | Adaptation to PS5 |
+|---|---|
+| Home | Center page title and clock, full-width search, familiar large white original service icons in five columns, soft gray focused tile |
+| Backdrop | Original subtle texture cached once, quiet monochrome surfaces, accessible flat alternative; no per-frame decoding |
+| Global settings | Full-width icon-led category rows, slim separators, clear scrollbar; category opens separate page and Back restores selected focus |
+| Settings pages | Left label, right value, differentiated toggle/slider/chooser/action/child rows; grouping and visible pending items |
+| Plugins | Distinct discovery, installed catalog, details, settings, ZIP picker and content; use large artwork, clear labels and existing asynchronous worker |
+| Library/browser | List/grid parity, readable filenames, metadata in details, selected path identity across sort/reorder |
+| Playback | Quiet title/time/track OSD and distinct transport actions; preserve actual decoder, audio/seek behavior and native controls |
+
+PS5 advantages to retain: L1/R1 shortcuts, controller focus and Back,
+explicit modal commit/cancel when useful, hardware decoding, USB/title
+data sources, configurable seek and volume, tested RAM-cache constraints,
+existing file/plugin model and worker cancellation, and accurate feature
+status. Desktop defaults (e.g. SMBv1, desktop RAM/peer budgets) are not
+requirements. Preserve safe-area legibility and avoid business-level
+engineering footer in normal navigation; expose build ID via About or
+diagnostics and keep optional controller hints.
+
+## Priority slices
+
+1. **Foundation/theme toggle**: original artwork and cached backdrop,
+   theme metrics/palette, center title/clock, preserve existing layout
+   as rollback and all settings/controls. Host UI snapshots at 1920×1080.
+2. **Home + settings**: icon grid and full-width settings categories/rows.
+   Test focus at incomplete rows, wrap/Back, one working setting change,
+   Cancel and persistence; no pending feature presented as active.
+3. **Plugin and directory surfaces**: shared artwork/list/grid, title
+   and context action clarity. Verify fixture → source → playback → Back
+   without losing focus, and actual local ZIP install.
+4. **Dialogs + player OSD**: non-blocking overlays, title/clock/track/
+   transport, safe-area, preserve frame/PCM/seek results of controlled
+   H264/AAC, HLS and torrent fixtures.
+5. **Appearance preferences**: font size, safe area, loading indication,
+   list wrap and optional local background; implement real consumers then
+   settings with bounded limits.
+6. **Functional backlog**: prioritize actual playback-critical settings
+   separately from visual work; observe each option/range and test it.
+   Defer custom GLW execution, providers, discovery, screensavers and
+   desktop-only options whenever implementation is stalled.
+
+Acceptance per slice: preserve current working code, review diff,
+host UI/navigation/STPP tests, full native/host checks, before/after
+capture and actual target verification where available; record exact
+build, tests and unresolved work. Compare idle/playback draw performance
+against baseline; no per-frame allocations/decode. Meaningful labels
+roughly 28–32 px at 1080p and a TV-safe margin. Controller input and
+playback paths must not regress. After two failed attempts, document and
+downgrade the blocker rather than stall unrelated work.
