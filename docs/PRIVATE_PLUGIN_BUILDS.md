@@ -31,3 +31,9 @@ sources, run `MOVIAN_HOST_PLUGIN_HEADERS=/path/to/vendor bash scripts/check-priv
 It uses only synthetic ZIPs and an isolated temporary directory, checks syntax
 without evaluating plugin code, rejects duplicate and invalid entries, verifies
 installed-ID precedence and checks that no seed writes to the user profile.
+
+The catalog's detail view explicitly labels included plugins read-only and
+omits the unavailable action hint. If an installed ID shadows a different
+validated included version, the two versions are shown separately. No update
+or replacement of the user's installed archive/settings is performed. The
+native-engine catalog fixture includes version visibility and isolation.

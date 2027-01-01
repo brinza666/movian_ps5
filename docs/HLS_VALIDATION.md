@@ -113,3 +113,16 @@ This narrows the prior playback failure further; thread ownership, video
 decode/BSF, output and timing integration remain unverified. Next isolate
 opening from reading across the actual thread boundary before a combined
 playback attempt. Normal guarded build restored after this one-run test.
+
+## TS caller-to-worker handoff differential
+The private audio-only diagnostic was repeated with caller-side format open,
+stream-info and AAC decoder initialization, followed by a 1 MiB worker
+consuming and cleaning those contexts. Actual PS5 log confirmed each caller
+open succeeded, worker consumed all 309 packets (120 video, 189 audio),
+decoded 189 AAC frames, resampled 193,536 PCM frames and reached clean EOF.
+Exactly three GETs for the local synthetic fixture. Same process survived.
+Matching FFmpeg 6.1.2 host probe passed. This narrows the prior playback
+failure beyond basic handoff, audio and demux; video decoding/output and
+integration remain. The next prepared host-only H.264 software diagnostic
+also decoded all 120 video frames without scaler/hardware/picture/AudioOut.
+Native acceptance of that next step remains pending. Guard restored.

@@ -70,3 +70,14 @@ Duktape 2.7 tests cover these aliases without provider access. This is not a
 GLW property tree: global native properties, createRoot, live property/event
 subscriptions and custom GLW actions remain unavailable. Optional custom-view
 fallback is preserved.
+
+### Global integer settings
+The documented API-v2 `globalSettings.createInt` numeric callback and
+persisted option path now work for bounded signed-32-bit integer ranges.
+Controller activation cycles through the declared range, including a partial
+final step, clamp/default and wrap. Fixed ranges are read-only; invalid
+bounds are rejected without allocating a proportional array. The Node suite
+and optional actual Duktape/miniz synthetic ZIP regression verify typed
+callbacks, writes, reopen/replay and plugin isolation. This is a global
+setting compatibility slice, not a native GLW slider or returned property
+handle, nor evidence that a specific provider plugin now works.
