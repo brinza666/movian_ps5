@@ -2,7 +2,7 @@ name: docs-and-shell
 
 on:
   push:
-    branches: [main]
+    branches: [main, public/verified-v76-20270101]
   pull_request:
 
 jobs:
@@ -21,15 +21,9 @@ jobs:
           test -f app/build.sh
           test -f docs/NEW_SESSION.md
           test -f docs/PORTING_PLAN.md
-          python3 - <<'PY'
-          import json, re
-          p = json.load(open("app/sce_sys/param.json", encoding="utf-8"))
-          assert re.fullmatch(r"PPSA\d{5}", p["titleId"])
-          assert p["titleId"] in p["contentId"]
-          assert re.fullmatch(r"[A-Z]{2}\d{4}-PPSA\d{5}_00-[A-Z0-9]{16}", p["contentId"])
-          assert p["applicationCategoryType"] == 0  # game category (development mode, owner 2026-12-14)
-          print("param.json ok", p["titleId"], p["contentId"])
-          PY
+          python3 scripts/title_metadata.py app/sce_sys/param.json
+          python3 -B tests/deploy_check.py
+          bash -n app/build.sh
           python3 - <<'PY'
           from pathlib import Path
           import struct
