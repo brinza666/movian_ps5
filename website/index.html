@@ -1,179 +1,101 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Movian for PlayStation 5</title>
-  <meta name="description" content="Native C++20 Movian for PS5. PPSA99456 playback tests, SMB2/FTP and STPP remote-control development.">
+  <meta name="description" content="Movian for PS5: independent native C++20 media-center homebrew. Experimental v76 source preview and evidence-driven roadmap.">
+  <meta name="theme-color" content="#10141c">
+  <title>Movian for PlayStation 5 — Experimental preview</title>
   <style>
-    :root {
-      --bg: #0b0d10;
-      --card: #1a1512;
-      --text: #f1ece9;
-      --muted: #a5968d;
-      --accent: #8ea2ff;
-      --line: #2e2620;
-    }
-    * { box-sizing: border-box; }
-    body {
-      margin: 0;
-      font-family: Inter, "Segoe UI", system-ui, sans-serif;
-      background: var(--bg);
-      color: var(--text);
-      line-height: 1.55;
-    }
-    header {
-      max-width: 880px;
-      margin: 0 auto;
-      padding: 72px 24px 24px;
-    }
-    header img { width: 96px; height: 96px; border-radius: 24px; }
-    h1 { font-size: 2.4rem; margin: 16px 0 8px; }
-    .lead { color: var(--muted); font-size: 1.15rem; max-width: 40rem; }
-    main { max-width: 880px; margin: 0 auto; padding: 0 24px 96px; }
-    section { margin: 48px 0; }
-    h2 { font-size: 1.35rem; border-bottom: 1px solid var(--line); padding-bottom: 8px; }
-    a { color: var(--accent); }
-    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 16px; }
-    .card {
-      background: var(--card);
-      border-radius: 16px;
-      padding: 20px;
-    }
-    .card h3 { margin: 0 0 8px; font-size: 1rem; }
-    .card p { margin: 0; color: var(--muted); font-size: 0.95rem; }
-    table { width: 100%; border-collapse: collapse; font-size: 0.95rem; }
-    th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
-    th { color: var(--muted); font-weight: 600; }
-    code, pre {
-      font-family: "JetBrains Mono", ui-monospace, monospace;
-      font-size: 0.88rem;
-    }
-    pre {
-      background: var(--card);
-      padding: 16px 18px;
-      border-radius: 12px;
-      overflow-x: auto;
-    }
-    footer { color: var(--muted); font-size: 0.85rem; }
-    .badge {
-      display: inline-block;
-      background: #211b17;
-      color: var(--accent);
-      border-radius: 999px;
-      padding: 4px 10px;
-      font-size: 0.8rem;
-      margin-right: 6px;
-    }
+    :root{color-scheme:dark;--bg:#10141c;--panel:#181f2b;--panel2:#202a38;--text:#f4f7fc;--muted:#a9b5c7;--accent:#9eb9ff;--green:#73dcc8;--line:#354258}
+    *{box-sizing:border-box}
+    body{margin:0;font:16px/1.6 system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;background:var(--bg);color:var(--text)}
+    a{color:var(--accent);text-decoration-thickness:1px;text-underline-offset:3px}
+    a:focus-visible{outline:2px solid var(--green);outline-offset:4px}
+    .wrap{max-width:1080px;margin:auto;padding:0 24px}
+    nav{display:flex;align-items:center;justify-content:space-between;padding:18px 0;border-bottom:1px solid var(--line);gap:16px;flex-wrap:wrap}
+    .brand{font-weight:750;letter-spacing:.04em}.navlinks{display:flex;gap:18px;flex-wrap:wrap}.navlinks a{color:var(--muted);text-decoration:none}
+    .hero{display:grid;grid-template-columns:1.55fr .65fr;align-items:center;gap:32px;padding:70px 0 46px}
+    .eyebrow{font-size:.82rem;color:var(--green);font-weight:700;letter-spacing:.12em;text-transform:uppercase}
+    h1{font-size:clamp(2.4rem,6vw,4.2rem);line-height:1.03;letter-spacing:-.045em;margin:12px 0 20px}
+    h2{font-size:1.6rem;letter-spacing:-.025em;margin:0 0 20px}h3{font-size:1.05rem;margin:0 0 10px}
+    .lead{max-width:620px;color:var(--muted);font-size:1.16rem}
+    .hero-art{padding:34px;background:linear-gradient(145deg,#222e43,#151d2b);border:1px solid var(--line);border-radius:26px;text-align:center}
+    .hero-art img{width:min(136px,100%);height:auto;border-radius:22px;box-shadow:0 12px 40px #090e1b90}
+    .hero-art p{margin:14px 0 0;color:var(--muted);font-size:.9rem}
+    .actions{display:flex;gap:12px;flex-wrap:wrap;margin-top:24px}
+    .button{display:inline-block;padding:11px 18px;font-weight:650;border-radius:10px;text-decoration:none;border:1px solid var(--line)}
+    .primary{background:var(--accent);color:#15213a;border-color:transparent}.secondary{color:var(--text);background:var(--panel)}
+    .notice{border:1px solid #576c5e;border-left:4px solid var(--green);background:#192528;border-radius:12px;padding:18px 20px;color:#d9e8e4}
+    section{margin:48px 0}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:16px}
+    .card{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:23px}
+    .card p{margin:0;color:var(--muted)}.badge{display:inline-flex;font-size:.75rem;font-weight:700;letter-spacing:.04em;color:var(--green);background:#203331;border-radius:4px;padding:4px 8px;margin-bottom:12px}
+    .pending{color:#d8b67e;background:#342c27}.history{color:var(--accent);background:#27324b}
+    .steps{padding-left:22px;color:var(--muted)}.steps strong{color:var(--text)}
+    code{font:0.91em ui-monospace,SFMono-Regular,Consolas,monospace;color:#d4e4ff}
+    pre{padding:17px 20px;background:#0b0f17;border:1px solid var(--line);border-radius:12px;overflow:auto;line-height:1.55}
+    footer{border-top:1px solid var(--line);padding:26px 0 42px;color:var(--muted);font-size:.9rem}
+    @media(max-width:620px){.hero{grid-template-columns:1fr;padding:44px 0 30px}.hero-art{display:none}.wrap{padding:0 18px}.navlinks{gap:12px}}
   </style>
 </head>
 <body>
-  <header>
-    <img src="icon0.png" alt="Movian icon">
-    <p>
-      <span class="badge">Native playback tests</span>
-      <span class="badge">PPSA99456</span>
-      <span class="badge">GPL-3.0-or-later</span>
-    </p>
-    <h1>Movian for PlayStation 5</h1>
-    <p class="lead">
-      A native C++20 home-screen port of the Movian media center, informed by
-      the installed WSL M7 build and captured runtime evidence, with folder-title packaging following
-      <a href="https://github.com/ZiZc3/VLC">VLC for PS5</a>.
-    </p>
-  </header>
-  <main>
-    <section>
-      <h2>Latest preview: v64 — Quit and native plugin removal</h2>
-      <p>The signed <strong>v64</strong> package, title <code>PPSA99456</code>, adds
-        orderly local/remote Quit, native-style plugin details and working Uninstall.
-        The unmodified WSL Movian viewer displayed the remote details, removed a
-        disposable plugin and received its updated status. Another plugin survived.</p>
-      <p><strong>v64 is now uploaded, mounted and running on PS5.</strong> All29 packaged
-        files match exact signed readback; startup logs reach UI initialization.
-        <strong>STPP control failed:</strong> the listener was denied bind with errno13,
-        and the real WSL client connection reset. Remote navigation/setting writes
-        remain unverified. <a href="https://github.com/brinza666/movian_ps5/blob/test/native-playback/docs/STPP_V64_CONSOLE.md">Console results</a>.</p>
-      <p><a href="https://github.com/brinza666/movian_ps5/releases/tag/playback-test-v64">v64 release notes and assets</a>
-        · <a href="https://github.com/brinza666/movian_ps5/releases/download/playback-test-v64/PPSA99456-v64.zip">Download v64 ZIP</a>
-        · <a href="https://github.com/brinza666/movian_ps5/releases/tag/playback-test-v60">Previous v60 preview</a></p>
-      <p class="subtle">ZIP: 7,713,845 bytes. SHA-256<br>
-        <code>422c96f03f906c9686f7e475770fc5c169848dd7cfd04887948c9ab3d82f6bae</code></p>
-      <h2>Verified behavior and open work</h2>
-      <p>v54–v59 added expanded settings, SMB2/FTP browsing and seekable playback,
-        plugin ZIP/torrent imports from shares and tracker protocol controls. The user
-        confirmed SMB and FTP playback, sound and seeking, and network ZIP imports.</p>
-      <p>A small numeric-IP torrent completed verified RAM transfer and 180 HEVC 1080p
-        hardware frames through EOF on v59. Hostname discovery, sustained feature-length
-        playback and rolling-cache seeks remain open.</p>
-      <p>The recovered v60 failure was an intentional exit after root-restoration
-        lookup failed. the recovered v62 access attempt lacks successful title-root restoration
-        proof. v64 did not repeat the consumed experiment. Access support is optional and separately gated; public ZIPs
-        contain no authorization/reset requests and do not erase profiles by installation.</p>
-      <p>Complete desktop UI/settings parity, Upgrade/reinstall provenance, remote
-        artwork resources, discovery and autonomous console relaunch still need work.
-        <a href="https://github.com/brinza666/movian_ps5/blob/test/native-playback/docs/UI_V64.md">v64 evidence and limitations</a>
-        records host, native WSL and console results separately.</p>
-      <p><a href="https://github.com/brinza666/movian_ps5/tree/test/native-playback">Development branch and current instructions</a>
-        · <a href="https://github.com/brinza666/movian_ps5/blob/test/native-playback/docs/REMOTE_CONTROL_STPP.md">STPP findings</a></p>
-    </section>
-    <section>
-      <h2>Build and install</h2>
-      <pre>git clone --branch test/native-playback https://github.com/brinza666/movian_ps5.git
-cd movian_ps5
-# WSL2 Ubuntu 24.04, public SDK and starter kit provisioned
-# Set PS5_PAYLOAD_SDK, PS5_STARTER and PS5_HOST for your setup
-bash scripts/doctor.sh
-bash scripts/build-ffmpeg-ps5.sh
-bash scripts/self-check.sh
-bash app/build.sh</pre>
-      <p>Close the test title, upload the complete <code>build/app/PPSA99456</code>
-        folder to <code>/data/homebrew/PPSA99456</code> through the console FTP server,
-        verify its files, then scan/mount through ShadowMountPlus and launch the icon.
-        Persistent settings/plugins survive an app-folder replacement.</p>
-      <p>The isolated test title <code>PPSA99456</code> and production title
-        <code>PPSA99455</code> have separate folders and profiles. Follow the
-        <a href="https://github.com/brinza666/movian_ps5/blob/test/native-playback/README.md">README</a>
-        for requirements, mounting, host/console checks and remote-controller usage.</p>
-    </section>
-    <section>
-      <h2>How it ships</h2>
-      <div class="grid">
-        <div class="card">
-          <h3>Native title</h3>
-          <p>Signed <code>eboot.bin</code> in <code>/data/homebrew/PPSA99456</code>, launched from the PS5 home screen via ShadowMountPlus.</p>
-        </div>
-        <div class="card">
-          <h3>Native C++20</h3>
-          <p>FFmpeg and platform hardware decoding feed the native player. Desktop behavior is checked against the installed M7 build and retained evidence.</p>
-        </div>
-        <div class="card">
-          <h3>Home-screen launch</h3>
-          <p>Use the complete signed title folder with ShadowMountPlus. Port 9021 is a separate payload-loader path; do not send <code>eboot.bin</code> there.</p>
+  <div class="wrap">
+    <nav aria-label="Page links">
+      <div class="brand">MOVIAN <span style="color:var(--muted)">PS5</span></div>
+      <div class="navlinks"><a href="#status">Status</a><a href="#build">Build</a><a href="#roadmap">Roadmap</a><a href="https://github.com/brinza666/movian_ps5">GitHub</a></div>
+    </nav>
+    <header class="hero">
+      <div>
+        <div class="eyebrow">Independent native homebrew · v76 preview</div>
+        <h1>Movian for PlayStation 5</h1>
+        <p class="lead">A controller-first media center developed in native C++20, with local files, network sources, plugins and native playback experiments.</p>
+        <div class="actions">
+          <a class="button primary" href="https://github.com/brinza666/movian_ps5/tree/public/verified-v76-20270101">View source preview</a>
+          <a class="button secondary" href="https://github.com/brinza666/movian_ps5/blob/public/verified-v76-20270101/docs/MILESTONES.md">Explore roadmap</a>
         </div>
       </div>
-    </section>
-    <section>
-      <h2>Credits</h2>
-      <table>
-        <thead><tr><th>Project</th><th>People</th><th>Role</th></tr></thead>
-        <tbody>
-          <tr><td><a href="https://github.com/andoma/movian">Movian / Showtime</a></td><td>Andreas Öman</td><td>Original media center</td></tr>
-          <tr><td>M7</td><td>Dean Kasabow</td><td>PS3 reference</td></tr>
-          <tr><td><a href="https://github.com/czz/movian-go">movian-go</a></td><td>czz</td><td>Plugin API, backends, UX</td></tr>
-          <tr><td><a href="https://github.com/ZiZc3/VLC">VLC for PS5</a></td><td>ZiZc3</td><td>Native title recipe</td></tr>
-          <tr><td><a href="https://github.com/blackbearreloaded/ps5-native-app-boilerplate">ps5-native-app-boilerplate</a></td><td>BlackBearReloaded</td><td>FSELF, libc.prx</td></tr>
-          <tr><td><a href="https://github.com/MiladRTX/ps5-homebrew-starter">ps5-homebrew-starter</a> / <a href="https://github.com/MiladRTX/Breeze">Breeze</a></td><td>MiladRTX</td><td>Renderer, DualSense, kit</td></tr>
-          <tr><td><a href="https://github.com/ps5-payload-dev/sdk">ps5-payload-dev/sdk</a></td><td>John Törnblom</td><td>Public SDK</td></tr>
-          <tr><td><a href="https://github.com/drakmor/ShadowMountPlus">ShadowMountPlus</a></td><td>drakmor</td><td>Home-screen titles</td></tr>
-          <tr><td><a href="https://github.com/LightningMods/etaHEN">etaHEN</a> / <a href="https://github.com/EchoStretch/kstuff">kstuff</a></td><td>LightningMods, EchoStretch</td><td>Jailbreak runtime</td></tr>
-        </tbody>
-      </table>
-      <p>Full list: <a href="https://github.com/brinza666/movian_ps5/blob/main/docs/CREDITS.md">docs/CREDITS.md</a>.</p>
-    </section>
-    <footer>
-      <p>Independent homebrew. PlayStation and PS5 are trademarks of Sony Interactive Entertainment. Not affiliated with Sony.</p>
-    </footer>
-  </main>
+      <aside class="hero-art" aria-label="Project icon and preview title">
+        <img src="icon0.png" alt="Movian icon">
+        <p>TEST TITLE <code>PPSA99456</code><br>GPL-3.0-or-later</p>
+      </aside>
+    </header>
+    <main>
+      <div class="notice"><strong>Experimental, not a stable release.</strong> The public v76 source snapshot passes host builds and CI. A separate clean development build was installed and rendered Home on one firmware 4.03 PS5. Current playback, seek and complete parity are not claimed.</div>
+      <section id="status">
+        <h2>What has been verified</h2>
+        <div class="grid">
+          <article class="card"><span class="badge">CONSOLE STARTUP</span><h3>Native Home screen</h3><p>Package readback, process focus and rendered Home verified on a clean development build.</p></article>
+          <article class="card"><span class="badge">HOST + CI</span><h3>Public source</h3><p>Native compilation, host fixtures, package metadata and automated repository checks.</p></article>
+          <article class="card"><span class="badge history">HISTORICAL</span><h3>Media and network playback</h3><p>Earlier controlled local, SMB2 and FTP playback observations. Fresh v76 runtime acceptance remains open.</p></article>
+          <article class="card"><span class="badge pending">IN PROGRESS</span><h3>Plugin and torrent features</h3><p>Host-tested routing and cache work; independent session, magnet and seek acceptance still required.</p></article>
+        </div>
+      </section>
+      <section id="build">
+        <h2>Build the test title</h2>
+        <ol class="steps"><li><strong>Provision the public PS5 SDK</strong> and native starter kit, plus documented dependencies.</li><li><strong>Build locally</strong> and run host checks using a provisioned SDK environment.</li><li><strong>Test only your authorized console</strong> with the isolated homebrew title, backing up and verifying its installed package.</li></ol>
+        <pre><code>git clone --branch public/verified-v76-20270101 https://github.com/brinza666/movian_ps5.git
+cd movian_ps5
+bash scripts/doctor.sh
+# With the required SDK and dependencies provisioned:
+bash scripts/self-check.sh
+bash app/build.sh</code></pre>
+        <p><a href="https://github.com/brinza666/movian_ps5/blob/public/verified-v76-20270101/docs/BUILDING.md">Build guide</a> · <a href="https://github.com/brinza666/movian_ps5/blob/public/verified-v76-20270101/docs/DEPLOY.md">Deployment guide</a> · <a href="https://github.com/brinza666/movian_ps5/actions/workflows/ci.yml?query=branch%3Apublic%2Fverified-v76-20270101">CI results</a></p>
+      </section>
+      <section id="roadmap">
+        <h2>Roadmap</h2>
+        <div class="grid">
+          <article class="card"><h3>Reliable native playback</h3><p>Current local and network media fixtures, sound, EOF and controller actions.</p></article>
+          <article class="card"><h3>Working settings and plugins</h3><p>Independent preferences, persistence and scoped lifecycle checks.</p></article>
+          <article class="card"><h3>Interoperability</h3><p>BitTorrent routes, STPP controls, subtitles and media-library parity, verified milestone by milestone.</p></article>
+        </div>
+        <p>See the <a href="https://github.com/brinza666/movian_ps5/blob/public/verified-v76-20270101/docs/MILESTONES.md">working batches and evidence criteria</a>. Historical versions remain available in <a href="https://github.com/brinza666/movian_ps5/releases">releases</a>.</p>
+      </section>
+      <section>
+        <h2>Contributions and credits</h2>
+        <p>Inspired by Movian/Showtime and desktop M7 behavior. Thanks to the upstream native starter, public PS5 SDK, FFmpeg, VLC for PS5 and other projects documented in <a href="https://github.com/brinza666/movian_ps5/blob/public/verified-v76-20270101/docs/CREDITS.md">credits</a>. See <a href="https://github.com/brinza666/movian_ps5/blob/public/verified-v76-20270101/CONTRIBUTING.md">contribution guidance</a>.</p>
+      </section>
+    </main>
+    <footer>Independent homebrew · GPL-3.0-or-later. Not affiliated with Sony Interactive Entertainment. PlayStation and PS5 are trademarks of their respective owner.</footer>
+  </div>
 </body>
 </html>
