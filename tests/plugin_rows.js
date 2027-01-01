@@ -189,3 +189,19 @@ assert.strictEqual(streamPage('page.type="video";page.source="videoparams:{bad";
 assert.strictEqual(streamPage('page.appendItem("http://192.0.2.15/clip","video",{headers:{Cookie:"private"}});')[0].type,'notice');
 assert.strictEqual(streamPage('page.appendItem("torrent:browse:https://example.test/file.torrent","video",{});')[0].type,'video');
 console.log('Standard page.source, videoparams, direct HLS, redirects, bounds and header refusal passed');
+const qaCtx=vm.createContext({
+    Plugin:{manifest:'{}',id:'movian-ps5-samples',path:''},
+    __movianReadStore:()=>'',__movianSaveStore:()=>true,
+    __movianLoadOption:key=>key==='qa_base'?'http://192.0.2.15:19081':undefined,
+    __movianHttp:url=>{
+        assert.strictEqual(url,'http://192.0.2.15:19081/playlist.m3u');
+        return {status:200,headers:'Content-Type: text/plain',body:'#EXTM3U\n#EXTINF:-1,QA HLS\nhttp://192.0.2.15:19081/hls/stream.m3u8\n#EXTINF:-1,QA MP4\nhttp://192.0.2.15:19081/qa.mp4\n'};
+    }
+});
+vm.runInContext(host,qaCtx);
+vm.runInContext(fs.readFileSync('app/assets/plugins/local-samples/plugin.js','utf8'),qaCtx);
+const qaRows=JSON.parse(JSON.stringify(qaCtx.openPluginPage('movian-ps5-samples:stream-qa').items));
+assert.deepStrictEqual(qaRows.map(r=>r.type),['stream','stream','video']);
+assert.strictEqual(qaRows[0].url,'hls:http://192.0.2.15:19081/hls/stream.m3u8');
+assert.strictEqual(qaCtx.openPluginPage('movian-ps5-samples:route-hls').items[0].type,'stream');
+console.log('Opt-in M3U scrape and page.source QA plugin routes passed');
