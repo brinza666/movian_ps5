@@ -84,3 +84,19 @@ or prove TS HLS playback. Next isolate stream-info probing with otherwise
 identical packet-only instrumentation, then packet consumption if warranted.
 The normal build with guarded fMP4-only HLS was restored; the private probe,
 fixture address and unguarded build are not published.
+
+## TS stream-info differential
+An otherwise identical private packet-only run added
+`avformat_find_stream_info` with the production 1 MiB probe / 1 second
+analysis settings, still on the same worker. Actual PS5 log confirmed
+`avformat_open_input rc=0 streams=2` and
+`avformat_find_stream_info rc=0 streams=2`, then all 309 packets
+(120 video and 189 audio), clean EOF/cleanup, exactly three HTTP requests
+and no process exit. Matching Linux FFmpeg 6.1.2 probe passed as well.
+This eliminates basic stream-info probing in this same-worker fixture,
+not cross-thread handoff or application consumers. A host-only audio
+decode/resample follow-up using the same two segments produced 189 AAC
+frames and 193,536 PCM frames at 48 kHz, clean EOF. Next test that private
+audio-only path on the console, without video or AudioOut; then identify
+remaining differences. Restore guard after every probe; no claim that
+full TS HLS playback is working.

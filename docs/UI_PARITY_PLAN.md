@@ -98,3 +98,17 @@ Focused actual shared-code controller tests used synthetic plugin/catalog
 and file fixtures. Native PS5 screens confirm installed plugin catalog,
 scrolling, local sample route, and plugin details with separate artwork and
 label/value columns, including a real-console overlap correction.
+
+### Stage 4 implementation
+The M7-inspired player transport is now selectable through the existing
+Interface appearance preference. The transport uses original control
+glyphs and a clearer seek focus, keeps actual controller/audio/subtitle/
+settings actions and original timing, and leaves hidden picture rendering
+unchanged. A software MPEG-1 fallback opacity defect was corrected and
+verified with a generated silent moving test fixture in the actual shared
+player host test, including seek preview/cancel/commit and Classic rollback.
+Native PS5 HEVC test reached EOF under the new appearance; transport
+pause/resume and cancelling seek preview retained the position. A straight
+run delivered all 288,768 PCM frames, zero drops. A paused run submitted
+244,736 of 288,768 decoded PCM frames (existing pause queue clear accounts
+for some loss; further pause/audio continuity investigation pending).
