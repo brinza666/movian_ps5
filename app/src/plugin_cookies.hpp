@@ -137,6 +137,9 @@ struct CookieJar {
                 if (next.expires < 0) return false;
             }
         }
+        // A full jar may have expired while a request was in flight.
+        // Clear invalid/expired entries before selecting a writable slot.
+        prune(now);
         Entry *slot = nullptr;
         for (auto &e : entries) {
             if (!e.expires && !slot) slot = &e;

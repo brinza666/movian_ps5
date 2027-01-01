@@ -116,6 +116,21 @@ int main() {
     assert(restored.update(site, "Set-Cookie: x=1; Expires=Thu, 01 Jan 1970 00:00:00 GMT", 111));
     restored.header(site, cookies, 111);
     assert(!*cookies);
+    // A long-lived session can receive new cookies after old ones expire.
+    // Reclaim expired capacity without evicting any still-active cookie.
+    movian::plugins::CookieJar rollover{};
+    assert(rollover.update(site, "Set-Cookie: active=keep; Max-Age=100; Path=/", 100));
+    for (int i = 0; i < 15; ++i) {
+        char field[128];
+        std::snprintf(field, sizeof field, "Set-Cookie: short%d=1; Max-Age=1; Path=/", i);
+        assert(rollover.update(site, field, 100));
+    }
+    assert(!rollover.update(site, "Set-Cookie: extra=1; Path=/", 100));
+    assert(rollover.update(site, "Set-Cookie: fresh=2; Path=/", 102));
+    rollover.header(site, cookies, 102);
+    assert(!std::strcmp(cookies, "active=keep; fresh=2"));
+    rollover.header("https://other.example/top", cookies, 102);
+    assert(!*cookies);
     using movian::plugins::remote_torrent_url;
     const std::string magnet = "magnet:?xt=urn:btih:0123456789012345678901234567890123456789&dn=A%20B";
     for (auto prefix : {"", "torrent:", "torrent:browse:", "torrent:video:"}) {
