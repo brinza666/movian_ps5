@@ -226,6 +226,8 @@ void load_settings_file() noexcept
             g_data.seek_backward = clamp_seek_override(std::atoi(v));
         else if (std::strcmp(k, "seek_forward") == 0)
             g_data.seek_forward = clamp_seek_override(std::atoi(v));
+        else if (std::strcmp(k, "up_down_mode") == 0)
+            g_data.up_down_mode = std::strcmp(v, "1") == 0 ? 1 : 0;
         else if (std::strcmp(k, "clock24") == 0)
             parse_bool(v, &g_data.clock_24h);
         else if (std::strcmp(k, "debug") == 0)
@@ -486,12 +488,12 @@ void save() noexcept
 {
     char body[2048];
     std::snprintf(body, sizeof body,
-                  "resume=%d\nseek=%d\nseek_backward=%d\nseek_forward=%d\nclock24=%d\ndebug=%d\nhwdec=%d\nshowall=%d\nautonext=%d\nnewest=%d\nrepeat=%d\nshuffle=%d\nvolume=%d\nrepo=%d\ntorrent_trackers=%d\ntorrent_progressive=%d\n"
+                  "resume=%d\nseek=%d\nseek_backward=%d\nseek_forward=%d\nup_down_mode=%d\nclock24=%d\ndebug=%d\nhwdec=%d\nshowall=%d\nautonext=%d\nnewest=%d\nrepeat=%d\nshuffle=%d\nvolume=%d\nrepo=%d\ntorrent_trackers=%d\ntorrent_progressive=%d\n"
                   "torrent_cache_path=%d\nremote_diagnostics=%d\ntorrent_cache_mib=%u\ntorrent_read_ahead=%u\ntorrent_preload=%d\n"
                   "torrent_connections=%u\ntorrent_requests=%u\ntorrent_block_timeout=%u\ntorrent_retrackers=%u\ntorrent_tracker_protocols=%u\n"
                   "resume_ask=%d\nshow_extensions=%d\nplayback_clock=%d\nremote_control=%d\ncustom_repo_url=%s\n",
                   g_data.resume ? 1 : 0, clamp_seek(g_data.seek_step), clamp_seek_override(g_data.seek_backward),
-                  clamp_seek_override(g_data.seek_forward), g_data.clock_24h ? 1 : 0,
+                  clamp_seek_override(g_data.seek_forward), g_data.up_down_mode == 1, g_data.clock_24h ? 1 : 0,
                   g_data.debug_log ? 1 : 0, g_data.hw_decode ? 1 : 0, g_data.show_all ? 1 : 0,
                   g_data.auto_next ? 1 : 0, g_data.newest_first ? 1 : 0, g_data.repeat,
                   g_data.shuffle ? 1 : 0, clamp_volume(g_data.volume), clamp_repo(g_data.repo_preset),
@@ -643,6 +645,14 @@ void cycle_volume(int delta) noexcept
     idx = (idx + delta + 3) % 3;
     g_data.volume = volume_presets[idx];
     save();
+}
+
+int adjust_master_volume(int direction) noexcept
+{
+    const int current = clamp_volume(g_data.volume);
+    g_data.volume = clamp_volume(current + (direction > 0 ? 5 : direction < 0 ? -5 : 0));
+    if (g_data.volume != current) save();
+    return g_data.volume;
 }
 
 void cycle_repeat(int delta) noexcept

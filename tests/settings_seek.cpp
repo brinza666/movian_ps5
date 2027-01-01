@@ -29,5 +29,17 @@ int main()
     std::ofstream("download0/settings.txt") << "seek=10\nseek_backward=9999\nseek_forward=-1\n";
     load();
     assert(seek_seconds(-1) == 10 && seek_seconds(1) == 10);
-    puts("Directional seek overrides: legacy fallback, independent choices, persistence and bounds passed");
+    assert(get().up_down_mode == 0); // legacy controller behavior
+    get().up_down_mode = 1;
+    get().volume = 97;
+    assert(adjust_master_volume(1) == 100);
+    assert(adjust_master_volume(1) == 100);
+    assert(adjust_master_volume(-1) == 95);
+    load();
+    assert(get().up_down_mode == 1 && get().volume == 95);
+    get().volume = 2;
+    assert(adjust_master_volume(-1) == 0);
+    load();
+    assert(get().volume == 0);
+    puts("Directional seek overrides and volume control preference, persistence and bounds passed");
 }

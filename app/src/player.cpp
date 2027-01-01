@@ -667,10 +667,19 @@ bool handle(unsigned pressed, bool (*skip)(int, bool)) noexcept
         seek_by(-seek_step(-1));
     if (pressed & pad::right)
         seek_by(seek_step(1));
-    if (pressed & pad::up)
-        seek_by(seek_step(1));
-    if (pressed & pad::down)
-        seek_by(-seek_step(-1));
+    const int vertical = !!(pressed & pad::up) - !!(pressed & pad::down);
+    if (vertical)
+    {
+        if (settings::get().up_down_mode == 1)
+        {
+            const int volume = settings::adjust_master_volume(vertical);
+            audio::set_volume(volume);
+            char label[32];
+            std::snprintf(label, sizeof label, "Volume %d%%", volume);
+            screen::notify(label);
+        }
+        else seek_by(vertical * seek_step(vertical));
+    }
     if (pressed & pad::l2)
         seek_by(-60.0);
     if (pressed & pad::r2)

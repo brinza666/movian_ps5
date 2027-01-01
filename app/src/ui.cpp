@@ -804,6 +804,9 @@ void setting_value(int row, char *dst, std::size_t cap) noexcept
     case settings_menu::clear_torrent_cache:
         copy_text(dst, cap, "Inactive transfer only");
         break;
+    case settings_menu::up_down_control:
+        copy_text(dst, cap, d.up_down_mode == 1 ? "Master volume" : "Seek (PS5)");
+        break;
     case settings_menu::extensions:
         copy_text(dst, cap, d.show_extensions ? "On" : "Off");
         break;
@@ -963,6 +966,10 @@ void setting_nudge(int row, int delta) noexcept
         }
         break;
     }
+    case settings_menu::up_down_control:
+        d.up_down_mode = d.up_down_mode == 1 ? 0 : 1;
+        settings::save();
+        break;
     case settings_menu::extensions:
         d.show_extensions = !d.show_extensions;
         g_videos_dirty = true;
@@ -3709,7 +3716,7 @@ int setting_choices(int action) noexcept
     case smb_large: case ftp_enabled: case remote_control:
     case auto_next: case shuffle: case debug: case hardware: case show_all: case newest:
     case trackers: case progressive: case diagnostics: case extensions: case playback_clock:
-    case time_format:
+    case time_format: case up_down_control:
         return 2;
     case resume: case repeat: case cache: case tracker_protocols: return 3;
     case smb_attributes: return 4;
@@ -3740,6 +3747,7 @@ int current_choice(int action) noexcept
     case auto_next: return d.auto_next;
     case shuffle: return d.shuffle;
     case time_format: return !d.clock_24h;
+    case up_down_control: return d.up_down_mode == 1;
     case debug: return d.debug_log;
     case hardware: return d.hw_decode;
     case show_all: return d.show_all;
@@ -3794,6 +3802,7 @@ void apply_setting_choice(int action, int choice) noexcept
         break;
     case repository: d.repo_preset = choice; d.custom_repo_url[0] = 0; break;
     case cache: d.torrent_cache_path = choice; break;
+    case up_down_control: d.up_down_mode = choice == 1; break;
     case cache_size: settings::set_torrent_cache_choice(choice, torrent::cache_limit_mib(static_cast<torrent::CacheStorage>(d.torrent_cache_path))); return;
     case peer_connections: d.torrent_connections = choice + 1; break;
     case peer_requests: d.torrent_requests = choice + 4; break;
@@ -3869,6 +3878,7 @@ void choice_label(int action, int choice, char *value, std::size_t cap) noexcept
     case cache: copy_text(value, cap, storage[choice]); break;
     case cache_size: if (!choice) copy_text(value, cap, "Auto"); else snprintf(value, cap, "%u MiB", settings::torrent_cache_presets[choice]); break;
     case time_format: copy_text(value, cap, choice ? "12 Hour" : "24 Hour"); break;
+    case up_down_control: copy_text(value, cap, choice ? "Master volume" : "Seek (PS5)"); break;
     case peer_connections: snprintf(value, cap, "%d", choice + 1); break;
     case peer_requests: snprintf(value, cap, "%d", choice + 4); break;
     case retrackers: copy_text(value, cap, retracker_labels[choice]); break;

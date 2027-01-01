@@ -34,6 +34,7 @@ struct Data
     int seek_step = 10; // 5, 10, 30, or 60 seconds
     int seek_backward = 0; // 0 inherits seek_step
     int seek_forward = 0;
+    int up_down_mode = 0; // 0 legacy PS5 seek; 1 master volume
     bool clock_24h = true;
     bool debug_log = true;
     bool remote_diagnostics = false;
@@ -97,6 +98,7 @@ void set_seek_override(int direction, int choice) noexcept;
 [[nodiscard]] int torrent_cache_choice(unsigned limit_mib) noexcept;
 void set_torrent_cache_choice(int choice, unsigned limit_mib) noexcept;
 void cycle_volume(int delta) noexcept;
+int adjust_master_volume(int direction) noexcept;
 void cycle_repeat(int delta) noexcept;
 [[nodiscard]] const char *repeat_label() noexcept;
 
