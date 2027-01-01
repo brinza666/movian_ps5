@@ -244,7 +244,7 @@ with an isolated fixture. These are independent acceptance tests for each row.
 | S076 | Languages → Secondary subtitle language code | text: observe, exercise consumer, reset/reopen |
 | S077 | Languages → Tertiary subtitle language code | text: observe, exercise consumer, reset/reopen |
 | S078 | Languages → Default character set | select: observe, exercise consumer, reset/reopen |
-| S079 | Languages → Ignore 'The' at beginning of words when sorting | Opt-in media filename order, local and network directory comparator; original paths and date/folder precedence retained. Local bounded-list and persistence host tests passed; service and console tests pending. |
+| S079 | Languages → Ignore 'The' at beginning of words when sorting | Opt-in media filename order, local and network directory comparator; original paths and date/folder precedence retained. Local bounded-list, persistence and isolated FTP refresh host tests passed; SMB2 and console tests pending. |
 | S080 | Look and feel → Fonts | action: observe, exercise consumer, reset/reopen |
 | S081 | Look and feel → Font and icon size | number: observe, exercise consumer, reset/reopen |
 | S082 | Look and feel → Interface horizontal shrink | number: observe, exercise consumer, reset/reopen |
