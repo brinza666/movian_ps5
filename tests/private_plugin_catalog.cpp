@@ -25,6 +25,12 @@ int main() {
     assert(first && !first->icon[0] && !removable(*first));
     assert(shadow && !std::strcmp(shadow->version,"2") && removable(*shadow));
     assert(find("movian-ps5-samples") && !find("broken") && !find("different"));
+    char version[24]{};
+    assert(included_version("first",version,sizeof version) && !std::strcmp(version,"1"));
+    assert(included_version("shadow",version,sizeof version) && !std::strcmp(version,"1"));
+    assert(!included_version("broken",version,sizeof version) && !version[0]);
+    assert(!included_version(nullptr,version,sizeof version) && !version[0]);
+    assert(!included_version("first",nullptr,0));
     assert(fs::exists(seed+"first.zip") && fs::exists(installed+"shadow.zip"));
     assert(!fs::exists(installed+"first.zip"));
     // A repeat catalog scan is stable, no JS evaluation, no profile write.

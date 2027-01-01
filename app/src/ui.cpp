@@ -1760,7 +1760,9 @@ void draw_footer(screen::Canvas &c) noexcept
                                  ? "D-pad select / change server    Cross edit / open    Circle back"
                            : g_overlay == Overlay::network_login
                                  ? "D-pad select    Cross edit / confirm    Circle cancel"
-                           : g_overlay == Overlay::item || g_overlay == Overlay::plugin_details
+                           : g_overlay == Overlay::plugin_details
+                                 ? (plugin_detail_actions().empty() ? "Circle close" : "Cross action    Circle close")
+                           : g_overlay == Overlay::item
                                  ? "Cross action    Circle close"
                                  : g_place == Place::videos
                                        ? "Cross play    Square item    Options sidebar    Circle back"
@@ -4734,9 +4736,16 @@ void draw_plugin_details(screen::Canvas &c) noexcept
         c.text(float(value_x),float(y),fit(value,1824-value_x,shown,sizeof shown,font::regular,27),font::regular,27,Color::text);
         y+=52;
     };
-    field("Status:",installed ? "Installed" : "Not installed");
+    const bool included=installed && !plugins::removable(*installed);
+    field("Status:",included ? "Included (read-only)" : installed ? "Installed" : "Not installed");
     field("Author:",author);
-    if(installed && installed->version[0]) field("Installed version:",installed->version);
+    if(installed && installed->version[0])
+        field(included ? "Included version:" : "Installed version:",installed->version);
+    char seed_version[24]{};
+    const char *id=package ? g_detail_item.id : g_detail_plugin.id;
+    if(installed && !included && plugins::included_version(id,seed_version,sizeof seed_version) &&
+       std::strcmp(seed_version,installed->version))
+        field("Included version:",seed_version);
     if(g_plugin_detail != PluginDetail::installed && *version) field("Available version:",version);
     const auto actions=plugin_detail_actions();
     if(!actions.empty()) {

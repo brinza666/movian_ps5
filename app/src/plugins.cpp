@@ -1143,6 +1143,24 @@ bool install(const char *path, char *error, int capacity) noexcept
 #endif
 }
 
+bool included_version(const char *id, char *out, int capacity) noexcept
+{
+    if (!out || capacity <= 0) return false;
+    out[0] = 0;
+#ifdef MOVIAN_HAVE_DUKTAPE
+    if (!id) return false;
+    for (int i = 0; i < seeded_count; ++i)
+        if (!std::strcmp(id, seeded[i].id) && seeded[i].version[0])
+        {
+            copy_text(out, capacity, seeded[i].version);
+            return true;
+        }
+#else
+    (void)id;
+#endif
+    return false;
+}
+
 bool removable(const Plugin &plugin) noexcept
 {
     if (!storage::valid_id(plugin.id)) return false;

@@ -50,6 +50,9 @@ int catalog(Plugin (&entries)[max_installed]) noexcept;
 bool inspect_package(const char *path, Plugin &plugin) noexcept;
 bool install(const char *path, char *error, int capacity) noexcept;
 bool removable(const Plugin &plugin) noexcept;
+// Metadata only: a validated title seed can be shadowed by a user-installed
+// package with the same ID. Never expose the archive path to callers.
+bool included_version(const char *id, char *out, int capacity) noexcept;
 bool uninstall(const Plugin &plugin, char *error, int capacity) noexcept;
 bool open(const Plugin &plugin, const char *url, Page &page, char *error, int capacity) noexcept;
 bool fetch_torrent(const Plugin &plugin, const char *url) noexcept;
