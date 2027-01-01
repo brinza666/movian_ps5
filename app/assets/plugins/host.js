@@ -16,6 +16,8 @@
     var loadZipModule = global.__movianLoadZipModule;
     var importedModules = Object.create(null);
     var stores = Object.create(null);
+    // Only the synchronous route currently being evaluated is live.
+    var activePageRoot = null;
     // KinoZal.TV 0.1.3.10 drops the watch href when the download bar has no <img>.
     var lastKinozalDetails = '';
 
@@ -469,7 +471,9 @@
                 return false;
             }
         },
-        'movian/prop': {},
+        // Deliberately do not advertise createRoot/custom GLW or live
+        // global property access. Route-local liveness is supported.
+        'movian/prop': {isZombie: function (root) { return !root || root !== activePageRoot; }},
         // Optional XML imports should not prevent a plugin's unrelated M3U
         // routes from loading. Actual XML parsing fails explicitly if invoked.
         'movian/xml': {parse: function () { throw new Error('XML playlist parsing unavailable'); }},
@@ -565,7 +569,7 @@
         }
     }
 
-    global.openPluginPage = function (url) {
+    function openPluginPage(url) {
         lastKinozalDetails = '';
         if (url === '#settings')
             return finishPage({title: 'Plugin settings', items: options});
@@ -615,10 +619,14 @@
             // Legacy plugins attach optional item menu actions to returned
             // handles. This port does not expose or execute those actions yet.
             function itemHandle() { return {addOptAction: function () {}}; }
+            // Mirror route-local Page/model/root aliases without exposing
+            // the console's native property tree or asynchronous GLW events.
+            var model = {type: 'directory', metadata: {title: service.title}, loading: false};
+            var root = {url: url, model: model, entries: 0};
+            activePageRoot = root;
             var page = {
-                type: 'directory',
-                model: {},
-                metadata: {title: service.title},
+                root: root,
+                model: model,
                 options: {
                     createMultiOpt: function (id, title, choices, changed) {
                         var key = String(url) + '\0' + String(id), hash = 5381;
@@ -678,6 +686,18 @@
                 },
                 redirect: function (uri) { page.redirected = String(uri); }
             };
+            Object.defineProperties(page, {
+                type: {get: function () { return page.model.type; },
+                       set: function (v) { page.model.type = v; }},
+                metadata: {get: function () { return page.model.metadata; },
+                           set: function (v) { page.model.metadata = v; }},
+                loading: {get: function () { return page.model.loading; },
+                          set: function (v) { page.model.loading = v; }},
+                source: {get: function () { return root.source; },
+                         set: function (v) { root.source = v; }},
+                entries: {get: function () { return root.entries; },
+                          set: function (v) { root.entries = v; }}
+            });
             // API-v2 Page.paginator advertises another page on assignment and
             // returns whether more pages remain. Async callbacks instead set
             // haveMore explicitly, and take precedence on the original host.
@@ -732,8 +752,14 @@
                 nextRoute = '#rows:' + (offset + (consent && !offset ? 14 : 15)) + ':' + currentRoute;
             }
             if (nextRoute) items.push({url: nextRoute, type: 'next', title: 'Next page'});
-            return finishPage({title: richText(page.metadata.title), items: items, notice: notice});
+            var modelNotice = page.metadata.error || page.metadata.notice;
+            return finishPage({title: richText(page.metadata.title), items: items,
+                               notice: notice || (modelNotice ? richText(modelNotice) : '')});
         }
         throw new Error('Plugin route not found');
+    }
+    global.openPluginPage = function (url) {
+        try { return openPluginPage(url); }
+        finally { activePageRoot = null; }
     };
 })(this);
