@@ -112,6 +112,21 @@ bool is_dot_or_dotdot(const char *name) noexcept
 }
 } // namespace
 
+int compare_filename(const char *a, const char *b, bool ignore_leading_the) noexcept
+{
+    const auto sort_key = [ignore_leading_the](const char *name) {
+        if (ignore_leading_the && lower_ascii(name[0]) == 't' &&
+            lower_ascii(name[1]) == 'h' && lower_ascii(name[2]) == 'e' &&
+            name[3] == ' ' && name[4] != 0 && name[4] != ' ')
+            return name + 4;
+        return name;
+    };
+    const int key_order = cmp_ci(sort_key(a), sort_key(b));
+    if (key_order) return key_order;
+    const int full_order = cmp_ci(a, b);
+    return full_order ? full_order : strcmp(a, b);
+}
+
 Kind classify_name(const char *name, bool is_dir) noexcept
 {
     if (is_dir)
@@ -141,7 +156,7 @@ Kind classify_name(const char *name, bool is_dir) noexcept
 
 static int list_directory_impl(const char *path, Entry *out, int cap, int *count, int *err,
                                bool include_other, SortOrder order, bool folders_first,
-                               bool legacy_groups, const char *file_extension) noexcept
+                               bool legacy_groups, const char *file_extension, bool ignore_leading_the) noexcept
 {
     if (count)
         *count = 0;
@@ -168,8 +183,7 @@ static int list_directory_impl(const char *path, Entry *out, int cap, int *count
             return a_dir;
         if (order != SortOrder::filename && !(legacy_groups && a_dir) && a.mtime != b.mtime)
             return order == SortOrder::newest ? a.mtime > b.mtime : a.mtime < b.mtime;
-        const int name_order = cmp_ci(a.name, b.name);
-        return name_order ? name_order < 0 : strcmp(a.name, b.name) < 0;
+        return compare_filename(a.name, b.name, ignore_leading_the) < 0;
     };
     auto collect = [&](const char *name, unsigned type) {
         if (is_dot_or_dotdot(name)) return;
@@ -311,11 +325,11 @@ static int list_directory_impl(const char *path, Entry *out, int cap, int *count
 }
 int list_directory(const char *path, Entry *out, int cap, int *count, int *err,
                    bool include_other, SortOrder order, bool folders_first,
-                   const char *file_extension) noexcept
+                   const char *file_extension, bool ignore_leading_the) noexcept
 {
     if(network::is_path(path)) {
         int n=0, error=0;
-        const int rc=network::list(path,out,cap,&n,&error,include_other,order,folders_first);
+        const int rc=network::list(path,out,cap,&n,&error,include_other,order,folders_first,ignore_leading_the);
         if (rc==0 && file_extension) {
             int kept=0;
             for (int i=0;i<n;++i)
@@ -327,13 +341,13 @@ int list_directory(const char *path, Entry *out, int cap, int *count, int *err,
         if(err) *err=error;
         return rc;
     }
-    return list_directory_impl(path, out, cap, count, err, include_other, order, folders_first, false, file_extension);
+    return list_directory_impl(path, out, cap, count, err, include_other, order, folders_first, false, file_extension, ignore_leading_the);
 }
 
 int list_dir(const char *path, Entry *out, int cap, int *count, int *err,
-             bool include_other, bool newest_first) noexcept
+             bool include_other, bool newest_first, bool ignore_leading_the) noexcept
 {
     return list_directory_impl(path, out, cap, count, err, include_other,
-                               newest_first ? SortOrder::newest : SortOrder::filename, true, true, nullptr);
+                               newest_first ? SortOrder::newest : SortOrder::filename, true, true, nullptr, ignore_leading_the);
 }
 } // namespace movian::fs

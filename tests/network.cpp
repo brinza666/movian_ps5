@@ -101,8 +101,20 @@ int main(int argc,char **argv) {
         // Failed installs must leave the valid installed copy readable.
         assert(plugins::inspect_package("download0/plugins-v23/network-fixture.zip",plugin));
 #endif
-        int packages=0,package_error=0;
+        // A changed sort setting must invalidate a completed asynchronous listing.
         std::snprintf(path,sizeof path,"net://%d/Nested",index);
+        auto sorted_media = [&](bool ignore_the) {
+            for(int n=0;n<1800;++n) {
+                if(fs::list_directory(path,entries,8,&count,&error,false,fs::SortOrder::filename,true,".mkv",ignore_the)==0)
+                    return true;
+                assert(error==EAGAIN);usleep(10000);(void)network::poll();
+            }
+            return false;
+        };
+        assert(sorted_media(false) && count==3 && !std::strcmp(entries[0].name,"Beta.mkv"));
+        assert(sorted_media(true) && count==3 && !std::strcmp(entries[0].name,"The Alpha.mkv"));
+        assert(sorted_media(false) && count==3 && !std::strcmp(entries[0].name,"Beta.mkv"));
+        int packages=0,package_error=0;
         for(int n=0;n<1800;++n) {
             if(fs::list_directory(path,entries,8,&packages,&package_error,true,fs::SortOrder::filename,true,".zip")==0) break;
             assert(package_error==EAGAIN);usleep(10000);(void)network::poll();

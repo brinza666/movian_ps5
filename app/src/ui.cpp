@@ -527,7 +527,7 @@ void rebuild_queue_from_parent(const char *file_path) noexcept
     fs::Entry entries[max_entries];
     int count = 0;
     int err = 0;
-    if (fs::list_dir(dir, entries, max_entries, &count, &err, false, settings::get().newest_first) != 0)
+    if (fs::list_dir(dir, entries, max_entries, &count, &err, false, settings::get().newest_first, settings::get().ignore_leading_the) != 0)
         return;
     g_queue_n = 0;
     g_queue_i = 0;
@@ -811,6 +811,9 @@ void setting_value(int row, char *dst, std::size_t cap) noexcept
         if (d.banner_seconds == 0) copy_text(dst, cap, "Off");
         else snprintf(dst, cap, "%d seconds", d.banner_seconds);
         break;
+    case settings_menu::ignore_the:
+        copy_text(dst, cap, d.ignore_leading_the ? "On" : "Off");
+        break;
     case settings_menu::banner_title:
         copy_text(dst, cap, d.banner_title ? "On" : "Off");
         break;
@@ -980,6 +983,8 @@ void setting_nudge(int row, int delta) noexcept
         d.up_down_mode = d.up_down_mode == 1 ? 0 : 1;
         settings::save();
         break;
+    case settings_menu::ignore_the:
+        d.ignore_leading_the = !d.ignore_leading_the; g_videos_dirty = true; settings::save(); break;
     case settings_menu::banner_title:
         d.banner_title = !d.banner_title; settings::save(); break;
     case settings_menu::banner_tracks:
@@ -1265,7 +1270,7 @@ void load_directory(const char *path) noexcept
     int err = 0;
     const auto prefs = settings::browser_prefs(path);
     if (fs::list_directory(path, entries, max_entries, &n, &err, !prefs.supported_only,
-                           prefs.sort, prefs.folders_first) != 0)
+                           prefs.sort, prefs.folders_first, nullptr, settings::get().ignore_leading_the) != 0)
     {
         if(network::is_path(path) && err==EAGAIN) {
             add_message_row("Loading network folder", "Circle returns while the connection is in progress.");
@@ -1340,7 +1345,7 @@ void load_videos_root() noexcept
         int n = 0;
         int err = 0;
         const int opened = fs::list_dir(s.path, entries, 4, &n, &err, settings::get().show_all,
-                                        settings::get().newest_first);
+                                        settings::get().newest_first, settings::get().ignore_leading_the);
         if (opened != 0 && s.hide_if_closed)
             continue;
         char detail[96];
@@ -1433,7 +1438,7 @@ void load_search_results() noexcept
         int count = 0;
         int err = 0;
         if (fs::list_dir(root, entries, max_entries, &count, &err, settings::get().show_all,
-                         settings::get().newest_first) != 0)
+                         settings::get().newest_first, settings::get().ignore_leading_the) != 0)
             continue;
         g_truncated += std::max(0, err);
         for (int i = 0; i < count; ++i)
@@ -3730,7 +3735,7 @@ int setting_choices(int action) noexcept
     case smb_large: case ftp_enabled: case remote_control:
     case auto_next: case shuffle: case debug: case hardware: case show_all: case newest:
     case trackers: case progressive: case diagnostics: case extensions: case playback_clock:
-    case time_format: case up_down_control: case banner_title: case banner_tracks:
+    case time_format: case up_down_control: case banner_title: case banner_tracks: case ignore_the:
         return 2;
     case banner_duration: return std::size(settings::banner_durations);
     case resume: case repeat: case cache: case tracker_protocols: return 3;
@@ -3764,6 +3769,7 @@ int current_choice(int action) noexcept
     case time_format: return !d.clock_24h;
     case up_down_control: return d.up_down_mode == 1;
     case banner_duration: return settings::banner_duration_choice();
+    case ignore_the: return d.ignore_leading_the;
     case banner_title: return d.banner_title;
     case banner_tracks: return d.banner_audio_subtitles;
     case debug: return d.debug_log;
@@ -3822,6 +3828,7 @@ void apply_setting_choice(int action, int choice) noexcept
     case cache: d.torrent_cache_path = choice; break;
     case up_down_control: d.up_down_mode = choice == 1; break;
     case banner_duration: settings::set_banner_duration_choice(choice); return;
+    case ignore_the: d.ignore_leading_the = choice == 1; g_videos_dirty = true; break;
     case banner_title: d.banner_title = choice == 1; break;
     case banner_tracks: d.banner_audio_subtitles = choice == 1; break;
     case cache_size: settings::set_torrent_cache_choice(choice, torrent::cache_limit_mib(static_cast<torrent::CacheStorage>(d.torrent_cache_path))); return;

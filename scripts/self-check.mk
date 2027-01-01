@@ -31,6 +31,7 @@ $(eval $(call program,plugin-http-native,app/src/plugin_http.cpp tests/plugin_ht
 $(eval $(call program,diagnostics,app/src/diagnostics.cpp tests/diagnostics.cpp,$(host) -pthread))
 $(eval $(call program,settings-clock,app/src/settings.cpp tests/settings_clock.cpp,$(host)))
 $(eval $(call program,settings-seek,app/src/settings.cpp tests/settings_seek.cpp,$(host)))
+$(eval $(call program,fs-sort,app/src/fs.cpp tests/fs_sort.cpp,$(host)))
 $(eval $(call program,torrent-settings,app/src/settings.cpp tests/torrent_settings.cpp,$(host)))
 $(eval $(call program,piece-cache,app/src/torrent_stream.cpp app/src/diagnostics.cpp tests/torrent_piece_cache.cpp,$(host) -pthread))
 $(eval $(call program,multi-peer,app/src/torrent.cpp app/src/torrent_peer.cpp app/src/torrent_stream.cpp app/src/diagnostics.cpp tests/torrent_multi_peer.cpp,$(torrent),$(crypto)))

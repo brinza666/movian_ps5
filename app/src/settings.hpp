@@ -48,6 +48,7 @@ struct Data
     bool show_all = false;
     bool auto_next = true;
     bool newest_first = false;
+    bool ignore_leading_the = false;
     int repeat = 0; // 0 off, 1 one, 2 folder
     bool shuffle = false;
     int volume = 100; // 50 / 75 / 100

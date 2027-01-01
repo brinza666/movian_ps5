@@ -38,7 +38,7 @@ enum class SortOrder { filename, newest, oldest };
 
 int list_directory(const char *path, Entry *out, int cap, int *count, int *err,
                    bool include_other, SortOrder order, bool folders_first,
-                   const char *file_extension = nullptr) noexcept;
+                   const char *file_extension = nullptr, bool ignore_leading_the = false) noexcept;
 
 // Walks one directory. Hidden names (leading '.') are skipped. Returns 0 when
 // the directory opened, -1 when it did not. *err is 0 on success, else errno
@@ -46,7 +46,10 @@ int list_directory(const char *path, Entry *out, int cap, int *count, int *err,
 // include_other lists non-media files too (settings "Show all files").
 // newest_first keeps folders first, then files by mtime descending.
 int list_dir(const char *path, Entry *out, int cap, int *count, int *err,
-             bool include_other = false, bool newest_first = false) noexcept;
+             bool include_other = false, bool newest_first = false, bool ignore_leading_the = false) noexcept;
+
+// Case-insensitive ASCII filename order, deterministic full-name tie break.
+[[nodiscard]] int compare_filename(const char *a, const char *b, bool ignore_leading_the) noexcept;
 
 [[nodiscard]] Kind classify_name(const char *name, bool is_dir) noexcept;
 } // namespace movian::fs

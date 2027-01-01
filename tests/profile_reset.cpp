@@ -9,7 +9,7 @@
 namespace movian::diagnostics { void record(const char *,const char *,...) noexcept {} }
 namespace movian::network {
 bool is_path(const char*) noexcept { return false; }
-int list(const char*,movian::fs::Entry*,int,int*,int*,bool,movian::fs::SortOrder,bool) noexcept { return -1; }
+int list(const char*,movian::fs::Entry*,int,int*,int*,bool,movian::fs::SortOrder,bool,bool) noexcept { return -1; }
 }
 namespace fs=std::filesystem;
 int main() {

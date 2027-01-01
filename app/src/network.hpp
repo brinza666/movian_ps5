@@ -57,7 +57,7 @@ bool is_path(const char *path) noexcept;
 void root_path(int index, char *out, unsigned cap) noexcept;
 // Bounded asynchronous listing, EAGAIN while the worker runs. No UI thread I/O.
 int list(const char *path, fs::Entry *out, int cap, int *count, int *error,
-         bool other, fs::SortOrder sort, bool folders_first) noexcept;
+         bool other, fs::SortOrder sort, bool folders_first, bool ignore_leading_the = false) noexcept;
 bool poll() noexcept;
 void invalidate() noexcept;
 struct File;

@@ -145,7 +145,7 @@ struct Listing {
     Connection connection;
     fs::Entry entries[listing_cap];
     int count=0, error=0, omitted=0;
-    bool other=false, folders=true;
+    bool other=false, folders=true, ignore_leading_the=false;
     fs::SortOrder sort=fs::SortOrder::filename;
 } listing;
 std::atomic<bool> done{false};
@@ -157,7 +157,7 @@ bool before(const fs::Entry &a,const fs::Entry &b) {
         return a.kind==fs::Kind::directory;
     if (listing.sort!=fs::SortOrder::filename && a.mtime!=b.mtime)
         return listing.sort==fs::SortOrder::newest?a.mtime>b.mtime:a.mtime<b.mtime;
-    const int names=strcasecmp(a.name,b.name);
+    const int names=fs::compare_filename(a.name,b.name,listing.ignore_leading_the);
     return names?names<0:std::strcmp(a.path,b.path)<0;
 }
 [[maybe_unused]] void entry(const char *name,bool directory,std::int64_t size,std::int64_t mtime) {
@@ -312,10 +312,10 @@ bool cancel_shutdown() noexcept {
     shutting_down=false;
     return restart_server();
 }
-int list(const char *path,fs::Entry *out,int cap,int *count,int *error,bool other,fs::SortOrder sort,bool folders) noexcept {
+int list(const char *path,fs::Entry *out,int cap,int *count,int *error,bool other,fs::SortOrder sort,bool folders,bool ignore_leading_the) noexcept {
     *count=0; *error=0;
     if(shutting_down) { *error=ECANCELED; return -1; }
-    if(!running && ready && !std::strcmp(path,listing.path) && other==listing.other && sort==listing.sort && folders==listing.folders) {
+    if(!running && ready && !std::strcmp(path,listing.path) && other==listing.other && sort==listing.sort && folders==listing.folders && ignore_leading_the==listing.ignore_leading_the) {
         if(listing.error) { *error=listing.error; return -1; }
         *count=std::min(cap,listing.count);
         std::memcpy(out,listing.entries,*count*sizeof *out);
@@ -327,7 +327,7 @@ int list(const char *path,fs::Entry *out,int cap,int *count,int *error,bool othe
     if(!parse(path,c,relative)) { *error=EINVAL; return -1; }
     listing=Listing{};
     std::snprintf(listing.path,sizeof listing.path,"%s",path);
-    listing.connection=c; listing.other=other; listing.sort=sort; listing.folders=folders;
+    listing.connection=c; listing.other=other; listing.sort=sort; listing.folders=folders; listing.ignore_leading_the=ignore_leading_the;
     ready=false; listing_generation=generation; done.store(false);
     running=pthread_create(&worker,nullptr,list_worker,nullptr)==0;
     *error=running?EAGAIN:EIO;

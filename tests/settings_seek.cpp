@@ -46,9 +46,11 @@ int main()
     set_banner_duration_choice(0);
     assert(!info_banner_visible(0, false) && info_banner_visible(90000, true));
     set_banner_duration_choice(3); // 10 seconds
-    get().banner_title = false; get().banner_audio_subtitles = true; save();
+    assert(!get().ignore_leading_the);
+    get().banner_title = false; get().banner_audio_subtitles = true; get().ignore_leading_the = true; save();
     load();
     assert(banner_duration_choice() == 3 && !get().banner_title && get().banner_audio_subtitles);
+    assert(get().ignore_leading_the);
     assert(info_banner_visible(9999, false) && !info_banner_visible(10000, false));
     set_banner_duration_choice(99); assert(get().banner_seconds == 10);
     std::ofstream("download0/settings.txt") << "banner_seconds=999999999999999999999\n";

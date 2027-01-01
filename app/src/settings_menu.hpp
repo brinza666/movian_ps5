@@ -13,7 +13,7 @@ enum Action {
     torrent_settings, about_info, manage_bookmarks, extensions, playback_clock, custom_repository,
     peer_connections, peer_requests, retrackers,
     system_name, smb_large, smb_attributes, ftp_enabled, ftp_port, ftp_user, ftp_password, network_servers,
-    tracker_protocols, remote_control, quit, seek_backward, seek_forward, cache_size, clear_torrent_cache, up_down_control, banner_duration, banner_title, banner_tracks,
+    tracker_protocols, remote_control, quit, seek_backward, seek_forward, cache_size, clear_torrent_cache, up_down_control, banner_duration, banner_title, banner_tracks, ignore_the,
 };
 struct Row
 {
@@ -94,7 +94,7 @@ inline constexpr Row language[] = {
     text("Primary audio language code"), text("Secondary audio language code"), text("Tertiary audio language code"),
     text("Primary subtitle language code"), text("Secondary subtitle language code"),
     text("Tertiary subtitle language code"), select("Default character set"),
-    toggle("Ignore 'The' at beginning of words when sorting"),
+    toggle("Ignore 'The' at beginning of words when sorting", ignore_the),
 };
 inline constexpr Row appearance[] = {
     {"Fonts"}, heading("Look"), number("Font and icon size"),

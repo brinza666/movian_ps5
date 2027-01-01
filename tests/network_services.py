@@ -27,6 +27,8 @@ with tempfile.TemporaryDirectory(prefix='movian-network-') as temp:
  payload=bytes(range(256))*1000
  (media/'a sample.mkv').write_bytes(payload)
  (media/'Nested'/'nested.mkv').write_bytes(payload)
+ (media/'Nested'/'The Alpha.mkv').write_bytes(payload)
+ (media/'Nested'/'Beta.mkv').write_bytes(payload)
  def bencode(value):
   if isinstance(value,int):return b'i'+str(value).encode()+b'e'
   if isinstance(value,dict):return b'd'+b''.join(bencode(k)+bencode(v) for k,v in sorted(value.items()))+b'e'
