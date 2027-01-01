@@ -780,8 +780,8 @@ duk_ret_t request_http(duk_context *ctx)
                      response.length, static_cast<unsigned long long>(elapsed),
                      response.failure_stage ? response.failure_stage : "-");
         if(settings::get().debug_log) {
-            const auto m=kinozal&&rc>=0?http_trace::markers(body,response.length):http_trace::Markers{};
-            std::fprintf(log,"plugin trace id=%s restore=%d source=%s auth_pair=%d login_form=%d browse_markup=%d details_link=%d logout_link=%d\n",budget.plugin_id,restored,trace.source,trace.pair,m.login,m.browse,m.details,m.logout);
+            const auto m=rc>=0?http_trace::markers(body,response.length):http_trace::Markers{};
+            std::fprintf(log,"plugin trace id=%s restore=%d source=%s auth_pair=%d login_form=%d browse_markup=%d details_link=%d logout_link=%d video_tag=%d iframe=%d playerjs=%d challenge=%d\n",budget.plugin_id,restored,trace.source,trace.pair,m.login,m.browse,m.details,m.logout,m.video,m.iframe,m.playerjs,m.challenge);
         }
         std::fclose(log);
     }

@@ -17,11 +17,11 @@ inline bool has_name(std::string_view header,std::string_view name) noexcept {
     }return false;
 }
 inline bool auth_pair(const char *header) noexcept {return header&&has_name(header,"uid")&&has_name(header,"pass");}
-struct Markers {bool login=false, browse=false, details=false, logout=false;};
+struct Markers {bool login=false, browse=false, details=false, logout=false, video=false, iframe=false, playerjs=false, challenge=false;};
 inline Markers markers(const char *body,std::size_t n) noexcept {
     if(!body||!n)return {};
     const std::string_view v(body,n);
     const auto contains=[&](std::string_view s){return v.find(s)!=std::string_view::npos;};
-    return {contains("takelogin.php")&&contains("password"),contains("t_peer w100p")&&contains("class=\"nam\""),contains("details.php"),contains("logout.php")};
+    return {contains("takelogin.php")&&contains("password"),contains("t_peer w100p")&&contains("class=\"nam\""),contains("details.php"),contains("logout.php"),contains("<video")||contains("<source"),contains("<iframe"),contains("Playerjs"),contains("cf-chl-")||contains("challenge-platform")};
 }
 }
