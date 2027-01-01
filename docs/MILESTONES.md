@@ -1,0 +1,45 @@
+# Development roadmap
+
+Updated 2027-01-01. The goal is to accumulate real working functionality across the application, not to let one difficult feature hold every other milestone.
+
+## Status vocabulary
+
+- **Verified (host):** a reproducible fixture exercises the relevant consumer.
+- **Verified (console):** fresh runtime evidence for a specific build and test. Startup, playback and seek are distinct checks.
+- **Historical:** previously observed on an older build; regression verification is still needed.
+- **Ready:** concrete independent acceptance test exists.
+- **Deferred:** attempts stalled; preserve evidence and a resume trigger.
+
+## Milestones
+
+| ID | Goal | Current evidence | Next acceptance |
+| --- | --- | --- | --- |
+| M01 | Reproducible native build / release | Public full host build and CI pass; private baseline 24/24 upload and Home screen verified | Document public build prerequisites, package hash and launch identity. No release label without exact runtime evidence. |
+| M02 | UI, settings and library | Home screen rendered; historical shared settings and controls | Independent seek preferences, scoped plugin removal, controller navigation and persistence; expose only functioning controls. |
+| M03 | Local and network media | Historical local/SMB2/FTP playback and PCM | Current local short fixture with hardware/software path, EOF and tracks; SMB2/FTP fixtures repeat separately. |
+| M04 | Plugin lifecycle and session | Host fixtures for install, removal, storage and login | Cookie expiry and recovery, upgrade with controlled package, sign-out and reload; no real user credentials in tests. |
+| M05 | BitTorrent and URI routing | Host cache/peer tests; historical short RAM playback | Independent URI/magnet file-selection tests and synthetic peer fixtures. Sustained and rolling seek are distinct tasks. |
+| M06 | STPP interoperability | Host wire vectors and older viewer acceptance | Fresh console navigation, controlled setting update, resource paths, playback control and screenshot evidence. |
+| M07 | Release quality and parity | Public CI and source-only preview | Broader format/subtitle settings, discoverability, accessibility and staging/rollback. |
+
+## Working batch A — small, independent steps
+
+| Task | Priority | Status / acceptance |
+| --- | --- | --- |
+| A01 | High | Cookie expiry and capacity: synthetic short-lived cookies cannot exhaust the jar; valid active credentials stay intact. Host regression. |
+| A02 | High | Independent forward/backward skip preferences: preserve prior single-step setting as fallback, persist two choices and verify actual consumers. Host tests and later console checks. |
+| A03 | Medium | STPP protocol resilience: bounded malformed message tests; existing valid wire vectors unchanged. |
+| A04 | Medium | Plugin uninstall: verify safe scoped removal and failures with disposable fixture, never owner data. |
+| A05 | High | Current short local HEVC fixture playback, advancing hardware/PCM/time and EOF, using owned test media. Console authorization required. |
+
+## Deferred / resume queue
+
+| Task | State | Resume trigger |
+| --- | --- | --- |
+| D01 authenticated +60 s rolling-cache seek | Unresolved; prior 30-second timeouts and missing wanted piece. No unique root cause established. | Fresh filtered trace showing the wanted piece/alternate; reproduce in synthetic multi-peer fixture; stronger-model review if needed. |
+| D02 Remote Play video | Transport reached streaminfo but delivered no video; internal frame capture worked. | Owner confirms picture permission or new independent stream evidence. |
+| D03 Full subtitle rendering, discovery, remaining settings | Scope and dependencies vary. | Select one concrete independent feature with reference behavior and tests. |
+
+When an item has two substantive attempts without new relevant evidence, defer the item and move to another ready task. Record stable ID, last attempt, files/commit, exact test and result, blocker, prerequisite, resume condition and acceptance criteria. A quota, lease or unsafe deployment is not a failed feature and must not bypass security or data protections.
+
+See [porting plan](PORTING_PLAN.md), [planned settings inventory](PLANNED_OPTIONS.md) and [status](STATUS.md) for detailed context.
