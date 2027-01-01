@@ -31,6 +31,7 @@
 #include "settings_menu.hpp"
 #include "ui_reference_home.hpp"
 #include "ui_reference_settings.hpp"
+#include "ui_reference_browser.hpp"
 #include "torrent.hpp"
 #include "stpp.hpp"
 #include "title_access.hpp"
@@ -3432,11 +3433,48 @@ void draw_torrents(screen::Canvas &c) noexcept
            font::regular, 20, Color::muted);
 }
 
+bool reference_browser() noexcept
+{
+    return settings::get().reference_home && (g_place==Place::plugins || g_place==Place::videos);
+}
+void reference_browser_header(screen::Canvas &c,const char *title,const char *subtitle) noexcept
+{
+    char clock[24], shown[168];
+    format_clock(clock,sizeof clock);
+    settings_style::header(c,fit(title,1440,shown,sizeof shown,font::medium,40),clock);
+    if(*subtitle)
+        c.text(96.f,174.f,fit(subtitle,1720,shown,sizeof shown,font::regular,25),
+               font::regular,25,Color::muted);
+}
+
 void draw_plugin_row(screen::Canvas &c, int row, bool selected,
                      const char *title, const char *detail, const char *tag,
                      int start, int width) noexcept
 {
     const int y = start + 88 * row;
+    if(reference_browser() && g_place==Place::plugins)
+    {
+        constexpr int left=96;
+        const int right=std::min(1824,50+width);
+        browser_style::row(c,left,y,right-left,80,selected);
+        using Icon=browser_style::Icon;
+        auto icon=Icon::plugin;
+        if(!strcmp(tag,"Browse")) icon=Icon::search;
+        else if(!strcmp(tag,"Folder") || !strcmp(tag,"directory")) icon=Icon::folder;
+        else if(!strcmp(tag,"ZIP") || !strcmp(tag,"Local")) icon=Icon::package;
+        else if(!strcmp(tag,"video")) icon=Icon::video;
+        else if(!strcmp(tag,"audio")) icon=Icon::audio;
+        browser_style::glyph(c,icon,145,y+40,selected?home_style::focus:home_style::backdrop,36);
+        char shown[192];
+        const int room=right-195-280;
+        c.text(195.f,y+(*detail?33.f:50.f),fit(title,room,shown,sizeof shown,font::medium,30),
+               font::medium,30,home_style::ink);
+        if(*detail) c.text(195.f,y+63.f,fit(detail,room,shown,sizeof shown,font::regular,22),
+                           font::regular,22,selected?home_style::ink:Color::muted);
+        const auto *v=fit(tag,245,shown,sizeof shown,font::regular,25);
+        c.text(right-22-screen::Canvas::text_width(v,font::regular,25),y+50.f,v,font::regular,25,home_style::ink);
+        return;
+    }
     c.rect(50, y, width, 80, selected ? Color::hover : Color::surface2);
     if (selected)
         c.rect(50, y, 5, 80, Color::accent);
@@ -3473,13 +3511,21 @@ bool draw_selected_artwork(screen::Canvas &c, int x, int y, int w, int h) noexce
 
 void draw_repository_categories(screen::Canvas &c) noexcept
 {
-    c.text(50.f, 160.f, "Plugin categories", font::semibold, 40, Color::text);
-    c.text(50.f, 214.f, settings::repo_label(), font::regular, 22, Color::muted);
+    if(reference_browser()) reference_browser_header(c,"Plugin categories",settings::repo_label());
+    else {
+        c.text(50.f, 160.f, "Plugin categories", font::semibold, 40, Color::text);
+        c.text(50.f, 214.f, settings::repo_label(), font::regular, 22, Color::muted);
+    }
     for (int i = 0; i < static_cast<int>(std::size(plugins::category_names)); ++i)
     {
         const int x = 50 + i % repo_columns * 366;
         const int y = 266 + i / repo_columns * 164;
-        draw_card(c, x, y, 344, 124, plugins::category_names[i], "", i == g_repo_category);
+        if(reference_browser()) {
+            const bool focus=i==g_repo_category;
+            browser_style::grid(c,x,y,344,124,focus);
+            browser_style::glyph(c,browser_style::Icon::plugin,x+172,y+39,focus?home_style::focus:home_style::backdrop,36);
+            home_style::centered(c,x+172,y+100,plugins::category_names[i],24);
+        } else draw_card(c, x, y, 344, 124, plugins::category_names[i], "", i == g_repo_category);
     }
     c.text(50.f, 930.f, "Cross  Browse     Circle  Back", font::regular, 20, Color::muted);
 }
@@ -3498,12 +3544,15 @@ void draw_plugins(screen::Canvas &c) noexcept
     const char *sub = g_plugin_import ? (g_zip_depth ? g_zip_stack[g_zip_depth].path : "Choose a source")
                       : repository || g_repo_categories ? settings::repo_label()
                       : page ? g_installed_plugins[g_active_plugin].title : "";
-    c.text(48.f, 160.f, heading, font::semibold, 40, Color::text);
-    if (*sub)
-    {
-        char shown[168];
-        c.text(48.f, 214.f, fit(sub, 1650, shown, sizeof shown, font::regular, 21),
-               font::regular, 21, Color::muted);
+    if(reference_browser()) reference_browser_header(c,heading,sub);
+    else {
+        c.text(48.f, 160.f, heading, font::semibold, 40, Color::text);
+        if (*sub)
+        {
+            char shown[168];
+            c.text(48.f, 214.f, fit(sub, 1650, shown, sizeof shown, font::regular, 21),
+                   font::regular, 21, Color::muted);
+        }
     }
     if (g_plugin_job.busy && !g_plugin_job.dismissed)
     {
@@ -3525,6 +3574,7 @@ void draw_plugins(screen::Canvas &c) noexcept
             draw_plugin_row(c, i - first, i == g_plugin_zip_selection, entry.name, "",
                             entry.kind == fs::Kind::directory ? "Folder" : "ZIP");
         }
+        if(reference_browser()) browser_style::scroll(c,1830,245,7*88-8,g_plugin_zip_count,7,first);
         if (!g_plugin_zip_count)
             c.text(76.f, 304.f, "No folders or plugin ZIPs found", font::regular, 22, Color::muted);
         c.text(48.f, 930.f, "Cross  Open     Triangle  Refresh     Circle  Back",
@@ -3535,7 +3585,8 @@ void draw_plugins(screen::Canvas &c) noexcept
     {
         draw_plugin_row(c, 0, g_plugin_catalog_selection == 0, "Browse available plugins",
                         settings::repo_label(), "Browse", 204);
-        c.text(72.f, 338.f, "Installed plugins", font::semibold, 29, Color::text);
+        if(reference_browser()) home_style::centered(c,960,338,"Installed plugins",32);
+        else c.text(72.f, 338.f, "Installed plugins", font::semibold, 29, Color::text);
         if (!g_installed_count)
             c.text(73.f, 384.f, "No plugins installed", font::regular, 21, Color::muted);
         const int list_start = g_installed_count ? 356 : 432;
@@ -3553,6 +3604,8 @@ void draw_plugins(screen::Canvas &c) noexcept
                 draw_plugin_row(c, i - first, i == g_plugin_catalog_selection, entry.title,
                                 entry.synopsis, entry.version, list_start, show_art ? 1230 : 1820);
             }
+        if(reference_browser()) browser_style::scroll(c,show_art?1286:1830,list_start,6*88-8,
+                                                       g_installed_count+1,6,first-1);
         c.text(48.f, 930.f, "Cross  Details     R3  Open     Square  Plugin settings     Triangle  ZIP picker     Circle  Back",
                font::regular, 20, Color::muted);
         return;
@@ -3607,9 +3660,23 @@ void draw_plugins(screen::Canvas &c) noexcept
         draw_plugin_row(c, index - first, index == selected, item.title, item.detail, tag,
                         start, show_art ? 1220 : 1820);
     }
+    if(reference_browser()) browser_style::scroll(c,show_art?1276:1830,start,visible*88-8,page->count,visible,first);
     c.text(48.f, 930.f, repository ? "Cross  Details or open     Circle  Back"
                                    : "Cross  Select     Square  Plugin settings     Triangle  Video actions     Circle  Back",
            font::regular, 20, Color::muted);
+}
+
+browser_style::Icon reference_file_icon(const Row &r) noexcept
+{
+    using Icon=browser_style::Icon;
+    if(r.kind==RowKind::folder) return Icon::folder;
+    if(r.kind==RowKind::message) return Icon::message;
+    switch(fs::classify_name(r.path,false)) {
+    case fs::Kind::video: return Icon::video;
+    case fs::Kind::audio: return Icon::audio;
+    case fs::Kind::package: return Icon::package;
+    default: return Icon::file;
+    }
 }
 
 void draw_library_grid(screen::Canvas &c, const BrowseLevel &level) noexcept
@@ -3623,6 +3690,15 @@ void draw_library_grid(screen::Canvas &c, const BrowseLevel &level) noexcept
         const int y = 265 + (relative / library_columns) * y_step;
         const auto &item = g_rows[i];
         const bool focused = i == level.selected;
+        if(reference_browser())
+        {
+            browser_style::grid(c,x,y,tile_width,tile_height,focused);
+            browser_style::glyph(c,reference_file_icon(item),x+tile_width/2,y+42,focused?home_style::focus:home_style::backdrop,52);
+            char shown[160];
+            home_style::centered(c,x+tile_width/2,y+106,fit(item.title,tile_width-24,shown,sizeof shown,font::medium,26),26);
+            home_style::centered(c,x+tile_width/2,y+137,fit(item.detail,tile_width-24,shown,sizeof shown,font::medium,18),18,focused?home_style::ink:Color::muted);
+            continue;
+        }
         c.round_rect(x, y, tile_width, tile_height, 12, focused ? Color::hover : Color::surface);
         if (focused) c.round_frame(x, y, tile_width, tile_height, 12, 3, Color::accent);
         if (item.kind == RowKind::folder)
@@ -3661,16 +3737,17 @@ void draw_videos(screen::Canvas &c) noexcept
         reload_videos();
 
     const BrowseLevel &lv = g_stack[g_depth];
-    c.text(48.f, 160.f, lv.title, font::semibold, 40, Color::text);
+    if(!reference_browser()) c.text(48.f, 160.f, lv.title, font::semibold, 40, Color::text);
     const bool search = !std::strcmp(lv.path, kSearchUri);
     const char *crumb = search ? g_home_query : lv.path[0] ? lv.path : "Local sources";
     char crumb_buf[160];
-    c.text(48.f, 208.f, fit(crumb, 1440, crumb_buf, sizeof crumb_buf, font::regular, 20),
-           font::regular, 20, Color::muted);
+    if(reference_browser()) reference_browser_header(c,lv.title,crumb);
+    else c.text(48.f, 208.f, fit(crumb, 1440, crumb_buf, sizeof crumb_buf, font::regular, 20),
+                font::regular, 20, Color::muted);
     if (search && g_truncated)
         c.text(1550.f, 208.f, "Some entries omitted", font::regular, 20, Color::muted);
 
-    c.round_rect(48, 236, 1824, 748, 20, Color::surface2);
+    if(!reference_browser()) c.round_rect(48, 236, 1824, 748, 20, Color::surface2);
     if (browser_grid())
         draw_library_grid(c, lv);
     else
@@ -3683,6 +3760,15 @@ void draw_videos(screen::Canvas &c) noexcept
             const int top = static_cast<int>(y);
             const bool chosen = i == lv.selected;
             const Row &r = g_rows[i];
+            if(reference_browser()) {
+                browser_style::row(c,list_x,top,list_w,row_h,chosen);
+                browser_style::glyph(c,reference_file_icon(r),list_x+40,top+row_h/2,chosen?home_style::focus:home_style::backdrop,40);
+                char shown[192];
+                c.text(list_x+92.f,y+47,fit(r.title,1110,shown,sizeof shown,font::medium,30),font::medium,30,home_style::ink);
+                const auto *detail=fit(r.detail,475,shown,sizeof shown,font::regular,22);
+                c.text(list_x+list_w-30-screen::Canvas::text_width(detail,font::regular,22),y+47,detail,font::regular,22,chosen?home_style::ink:Color::muted);
+                continue;
+            }
             if (chosen)
                 c.round_rect(list_x, top + 4, list_w, row_h - 8, 12, Color::hover);
             const char *mark = r.kind == RowKind::folder ? ">" : r.kind == RowKind::file ? "·" : "!";
@@ -5666,7 +5752,7 @@ void draw(screen::Canvas &canvas) noexcept
             draw_placeholder(canvas, g_place);
             break;
         }
-        if (g_place != Place::videos && !ref_home)
+        if (g_place != Place::videos && !ref_home && !reference_browser())
             draw_status_strip(canvas);
     }
     if (g_overlay == Overlay::sidebar)

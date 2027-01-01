@@ -117,7 +117,7 @@ inline constexpr Row language[] = {
     toggle("Ignore 'The' at beginning of words when sorting", ignore_the),
 };
 inline constexpr Row appearance[] = {
-    {"Fonts"}, heading("Look"), select("Home & settings appearance (PS5)", reference_home), number("Font and icon size"),
+    {"Fonts"}, heading("Look"), select("Interface appearance (PS5)", reference_home), number("Font and icon size"),
     number("Interface horizontal shrink"), number("Interface vertical shrink"),
     toggle("Wrap when reaching beginning/end of lists", wrap_lists), toggle("Emulate Up/Down buttons with mouse wheel"),
     select("Loading Indicator"), heading("Background"), text("Custom background image"),

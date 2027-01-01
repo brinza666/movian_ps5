@@ -252,8 +252,88 @@ int main(int argc,char **argv) {
     capture("reference-home.ppm");
     button(pad::up);assert(g_home_search_focused);capture("reference-search.ppm");
     button(pad::down);button(pad::left);button(pad::left);assert(g_home_tile==0);
+    // Synthetic installed catalog; no repository/provider requests, no private plugin data.
+    g_plugin_catalog_loaded=true;g_installed_count=10;g_plugin_catalog_selection=0;
+    for(int i=0;i<g_installed_count;++i) {
+        auto &plugin=g_installed_plugins[i];plugin={};
+        snprintf(plugin.id,sizeof plugin.id,"qa-local-%02d",i);
+        snprintf(plugin.title,sizeof plugin.title,"Local fixture %02d",i+1);
+        copy_text(plugin.synopsis,sizeof plugin.synopsis,"Synthetic metadata only; no external media or credentials.");
+        copy_text(plugin.version,sizeof plugin.version,"1.0");
+        copy_text(plugin.author,sizeof plugin.author,"Local QA");
+    }
     button(pad::cross);assert(g_place==Place::plugins);
+    capture("reference-plugin-catalog.ppm");
+    button(pad::cross);assert(g_repo_categories);
+    capture("reference-plugin-categories.ppm");
+    button(pad::right);assert(g_repo_category==1);
+    // Populate the same bounded Page model a worker would produce, without fetching a repository.
+    g_plugin_depth=1;g_plugin_page_repo[0]=true;g_plugin_selection[0]=0;
+    auto &repo=g_plugin_pages[0];repo={};
+    copy_text(repo.title,sizeof repo.title,"Local QA repository");
+    repo.count=9;
+    for(int i=0;i<repo.count;++i) {
+        auto &item=repo.items[i];
+        snprintf(item.id,sizeof item.id,"qa-package-%02d",i);
+        snprintf(item.title,sizeof item.title,"Synthetic package %02d",i+1);
+        copy_text(item.type,sizeof item.type,"package");copy_text(item.version,sizeof item.version,"2.0");
+        copy_text(item.detail,sizeof item.detail,"Synthetic package listing");
+    }
+    for(int i=0;i<8;++i) button(pad::down);
+    assert(g_plugin_selection[0]==8);
+    capture("reference-repository-page.ppm");
+    button(pad::cross);assert(g_overlay==Overlay::plugin_details&&g_plugin_detail==PluginDetail::repository);
+    assert(!strcmp(g_detail_item.id,"qa-package-08"));
+    button(pad::circle);assert(g_plugin_selection[0]==8);
+    button(pad::circle);assert(g_plugin_depth==0&&g_repo_categories);
+    button(pad::circle);assert(!g_repo_categories&&g_plugin_catalog_selection==0);
+    repo={};g_plugin_page_repo[0]=false;g_plugin_selection[0]=0;
+    for(int i=0;i<9;++i) button(pad::down);
+    assert(g_plugin_catalog_selection==9);
+    capture("reference-plugin-scrolled.ppm");
+    button(pad::cross);assert(g_overlay==Overlay::plugin_details&&g_plugin_detail==PluginDetail::installed);
+    assert(!strcmp(g_detail_plugin.id,"qa-local-08"));
+    capture("reference-plugin-details.ppm");
+    button(pad::circle);assert(g_overlay==Overlay::none&&g_plugin_catalog_selection==9);
+    // ZIP picker uses the normal local source/folder browser. Do not install a dummy package.
+    button(pad::triangle);assert(g_plugin_import);
+    capture("reference-zip-picker.ppm");
+    button(pad::down);button(pad::cross);assert(g_zip_depth==1);
+    button(pad::circle);assert(g_zip_depth==0&&g_plugin_zip_selection==1);
+    button(pad::circle);assert(!g_plugin_import&&g_plugin_catalog_selection==9);
     button(pad::circle);assert(g_place==Place::home&&g_overlay==Overlay::none&&g_home_tile==0);
+    // Real directory enumeration on disposable fixture: scroll, open/back, grid, restore focus.
+    namespace testfs=std::filesystem;
+    const auto fixture=testfs::path(MOVIAN_DATA_DIR);
+    testfs::create_directories(fixture/"A folder");
+    for(int i=0;i<22;++i) {
+        char name[64];snprintf(name,sizeof name,"Clip %02d.mp4",i+1);
+        std::ofstream(fixture/name) << "Synthetic filename fixture, not media";
+    }
+    for(int i=0;i<3;++i) button(pad::right);
+    button(pad::cross);assert(g_place==Place::videos);
+    assert(g_row_count>=23&&g_rows[g_stack[g_depth].selected].kind==RowKind::folder);
+    capture("reference-directory-list.ppm");
+    button(pad::cross);assert(g_depth==1);
+    button(pad::circle);assert(g_depth==0&&g_rows[g_stack[g_depth].selected].kind==RowKind::folder);
+    for(int i=0;i<13;++i) button(pad::down);
+    pump(350);
+    assert(g_stack[g_depth].selected==13&&g_stack[g_depth].first>0);
+    capture("reference-directory-scrolled.ppm");
+    const std::string focused=g_rows[g_stack[g_depth].selected].path;
+    button(pad::options);assert(g_overlay==Overlay::sidebar);
+    for(int i=0;i<20&&g_sidebar_visible[g_sidebar_row].id!=MenuAction::page_layout;++i) button(pad::down);
+    assert(g_sidebar_visible[g_sidebar_row].id==MenuAction::page_layout);
+    button(pad::cross);assert(g_overlay==Overlay::browser_choice);
+    button(pad::down);button(pad::cross);
+    assert(browser_grid()&&!strcmp(g_rows[g_stack[g_depth].selected].path,focused.c_str()));
+    button(pad::circle);assert(g_overlay==Overlay::none);
+    capture("reference-directory-grid.ppm");
+    button(pad::circle);assert(g_place==Place::home&&g_home_tile==3);
+    testfs::remove_all(fixture);
+    g_installed_count=0;g_plugin_catalog_loaded=false;g_plugin_catalog_selection=0;g_repo_category=0;g_active_plugin=0;
+    button(pad::left);button(pad::left);button(pad::left);assert(g_home_tile==0);
+    puts("Reference catalog/details/categories/ZIP picker and local list/grid, scroll and return-focus passed");
     button(pad::right);button(pad::right);button(pad::cross);
     assert(g_overlay==Overlay::settings&&g_settings_category==5);
     button(pad::cross);
