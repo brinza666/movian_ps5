@@ -24,3 +24,17 @@ Use original generated diagnostic H.264/AAC video, a private torrent with a cont
 | Tail piece 466 | first fetched on forward seek | fetched during initial background fill |
 
 One baseline and two repeat candidate LAN runs, not a statistical guarantee. Candidate startup was 170 ms on both runs. Target captures show actual moving pictures after both seeks and EOF on all three runs. No long cache wait was observed in the sampled diagnostic intervals. Baseline AudioOut logged zero dropped PCM frames; candidate logged 4,225 (~88 ms at 48 kHz) on the first run and 129 (~2.7 ms) on a fresh repeat. This is a separate audio pacing/overrun follow-up, not a zero-drop audio claim. The tail reserve trades a small part of sequential headroom for faster index seeks; the remaining rolling window is still substantially larger than the original 2 MiB Auto behavior.
+
+## PCM pacing follow-up (2027-01-01)
+
+A subsequent controlled playback of the same 120-second rolling-cache fixture
+applied a nonblocking demux-packet pacing threshold and removed timestamped
+audio preceding the requested torrent seek position. The ring remains one
+second and the cache budget is unchanged. The host regression preserves
+256,000 PCM frames through repeated ring wrap with a slow consumer.
+
+On PS5 the +60/-60 seek demux operations each took 100 ms. Playback reached
+EOF (3,647 hardware frames including seeks); 4,505,360 PCM frames were
+submitted, **zero dropped**, peak queued 8,448 frames (176 ms). The 6,128
+pre-target samples intentionally discarded are distinct from overflow drops.
+This is one target run, not a guarantee of internet-swarm performance.
