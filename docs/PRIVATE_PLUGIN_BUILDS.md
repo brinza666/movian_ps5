@@ -25,3 +25,9 @@ not be installed as title packages.
 
 Keep the private output out of Git, CI artifacts, Pages and public releases.
 Never stage real cookies, login data, or other credentials in a title.
+
+For a native-engine host regression against already extracted SDK vendor
+sources, run `MOVIAN_HOST_PLUGIN_HEADERS=/path/to/vendor bash scripts/check-private-seeds.sh`.
+It uses only synthetic ZIPs and an isolated temporary directory, checks syntax
+without evaluating plugin code, rejects duplicate and invalid entries, verifies
+installed-ID precedence and checks that no seed writes to the user profile.
