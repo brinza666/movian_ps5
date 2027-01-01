@@ -129,7 +129,10 @@ constexpr char manifest[] = MOVIAN_APP0 "/assets/plugins/local-samples/plugin.js
 constexpr char installed_dir[] = MOVIAN_PLUGIN_DIR;
 constexpr char bundled_id[] = "movian-ps5-samples";
 constexpr unsigned max_archive = 8 * 1024 * 1024;
-constexpr unsigned max_script = 128 * 1024;
+constexpr unsigned max_script = 256 * 1024; // still bounded; larger API-v2 entry scripts
+constexpr char private_seed_root[] = MOVIAN_APP0 "/assets/plugins/preinstalled/";
+Plugin seeded[max_installed]{};
+int seeded_count = 0;
 constexpr std::size_t max_heap = 8 * 1024 * 1024;
 
 struct alignas(std::max_align_t) Allocation
@@ -280,10 +283,11 @@ struct Archive
     bool load(const char *path, bool runtime = false)
     {
         const bool installed = path && !std::strncmp(path, MOVIAN_PLUGIN_DIR "/", sizeof installed_dir);
+        const bool seed = path && !std::strncmp(path, private_seed_root, sizeof private_seed_root - 1);
         errno = 0;
         data = reinterpret_cast<unsigned char *>(
-            input::read_bounded(path, max_archive, size, installed ? plugin_read : nullptr));
-        if (!data && runtime && installed && errno == ENOSYS)
+            input::read_bounded(path, max_archive, size, installed || seed ? plugin_read : nullptr));
+        if (!data && runtime && (installed || seed) && errno == ENOSYS)
         {
             const std::lock_guard<ActivePackage> lock(active_package);
             if (active_package.data && !std::strcmp(active_package.path, path))
@@ -896,6 +900,53 @@ bool read_manifest(duk_context *ctx, Plugin &plugin, char (&entry)[96], Archive 
            parse_manifest(ctx, source, size, plugin, entry, expose);
 }
 
+// Only explicit, bounded seed entries are recognized. No JavaScript runs at
+// startup. User-installed packages take precedence in catalog(), and the
+// title-image seeds never write or replace profile files.
+void read_preinstalled() noexcept
+{
+    seeded_count = 0;
+    char index[2048]{};
+    std::size_t size = 0;
+    if (!read_source(MOVIAN_APP0 "/assets/plugins/preinstalled/index.txt", index, sizeof index, size))
+        return;
+    if (std::memchr(index, 0, size)) return;
+    Engine engine;
+    if (!engine.ctx) return;
+    char *cursor = index;
+    while (*cursor && seeded_count < max_installed - 1)
+    {
+        char *line = cursor;
+        char *newline = std::strchr(cursor, '\n');
+        if (newline) { *newline = 0; cursor = newline + 1; }
+        else cursor += std::strlen(cursor);
+        if (!storage::valid_id(line)) continue;
+        char path[384];
+        std::snprintf(path, sizeof path, "%s%s.zip", private_seed_root, line);
+        Archive archive;
+        Plugin plugin{};
+        char entry[96];
+        duk_set_top(engine.ctx, 0);
+        if (!archive.load(path) || !read_manifest(engine.ctx, plugin, entry, &archive) ||
+            std::strcmp(line, plugin.id)) continue;
+        std::size_t script_size = 0;
+        char *script = archive.extract(entry, max_script, script_size);
+        if (!script) continue;
+        const int compiled = duk_pcompile_lstring(engine.ctx, DUK_COMPILE_EVAL, script, script_size);
+        mz_free(script);
+        // Keep only packages with a syntactically valid entry point.
+        if (compiled != DUK_EXEC_SUCCESS) continue;
+        bool duplicate = false;
+        for (int i = 0; i < seeded_count; ++i)
+            if (!std::strcmp(seeded[i].id, plugin.id)) duplicate = true;
+        if (duplicate) continue;
+        copy_text(plugin.archive, sizeof plugin.archive, path);
+        // Catalog rendering must not cause network requests for preinstalled seeds.
+        if (std::strncmp(plugin.icon, "plugin:/", 8)) plugin.icon[0] = 0;
+        seeded[seeded_count++] = plugin;
+    }
+}
+
 bool evaluate(duk_context *ctx, const char *path, char *error, int capacity)
 {
     auto *source = static_cast<char *>(std::malloc(max_script + 1));
@@ -955,6 +1006,7 @@ void prepare_file_access() noexcept
     if (read_source(bootstrap, host_source, sizeof host_source, size))
         host_source_size = size;
     remember_kinozal_startup();
+    read_preinstalled();
 #endif
 }
 
@@ -987,6 +1039,13 @@ int catalog(Plugin (&entries)[max_installed]) noexcept
             if (!std::strcmp(plugin.id, kinozal_id)) archive.remember(plugin.archive, true);
             entries[count++] = plugin;
         }
+    }
+    for (int i = 0; i < seeded_count && count < max_installed; ++i)
+    {
+        bool duplicate = false;
+        for (int j = 0; j < count; ++j)
+            if (!std::strcmp(entries[j].id, seeded[i].id)) duplicate = true;
+        if (!duplicate) entries[count++] = seeded[i];
     }
     std::sort(entries, entries + count, [](const Plugin &a, const Plugin &b) {
         const int title = strcasecmp(a.title, b.title);
@@ -1084,8 +1143,20 @@ bool install(const char *path, char *error, int capacity) noexcept
 #endif
 }
 
+bool removable(const Plugin &plugin) noexcept
+{
+    if (!storage::valid_id(plugin.id)) return false;
+    char expected[384];
+    std::snprintf(expected, sizeof expected, MOVIAN_DOWNLOAD0 "/plugins-v23/%s.zip", plugin.id);
+    return !std::strcmp(expected, plugin.archive);
+}
+
 bool uninstall(const Plugin &plugin, char *error, int capacity) noexcept
 {
+    if (!removable(plugin)) {
+        copy_text(error, capacity, "This plugin is included in the build");
+        return false;
+    }
 #ifdef MOVIAN_HAVE_DUKTAPE
     const std::lock_guard<ActivePackage> lock(active_package);
     active_package.forget(plugin.archive);

@@ -313,7 +313,7 @@ std::span<const MenuEntry> plugin_detail_actions() noexcept
 {
     if (g_plugin_detail == PluginDetail::local) return package_actions;
     if (const auto *plugin=detail_installed())
-        return plugin->archive[0] ? std::span<const MenuEntry>(installed_actions) : std::span<const MenuEntry>{};
+        return plugins::removable(*plugin) ? std::span<const MenuEntry>(installed_actions) : std::span<const MenuEntry>{};
     return package_actions;
 }
 bool open_zip_details(const char *path) noexcept;
@@ -2259,7 +2259,7 @@ void run_plugin_detail(const MenuEntry &entry) noexcept
     {
         if (g_plugin_job.busy) return;
         const auto *installed = detail_installed();
-        if (!installed || !installed->archive[0]) return;
+        if (!installed || !plugins::removable(*installed)) return;
         g_detail_plugin = *installed;
         g_overlay = Overlay::none;
         // Removal is not a navigation push, even from a full repository stack.

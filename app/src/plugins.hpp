@@ -49,6 +49,7 @@ inline constexpr const char *category_names[] = {
 int catalog(Plugin (&entries)[max_installed]) noexcept;
 bool inspect_package(const char *path, Plugin &plugin) noexcept;
 bool install(const char *path, char *error, int capacity) noexcept;
+bool removable(const Plugin &plugin) noexcept;
 bool uninstall(const Plugin &plugin, char *error, int capacity) noexcept;
 bool open(const Plugin &plugin, const char *url, Page &page, char *error, int capacity) noexcept;
 bool fetch_torrent(const Plugin &plugin, const char *url) noexcept;

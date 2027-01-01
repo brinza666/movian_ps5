@@ -16,6 +16,7 @@ bash -n app/build.sh
 python3 tests/stpp_protocol.py
 python3 tests/ps5_title_control.py
 python3 -B tests/deploy_check.py
+python3 -B tests/private_plugin_build.py
 node=${MOVIAN_NODE:-node}
 command -v "$node" >/dev/null || { echo "Node.js required for plugin checks. Set MOVIAN_NODE." >&2; exit 2; }
 "$node" --check app/assets/plugins/host.js
