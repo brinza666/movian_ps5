@@ -38,6 +38,7 @@ struct Data
     bool banner_audio_subtitles = false;
     video::Transform video_transform{};
     char custom_repo_url[384]{};
+    char media_folder[max_path+1]{};
     int seek_step = 10; // 5, 10, 30, or 60 seconds
     int seek_backward = 0; // 0 inherits seek_step
     int seek_forward = 0;
@@ -91,7 +92,8 @@ struct Resume
 };
 
 void load() noexcept;
-void save() noexcept;
+bool save(bool preserve_existing=false) noexcept;
+bool set_media_folder(const char *path) noexcept;
 [[nodiscard]] Data &get() noexcept;
 
 void format_clock(char *dst, std::size_t capacity) noexcept;

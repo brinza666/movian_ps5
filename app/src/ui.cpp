@@ -16,6 +16,7 @@
 #include "diagnostics.hpp"
 #include "avdec.hpp"
 #include "fs.hpp"
+#include "media_paths.hpp"
 #include "network.hpp"
 #include "network_discovery.hpp"
 #include "network_runtime.hpp"
@@ -85,7 +86,7 @@ const char *const place_blurb[place_count] = {
 };
 
 Place g_place = Place::home;
-enum class HomeAction { plugins, network, settings, library, title_data, usb, resume, bookmarks };
+enum class HomeAction { plugins, network, settings, library, title_data, usb, resume, bookmarks, media_folders };
 
 struct HomeTile
 {
@@ -103,12 +104,14 @@ constexpr HomeTile home_tiles[] = {
     {HomeAction::usb, "USB", "Browse the first USB device"},
     {HomeAction::resume, "Continue watching", ""},
     {HomeAction::bookmarks, "Bookmarks", "Saved videos and folders"},
+    {HomeAction::media_folders,"Media folders","Accessible local media and a saved folder"},
 };
 constexpr int home_columns = 5;
 constexpr int last_home_tile = static_cast<int>(std::size(home_tiles)) - 1;
 int g_home_tile = 0;
 bool g_home_search_focused = false;
 bool g_home_keyboard = false;
+bool g_media_folder_keyboard=false;
 char g_home_query[keyboard::max_length * 4 + 1]{};
 std::uint64_t g_started_ms = 0;
 char g_status[96] = "shell ready";
@@ -117,6 +120,9 @@ int g_log_ok = 0;
 constexpr const char *kTitleId = "PPSA99456";
 constexpr const char *kBookmarksUri = "bookmarks:";
 constexpr const char *kSearchUri = "movian:local-search";
+constexpr const char *kMediaFoldersUri="movian:media-folders";
+constexpr const char *kMediaAddUri="movian:media-folder-add";
+constexpr const char *kMediaClearUri="movian:media-folder-clear";
 
 // ---- Videos browser --------------------------------------------------------
 constexpr int max_entries = 80;
@@ -144,6 +150,7 @@ struct BrowseLevel
     int selected;
     int first;
     char focused_path[fs::max_path + 1];
+    bool media_only=false;
 };
 
 enum class RowKind : unsigned char
@@ -858,17 +865,27 @@ bool play_path(const char *path, const char *title, bool from_start,
         return open_torrent_descriptor(path);
     char why[128];
     const player::Kind pk = player::classify(path);
-    if (pk == player::Kind::mpeg1 || pk == player::Kind::ffmpeg)
-    {
-        char event[fs::max_path + 64];
-        snprintf(event, sizeof event, "v59 open video %s", path);
-        append_log(event);
+    const bool local_media=g_place==Place::videos&&g_stack[g_depth].media_only&&media_paths::allowed(path)&&!stream;
+    if(pk==player::Kind::mpeg1||pk==player::Kind::ffmpeg) {
+        if(local_media) {
+            int error=0;
+            if(!fs::media_file_accessible(path,&error)){
+                screen::notify("Media file unavailable or not permitted");
+                diagnostics::record("local-media","playback path unavailable errno=%d",error);
+                return false;
+            }
+            append_log("open local media video");
+        } else {
+            char event[fs::max_path + 64];
+            snprintf(event,sizeof event,"v59 open video %s",path);
+            append_log(event);
+        }
     }
     if ((pk == player::Kind::mpeg1 || pk == player::Kind::ffmpeg) &&
         player::open(path, why, sizeof why, from_start, stream))
     {
         snprintf(g_status, sizeof g_status, "playing %s", title && title[0] ? title : path);
-        append_log(g_status);
+        append_log(local_media?"local media playback started":g_status);
         screen::notify(from_start ? "Play from start"
                                   : (pk == player::Kind::ffmpeg ? avdec::mode() : "MPEG-1"));
         g_overlay = Overlay::none;
@@ -1442,6 +1459,11 @@ const char *errno_hint(int err) noexcept
         return "not a directory";
     case EIO:
         return "I/O error";
+    case ENOSYS:
+    case ENOTSUP:
+        return "directory listing unavailable";
+    case ELOOP:
+        return "folder link is not permitted";
     default:
         return "cannot open path";
     }
@@ -1455,9 +1477,20 @@ void load_directory(const char *path) noexcept
     int n = 0;
     int err = 0;
     const auto prefs = settings::browser_prefs(path);
-    if (fs::list_directory(path, entries, max_entries, &n, &err, !prefs.supported_only,
-                           prefs.sort, prefs.folders_first, nullptr, settings::get().ignore_leading_the) != 0)
+    const bool media_only=g_stack[g_depth].media_only;
+    const int opened=media_only?fs::list_media_directory(path,entries,max_entries,&n,&err,
+        prefs.sort,prefs.folders_first,settings::get().ignore_leading_the):
+        fs::list_directory(path,entries,max_entries,&n,&err,!prefs.supported_only,
+        prefs.sort,prefs.folders_first,nullptr,settings::get().ignore_leading_the);
+    if(opened!=0)
     {
+        if(media_only) {
+            char detail[96];snprintf(detail,sizeof detail,"%s (errno %d)",errno_hint(err),err);
+            add_message_row("Media folder unavailable",detail);
+            add_message_row("Only title-accessible media can be browsed","Choose another media folder or refresh Triangle.");
+            diagnostics::record("local-media","folder listing unavailable errno=%d",err);
+            return;
+        }
         if(network::is_path(path) && err==EAGAIN) {
             add_message_row("Loading network folder", "Circle returns while the connection is in progress.");
             return;
@@ -1487,15 +1520,18 @@ void load_directory(const char *path) noexcept
         }
     }
     if (g_row_count == 0)
-        add_message_row("No video or audio files here",
-                        "Copy a clip into this folder over FTP while Movian is closed.");
+        add_message_row(media_only?(g_truncated?"Folder opened — scan limited":"Folder opened — no visible media"):"No video or audio files here",
+                        media_only?"No readable audio/video or subfolders were listed.":"Copy a clip into this folder over FTP while Movian is closed.");
     if (g_truncated > 0)
     {
         char extra[96];
-        snprintf(extra, sizeof extra, "+%d more not shown (cap %d)", g_truncated, max_entries);
+        snprintf(extra,sizeof extra,media_only?"+%d or more not shown (cap %d)":"+%d more not shown (cap %d)",g_truncated,max_entries);
         add_message_row(extra, "Listing truncated");
     }
-    snprintf(g_status, sizeof g_status, "%s  %d folders, %d files", path, folders, files);
+    if(media_only) {
+        snprintf(g_status,sizeof g_status,"Local media  %d folders, %d files",folders,files);
+        diagnostics::record("local-media","opened folders=%d media=%d truncated=%d",folders,files,g_truncated);
+    } else snprintf(g_status, sizeof g_status, "%s  %d folders, %d files", path, folders, files);
 }
 
 void load_videos_root() noexcept
@@ -1558,10 +1594,35 @@ void load_videos_root() noexcept
              settings::bookmark_count());
     add_folder_row("Bookmarks", bm_detail, kBookmarksUri, true);
 
+    add_folder_row("Media folders","Local media roots and saved folder",kMediaFoldersUri,true);
     add_message_row("MPEG-1, H.264, HEVC (chip) in this build",
                     "Cross a file. HEVC needs Videodec2; software HEVC is refused.");
     snprintf(g_status, sizeof g_status, "Videos  %s  USB open %d  %s", "sandboxed", usb_open,
              hwdec_status());
+}
+
+void load_media_folders() noexcept
+{
+    g_row_count=0;g_truncated=0;
+    add_folder_row(settings::get().media_folder[0]?"Change saved media folder":"Add a media folder",
+        "Cross locally to enter a folder path",kMediaAddUri,true);
+    auto source=[&](const char *label,const char *path) {
+        fs::Entry entries[4];int count=0,error=0;
+        const int opened=fs::list_media_directory(path,entries,4,&count,&error);
+        char detail[96];
+        if(opened)snprintf(detail,sizeof detail,"Unavailable: %s (%d)",errno_hint(error),error);
+        else if(!count)copy_text(detail,sizeof detail,error?"Opened: scan limited":"Opened: no visible media or folders");
+        else snprintf(detail,sizeof detail,"Opened: %d%s media/folders",count+error,error?"+":"");
+        add_folder_row(label,detail,path,true);
+    };
+    if(settings::get().media_folder[0]) {
+        source("Saved media folder",settings::get().media_folder);
+        add_folder_row("Forget saved folder","Does not delete media",kMediaClearUri,true);
+    }
+    source("Internal user media",media_paths::library_media);
+    for(const auto &root:media_paths::roots)source(root.label,root.path);
+    add_message_row("Other PS5 storage is not exposed","Use a title-accessible media folder or a network share.");
+    copy_text(g_status,sizeof g_status,"Local media: current title access only");
 }
 
 void load_bookmarks() noexcept
@@ -1660,6 +1721,8 @@ void reload_videos() noexcept
         load_bookmarks();
     else if (std::strcmp(lv.path, kSearchUri) == 0)
         load_search_results();
+    else if(!std::strcmp(lv.path,kMediaFoldersUri))
+        load_media_folders();
     else
         load_directory(lv.path);
     if (lv.focused_path[0])
@@ -1682,6 +1745,7 @@ void enter_videos() noexcept
     g_stack[0].selected = 0;
     g_stack[0].first = 0;
     g_stack[0].focused_path[0] = 0;
+    g_stack[0].media_only=false;
     g_selected_note[0] = 0;
     g_videos_dirty = true;
 }
@@ -1698,7 +1762,9 @@ void push_folder(const char *path, const char *title) noexcept
 {
     if (g_depth + 1 >= max_depth)
         return;
+    const bool media_only=g_stack[g_depth].media_only||!std::strcmp(g_stack[g_depth].path,kMediaFoldersUri);
     ++g_depth;
+    g_stack[g_depth].media_only=media_only&&media_paths::allowed(path);
     copy_text(g_stack[g_depth].path, sizeof g_stack[g_depth].path, path);
     copy_text(g_stack[g_depth].title, sizeof g_stack[g_depth].title, title);
     g_stack[g_depth].selected = 0;
@@ -1722,6 +1788,7 @@ bool pop_folder() noexcept
 
 void open_item_menu(const Row &r) noexcept
 {
+    if(!std::strcmp(r.path,kMediaAddUri)||!std::strcmp(r.path,kMediaClearUri))return;
     if (r.path[0] == 0 && r.kind != RowKind::file && r.kind != RowKind::folder)
         return;
     copy_text(g_item_path, sizeof g_item_path, r.path);
@@ -1801,11 +1868,25 @@ void run_item_action(const MenuEntry &entry) noexcept
     }
 }
 
-void select_row() noexcept
+void select_row(bool local_confirm=false) noexcept
 {
     if (g_row_count <= 0)
         return;
     const Row &r = g_rows[g_stack[g_depth].selected];
+    if(!std::strcmp(r.path,kMediaAddUri)) {
+        if(!local_confirm){screen::notify("Use the local controller to choose a media folder");return;}
+        const char *initial=settings::get().media_folder;
+        if(!*initial||std::strlen(initial)>=static_cast<std::size_t>(keyboard::max_length))initial=media_paths::library_media;
+        g_media_folder_keyboard=keyboard::open("Choose media folder","Movian library, title media, USB or external volume",initial,keyboard::max_length);
+        if(!g_media_folder_keyboard)screen::notify("Folder keyboard unavailable");
+        return;
+    }
+    if(!std::strcmp(r.path,kMediaClearUri)) {
+        if(!local_confirm){screen::notify("Use the local controller to forget this folder");return;}
+        const bool saved=settings::set_media_folder("");
+        screen::notify(saved?"Saved folder forgotten; files untouched":"Could not save folder settings");
+        g_videos_dirty=true;return;
+    }
     if (r.kind == RowKind::folder && r.path[0] && std::strcmp(r.path, kBookmarksUri) != 0 &&
         !r.openable && (player::classify(r.path) == player::Kind::mpeg1 ||
                        player::classify(r.path) == player::Kind::ffmpeg))
@@ -1817,8 +1898,8 @@ void select_row() noexcept
     {
         push_folder(r.path, r.title);
         char line[160];
-        snprintf(line, sizeof line, "open %.154s", r.path);
-        append_log(line);
+        if(g_stack[g_depth].media_only)append_log("open local media folder");
+        else {snprintf(line, sizeof line, "open %.154s", r.path);append_log(line);}
         return;
     }
     if (r.kind == RowKind::file)
@@ -1832,8 +1913,8 @@ void select_row() noexcept
         play_with_resume_prompt(r.path, r.title);
         snprintf(g_status, sizeof g_status, "selected %.86s", r.title);
         char line[160];
-        snprintf(line, sizeof line, "select %.152s", r.path);
-        append_log(line);
+        if(g_stack[g_depth].media_only)append_log("select local media file");
+        else {snprintf(line, sizeof line, "select %.152s", r.path);append_log(line);}
         return;
     }
     if (r.detail[0])
@@ -3942,7 +4023,8 @@ void draw_videos(screen::Canvas &c) noexcept
     const BrowseLevel &lv = g_stack[g_depth];
     if(!reference_browser()) c.text(48.f, 160.f, lv.title, font::semibold, 40, Color::text);
     const bool search = !std::strcmp(lv.path, kSearchUri);
-    const char *crumb = search ? g_home_query : lv.path[0] ? lv.path : "Local sources";
+    const char *crumb = !std::strcmp(lv.path,kMediaFoldersUri)?"Media roots visible to this title only":
+        search ? g_home_query : lv.path[0] ? lv.path : "Local sources";
     char crumb_buf[160];
     if(reference_browser()) reference_browser_header(c,lv.title,crumb);
     else c.text(48.f, 208.f, fit(crumb, 1440, crumb_buf, sizeof crumb_buf, font::regular, 20),
@@ -4281,6 +4363,7 @@ void update_home(unsigned pressed) noexcept
         case HomeAction::title_data: open_home_folder(MOVIAN_DOWNLOAD0, "Title data"); break;
         case HomeAction::usb: open_home_folder(kUsb0, "USB"); break;
         case HomeAction::bookmarks: open_home_folder(kBookmarksUri, "Bookmarks"); break;
+        case HomeAction::media_folders: open_home_folder(kMediaFoldersUri,"Media folders");break;
         case HomeAction::resume:
         {
             const auto resume = settings::last_resume();
@@ -5112,7 +5195,7 @@ void advance_quit() noexcept
     g_torrent_job.stream.reset();
     keyboard::clear();
     g_network_keyboard = -1;
-    g_settings_keyboard = g_home_keyboard = g_torrent_peer_input = false;
+    g_settings_keyboard = g_home_keyboard = g_torrent_peer_input = g_media_folder_keyboard = false;
     g_login_input = LoginInput::none;
     g_plugin_text_key[0] = 0;
     g_plugin_search_route[0] = 0;
@@ -5791,6 +5874,27 @@ bool update_local() noexcept
         g_settings_keyboard = false;
         return true;
     }
+    if(g_media_folder_keyboard) {
+        g_remote_pressed=0;
+        const auto state=keyboard::poll();
+        if(state==keyboard::State::open)return true;
+        g_media_folder_keyboard=false;
+        if(state==keyboard::State::accepted) {
+            char normalized[fs::max_path+1]{};
+            const char *input=keyboard::text();
+            if(!input||strnlen(input,keyboard::max_length+1)>=static_cast<std::size_t>(keyboard::max_length)||
+               !media_paths::normalize(input,normalized))screen::notify("Choose a supported media root or folder (119 characters max)");
+            else {
+                fs::Entry entries[1];int count=0,error=0;
+                if(fs::list_media_directory(normalized,entries,1,&count,&error)!=0) {
+                    char notice[96];snprintf(notice,sizeof notice,"Media folder unavailable: %s (%d)",errno_hint(error),error);
+                    screen::notify(notice);diagnostics::record("local-media","saved folder unavailable errno=%d",error);
+                } else screen::notify(settings::set_media_folder(normalized)?"Media folder saved":"Could not save folder settings");
+            }
+        }
+        keyboard::clear();g_videos_dirty=true;return true;
+    }
+
     if (g_home_keyboard)
     {
         const auto state = keyboard::poll();
@@ -6021,7 +6125,7 @@ bool update_local() noexcept
         if (pressed & pad::r2)
             move_selection(page);
         if (pressed & pad::cross)
-            select_row();
+            select_row((local_pressed&pad::cross)!=0);
         if ((pressed & pad::square) && g_row_count > 0)
             open_item_menu(g_rows[g_stack[g_depth].selected]);
         if (pressed & pad::circle)
@@ -6155,6 +6259,7 @@ void draw(screen::Canvas &canvas) noexcept
                     case HomeAction::usb: return Icon::usb;
                     case HomeAction::resume: return Icon::resume;
                     case HomeAction::bookmarks: return Icon::bookmarks;
+                    case HomeAction::media_folders: return Icon::library;
                     }
                     return Icon::library;
                 }(tile.action);

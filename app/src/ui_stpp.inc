@@ -50,7 +50,7 @@ struct PropertyBuilder {
 };
 
 void property_open(const std::string &uri) noexcept {
-    if(bridge_private()) return;
+    if(bridge_private()||g_media_folder_keyboard) return;
     g_overlay = Overlay::none;
     if (uri == "page:home" || uri == "movian:home") { g_place=Place::home; return; }
     if (uri == "settings:" || uri.starts_with("settings:")) {
@@ -68,6 +68,7 @@ void property_open(const std::string &uri) noexcept {
     if (uri == "movian:title") { open_home_folder(MOVIAN_DOWNLOAD0,"Title data"); return; }
     if (uri == "movian:usb") { open_home_folder(kUsb0,"USB"); return; }
     if (uri == "movian:bookmarks") { open_home_folder(kBookmarksUri,"Bookmarks"); return; }
+    if(uri==kMediaFoldersUri){open_home_folder(kMediaFoldersUri,"Media folders");return;}
     if (uri == "movian:zip") { g_place=Place::plugins; begin_zip_picker(); return; }
     if (uri == "movian:repository") { g_place=Place::plugins; g_repo_categories=true; return; }
     for (int i=0;i<g_installed_count;++i)
@@ -89,7 +90,7 @@ void property_open(const std::string &uri) noexcept {
 }
 
 void property_command(const stpp::Command &command) noexcept {
-    if(bridge_private()) return;
+    if(bridge_private()||g_media_folder_keyboard) return;
     if (command.kind==stpp::Command::Kind::OpenURL && command.binding=="nav") {
         property_open(command.text); return;
     }
@@ -298,7 +299,8 @@ bool publish_properties() {
     }
     auto services=b.dir("services","services",0);
     auto stable=b.dir("services/stable","stable",services);
-    constexpr const char *home_uri[]={"movian:plugins","movian:network","settings:","movian:library","movian:title","movian:usb","movian:resume","movian:bookmarks"};
+    constexpr const char *home_uri[]={"movian:plugins","movian:network","settings:","movian:library","movian:title","movian:usb","movian:resume","movian:bookmarks",kMediaFoldersUri};
+    static_assert(std::size(home_uri)==std::size(home_tiles));
     for(unsigned i=0;i<std::size(home_tiles);++i) {
         auto service=b.item(stable,"service/"+property_number(i),home_tiles[i].title,"other",home_uri[i]);
         b.str(service,"service/title/"+property_number(i),"title",home_tiles[i].title);

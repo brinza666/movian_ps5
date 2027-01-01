@@ -5,6 +5,7 @@
  */
 
 #include "settings.hpp"
+#include "media_paths.hpp"
 
 #include "paths.hpp"
 
@@ -100,7 +101,7 @@ int clamp_repo(int v) noexcept
     return v;
 }
 
-bool write_atomic(const char *path, const char *body) noexcept
+bool write_atomic(const char *path, const char *body,bool preserve_existing=false) noexcept
 {
     if (!path || !body)
         return false;
@@ -117,7 +118,7 @@ bool write_atomic(const char *path, const char *body) noexcept
         std::remove(tmp);
         return false;
     }
-    std::remove(path);
+    if(!preserve_existing)std::remove(path);
     if (std::rename(tmp, path) != 0)
     {
         std::remove(tmp);
@@ -219,7 +220,11 @@ void load_settings_file() noexcept
         *eq = 0;
         const char *k = line;
         const char *v = eq + 1;
-        if (std::strcmp(k, "resume") == 0)
+        if (std::strcmp(k,"media_folder")==0) {
+            char normalized[fs::max_path+1]{};
+            if(media_paths::normalize(v,normalized))copy_text(g_data.media_folder,sizeof g_data.media_folder,normalized);
+        }
+        else if (std::strcmp(k, "resume") == 0)
             parse_bool(v, &g_data.resume);
         else if (std::strcmp(k, "resume_ask") == 0)
             parse_bool(v, &g_data.resume_ask);
@@ -515,14 +520,14 @@ void save_browser_prefs(const char *path, BrowserPrefs prefs) noexcept
     write_atomic(browser_file, body);
 }
 
-void save() noexcept
+bool save(bool preserve_existing) noexcept
 {
-    char body[2048];
-    std::snprintf(body, sizeof body,
+    char body[3072];
+    const int written=std::snprintf(body,sizeof body,
                   "resume=%d\nseek=%d\nseek_backward=%d\nseek_forward=%d\nup_down_mode=%d\nclock24=%d\ndebug=%d\nhwdec=%d\nshowall=%d\nautonext=%d\nnewest=%d\nrepeat=%d\nshuffle=%d\nvolume=%d\nrepo=%d\ntorrent_trackers=%d\ntorrent_progressive=%d\n"
                   "torrent_cache_path=%d\nremote_diagnostics=%d\ntorrent_cache_mib=%u\ntorrent_read_ahead=%u\ntorrent_preload=%d\n"
                   "torrent_connections=%u\ntorrent_requests=%u\ntorrent_block_timeout=%u\ntorrent_retrackers=%u\ntorrent_tracker_protocols=%u\n"
-                  "resume_ask=%d\nshow_extensions=%d\nplayback_clock=%d\nremote_control=%d\ncustom_repo_url=%s\nbanner_seconds=%d\nbanner_title=%d\nbanner_audio_subtitles=%d\nignore_leading_the=%d\nvideo_zoom=%d\nvideo_vertical_scale=%d\nvideo_vertical_pan=%d\nvideo_horizontal_scale=%d\nvideo_horizontal_pan=%d\nwrap_lists=%d\nreference_home=%d\n",
+                  "resume_ask=%d\nshow_extensions=%d\nplayback_clock=%d\nremote_control=%d\ncustom_repo_url=%s\nbanner_seconds=%d\nbanner_title=%d\nbanner_audio_subtitles=%d\nignore_leading_the=%d\nvideo_zoom=%d\nvideo_vertical_scale=%d\nvideo_vertical_pan=%d\nvideo_horizontal_scale=%d\nvideo_horizontal_pan=%d\nwrap_lists=%d\nreference_home=%d\nmedia_folder=%s\n",
                   g_data.resume ? 1 : 0, clamp_seek(g_data.seek_step), clamp_seek_override(g_data.seek_backward),
                   clamp_seek_override(g_data.seek_forward), g_data.up_down_mode == 1, g_data.clock_24h ? 1 : 0,
                   g_data.debug_log ? 1 : 0, g_data.hw_decode ? 1 : 0, g_data.show_all ? 1 : 0,
@@ -536,8 +541,24 @@ void save() noexcept
                   g_data.resume_ask, g_data.show_extensions, g_data.playback_clock, g_data.remote_control, g_data.custom_repo_url,
                   g_data.banner_seconds, g_data.banner_title, g_data.banner_audio_subtitles, g_data.ignore_leading_the,
                   g_data.video_transform.zoom, g_data.video_transform.vertical_scale, g_data.video_transform.vertical_pan,
-                  g_data.video_transform.horizontal_scale, g_data.video_transform.horizontal_pan, g_data.wrap_lists, g_data.reference_home);
-    write_atomic(settings_path, body);
+                  g_data.video_transform.horizontal_scale, g_data.video_transform.horizontal_pan, g_data.wrap_lists, g_data.reference_home,
+                  g_data.media_folder);
+    return written>=0&&static_cast<std::size_t>(written)<sizeof body&&write_atomic(settings_path,body,preserve_existing);
+}
+
+bool set_media_folder(const char *path) noexcept
+{
+    if(!path)return false;
+    char normalized[fs::max_path+1]{};
+    if(*path&&!media_paths::normalize(path,normalized))return false;
+    // UI verifies visibility before saving; do not make all settings host
+    // fixtures depend on filesystem access. Re-check whenever browsing.
+    char previous[sizeof g_data.media_folder];
+    std::memcpy(previous,g_data.media_folder,sizeof previous);
+    copy_text(g_data.media_folder,sizeof g_data.media_folder,normalized);
+    if(save(true))return true;
+    std::memcpy(g_data.media_folder,previous,sizeof previous);
+    return false;
 }
 
 Data &get() noexcept

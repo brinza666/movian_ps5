@@ -24,7 +24,7 @@ static unsigned host_closes, host_exits;
 static int host_exit_result=-1;
 static pthread_t host_ui_thread;
 static movian::keyboard::State host_keyboard=movian::keyboard::State::idle;
-static bool host_bridge_keyboard_enabled=false,host_keyboard_masked=false;
+static bool host_bridge_keyboard_enabled=false,host_keyboard_masked=false,host_media_keyboard_enabled=false;
 static char host_keyboard_text[481]{};
 
 int movian::title_access::ui_test_request_exit() noexcept {
@@ -34,18 +34,20 @@ int movian::title_access::ui_test_request_exit() noexcept {
 unsigned movian::pad::poll() noexcept { return host_pressed; }
 movian::pad::Touch movian::pad::touch() noexcept { return {}; }
 bool movian::keyboard::open(const char *, const char *, const char *initial, int length, bool masked) noexcept {
-    if(!host_bridge_keyboard_enabled)return false;
-    assert(initial&&!initial[0]&&length==max_length);
+    if(!host_bridge_keyboard_enabled&&!host_media_keyboard_enabled)return false;
+    assert(initial&&length==max_length);
+    if(host_bridge_keyboard_enabled)assert(!initial[0]);
     host_keyboard_masked=masked;host_keyboard=State::open;return true;
 }
 movian::keyboard::State movian::keyboard::poll() noexcept { return host_keyboard; }
-const char *movian::keyboard::text() noexcept { return host_bridge_keyboard_enabled?host_keyboard_text:""; }
+const char *movian::keyboard::text() noexcept { return host_bridge_keyboard_enabled||host_media_keyboard_enabled?host_keyboard_text:""; }
 void movian::keyboard::clear() noexcept {
-    if(host_bridge_keyboard_enabled) {
+    if(host_bridge_keyboard_enabled||host_media_keyboard_enabled) {
         std::memset(host_keyboard_text,0,sizeof host_keyboard_text);
         host_keyboard=State::idle;
     }
 }
+#ifndef MOVIAN_UI_MEDIA_PLAYBACK_TEST
 namespace movian::player {
 Kind classify(const char *) noexcept { return Kind::none; }
 bool open(const char *, char *, int, bool, const torrent::VerifiedFile *) noexcept { return false; }
@@ -66,6 +68,7 @@ bool handle(unsigned, bool (*)(int, bool)) noexcept { return false; }
 bool tick() noexcept { return false; }
 void draw(screen::Canvas &) noexcept {}
 }
+#endif
 extern "C" int hwdec_ready() { return 0; }
 extern "C" void hwdec_force_software(int) {}
 extern "C" const char *hwdec_status() { return "Inert test decoder"; }
@@ -197,6 +200,76 @@ int main(int argc,char **argv) {
             assert(screen::preview(ui::draw,path.c_str()));
         }
     };
+#ifdef MOVIAN_UI_MEDIA_PLAYBACK_TEST
+    if(argc>2&&std::string(argv[2])=="--local-media-only") {
+        namespace testfs=std::filesystem;
+        // Only disposable host paths; no external devices or user storage.
+        const std::string folder=std::string(media_paths::library_media)+"/Films";
+        char normalized[fs::max_path+1]{};
+        assert(media_paths::normalize((folder+"/").c_str(),normalized)&&folder==normalized);
+        assert(!media_paths::allowed("data/movian2")&&!media_paths::allowed("download0/plugins-v23"));
+        assert(!media_paths::allowed("/mnt/sandbox")&&!media_paths::allowed("data/movian//Films"));
+        assert(!media_paths::allowed("data/movian/../outside")&&!media_paths::allowed("data/movian/.hidden"));
+        assert(!media_paths::allowed("https://temp.invalid/media"));
+        testfs::create_directories(folder);
+        testfs::create_directories(media_paths::title_media);
+        testfs::create_directories("outside");
+        std::ofstream("outside/Hidden.mp4")<<"outside fixture";
+        std::ofstream(testfs::path(folder)/"readme.txt")<<"not media";
+        std::ofstream(testfs::path(folder)/".hidden.mp4")<<"hidden";
+        testfs::create_directory_symlink(testfs::absolute("outside"),testfs::path(folder)/"Linked folder");
+        testfs::create_symlink(testfs::absolute("outside/Hidden.mp4"),testfs::path(folder)/"Linked video.mp4");
+        assert(argc==4);
+        const auto clip=testfs::path(folder)/"Synthetic clip.mpg";
+        testfs::copy_file(argv[3],clip);
+        settings::get().reference_home=true;
+        // Home tiles preserve preexisting positions; local-media tile is last.
+        g_home_tile=static_cast<int>(std::size(home_tiles))-1;
+        button(pad::cross);assert(g_place==Place::videos&&!strcmp(g_stack[0].path,kMediaFoldersUri));
+        auto row=[&](const char *path){for(int i=0;i<g_row_count;++i)if(!strcmp(g_rows[i].path,path))return i;assert(false);return -1;};
+        assert(strstr(g_rows[row(media_paths::title_media)].detail,"Opened: no visible media"));
+        assert(strstr(g_rows[row("usb0")].detail,"Unavailable"));
+        capture("media-sources.ppm");
+        // Remote commands cannot invoke the local path editor.
+        property_open(kMediaAddUri);assert(!g_media_folder_keyboard);
+        host_media_keyboard_enabled=true;
+        auto fill=[&](const char *text){
+            assert(g_media_folder_keyboard&&host_keyboard==keyboard::State::open);
+            snprintf(host_keyboard_text,sizeof host_keyboard_text,"%s",text);
+            host_keyboard=keyboard::State::accepted;pump(10);
+            assert(!g_media_folder_keyboard&&host_keyboard==keyboard::State::idle);
+        };
+        g_stack[g_depth].selected=row(kMediaAddUri);button(pad::cross);fill("/user/home/private");
+        assert(!settings::get().media_folder[0]);
+        button(pad::cross);fill("data/movian/user-media/../outside");
+        assert(!settings::get().media_folder[0]);
+        button(pad::cross);fill("data/movian/user-media/Films/Linked folder");
+        assert(!settings::get().media_folder[0]);
+        button(pad::cross);fill(folder.c_str());assert(folder==settings::get().media_folder);
+        settings::load();assert(folder==settings::get().media_folder);
+        pump();assert(row(folder.c_str())>=0);
+        g_stack[g_depth].selected=row(folder.c_str());button(pad::cross);pump();
+        assert(g_stack[g_depth].media_only&&g_row_count==1&&!strcmp(g_rows[0].path,clip.c_str()));
+        capture("media-folder.ppm");
+        button(pad::cross);assert(player::active()&&player::playing());
+        for(int i=0;i<30;++i)pump(30);
+        assert(player::time()>0.4&&player::duration()>8.0);
+        capture("media-playback.ppm");
+        player::close();button(pad::circle);assert(g_depth==0);
+        g_stack[0].selected=row(media_paths::title_media);button(pad::cross);pump();
+        assert(strstr(g_rows[0].title,"Folder opened"));capture("media-empty.ppm");
+        button(pad::circle);g_stack[0].selected=row("usb0");button(pad::cross);pump();
+        assert(strstr(g_rows[0].title,"unavailable"));capture("media-inaccessible.ppm");
+        button(pad::circle);g_stack[0].selected=row(kMediaClearUri);button(pad::cross);pump();
+        settings::load();assert(!settings::get().media_folder[0]&&testfs::exists(clip));
+        // A crafted saved value cannot bypass the path allowlist on restart.
+        std::ofstream("download0/settings.txt",std::ios::app)<<"media_folder=/user/home/private\n";
+        settings::load();assert(!settings::get().media_folder[0]);
+        host_media_keyboard_enabled=false;g_property_server.stop();
+        puts("Local media controller: inaccessible vs empty, path validation, local-only save/reload, regular media filter, real MPEG-1 frames and non-destructive forget passed");
+        return 0;
+    }
+#endif
     const bool bridge_temporary=argc>2&&std::string(argv[2])=="--cookie-bridge-temporary";
     if(bridge_temporary||(argc>2&&std::string(argv[2])=="--cookie-bridge-only")) {
         plugins::prepare_file_access();

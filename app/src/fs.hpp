@@ -48,6 +48,14 @@ int list_directory(const char *path, Entry *out, int cap, int *count, int *err,
 int list_dir(const char *path, Entry *out, int cap, int *count, int *err,
              bool include_other = false, bool newest_first = false, bool ignore_leading_the = false) noexcept;
 
+// New local-media browser: only allowlisted media roots; refuses links and
+// special files, lists directories and audio/video only. errno on failure.
+int list_media_directory(const char *path,Entry *out,int cap,int *count,int *err,
+                         SortOrder order=SortOrder::filename,bool folders_first=true,
+                         bool ignore_leading_the=false) noexcept;
+bool media_directory_accessible(const char *path,int *err=nullptr) noexcept;
+bool media_file_accessible(const char *path,int *err=nullptr) noexcept;
+
 // Case-insensitive ASCII filename order, deterministic full-name tie break.
 [[nodiscard]] int compare_filename(const char *a, const char *b, bool ignore_leading_the) noexcept;
 

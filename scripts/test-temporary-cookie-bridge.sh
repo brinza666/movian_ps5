@@ -16,7 +16,7 @@ done
 "${CXX:-c++}" -std=c++20 -DMOVIAN_HOST_PREVIEW -Dhttp_request=fixture_unused_request -ffunction-sections -fdata-sections -Iapp/src -c app/src/plugin_http.cpp -o "$scratch/http-helpers.o"
 "${CXX:-c++}" -std=c++20 -pthread -ffunction-sections -fdata-sections -Wl,--gc-sections \
     -DMOVIAN_HOST_PREVIEW -DMOVIAN_HAVE_DUKTAPE -Iapp/src -I"$vendor" \
-    tests/plugin_temporary_session_native.cpp app/src/plugins.cpp app/src/fs.cpp app/src/plugin_html.cpp \
+    tests/plugin_temporary_session_native.cpp app/src/plugins.cpp app/src/fs.cpp app/src/plugin_html.cpp app/src/settings.cpp \
     app/src/diagnostics.cpp app/src/plugin_media.cpp app/src/torrent.cpp "$scratch/http-helpers.o" "${objects[@]}" -o "$scratch/fixture"
 mkdir -p "$scratch/download0" "$scratch/app0/assets/plugins"
 cp app/assets/plugins/host.js "$scratch/app0/assets/plugins/"

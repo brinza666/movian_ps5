@@ -6,6 +6,7 @@
 
 #include "fs.hpp"
 #include "network.hpp"
+#include "media_paths.hpp"
 
 #include <algorithm>
 #include <cstddef>
@@ -154,9 +155,53 @@ Kind classify_name(const char *name, bool is_dir) noexcept
     return Kind::other;
 }
 
+// Read-only path preflight using the title's ordinary open/fstat API.
+// Reject final symlinks for each component under a fixed media root. This is
+// not descriptor-relative race protection; the title sandbox remains the
+// security boundary. No access changes or system partition scan.
+static int media_open_checked(const char *path,bool directory) noexcept
+{
+    if(!media_paths::allowed(path)){errno=EACCES;return -1;}
+    char prefix[max_path+1];std::strcpy(prefix,path);
+    const auto *root=media_paths::root_for(path);
+    const auto begin=std::strlen(root->path);
+    constexpr int flags=O_RDONLY|O_NOFOLLOW|O_CLOEXEC|O_NONBLOCK;
+    for(std::size_t i=begin;;++i) if(!prefix[i]||prefix[i]=='/') {
+        const char saved=prefix[i];prefix[i]=0;
+        const bool need_dir=saved||directory;
+        const int fd=::open(prefix,flags|(need_dir?O_DIRECTORY:0));
+        prefix[i]=saved;
+        if(fd<0)return -1;
+        struct stat st{};
+        const int checked=fstat(fd,&st);
+        if(checked||(need_dir?!S_ISDIR(st.st_mode):!S_ISREG(st.st_mode))) {
+            const int error=checked?errno:EINVAL;
+            ::close(fd);errno=error;return -1;
+        }
+        if(!saved)return fd;
+        ::close(fd);
+    }
+}
+bool media_directory_accessible(const char *path,int *err) noexcept {
+    const int fd=media_open_checked(path,true);
+    if(err)*err=fd<0?errno:0;
+    if(fd<0)return false;
+    ::close(fd);return true;
+}
+bool media_file_accessible(const char *path,int *err) noexcept {
+    if(!path){if(err)*err=EINVAL;return false;}
+    const auto k=classify_name(path,false);
+    if(k!=Kind::video&&k!=Kind::audio){if(err)*err=EINVAL;return false;}
+    const int fd=media_open_checked(path,false);
+    if(err)*err=fd<0?errno:0;
+    if(fd<0)return false;
+    ::close(fd);return true;
+}
+
 static int list_directory_impl(const char *path, Entry *out, int cap, int *count, int *err,
                                bool include_other, SortOrder order, bool folders_first,
-                               bool legacy_groups, const char *file_extension, bool ignore_leading_the) noexcept
+                               bool legacy_groups, const char *file_extension, bool ignore_leading_the,
+                               bool media_only=false) noexcept
 {
     if (count)
         *count = 0;
@@ -171,6 +216,9 @@ static int list_directory_impl(const char *path, Entry *out, int cap, int *count
 
     int n = 0;
     int leftover = 0;
+    constexpr int media_scan_budget=2048;
+    int scanned=0;
+    bool scan_limited=false;
     auto before = [&](const Entry &a, const Entry &b) {
         const bool a_dir = a.kind == Kind::directory;
         const bool b_dir = b.kind == Kind::directory;
@@ -186,15 +234,32 @@ static int list_directory_impl(const char *path, Entry *out, int cap, int *count
         return compare_filename(a.name, b.name, ignore_leading_the) < 0;
     };
     auto collect = [&](const char *name, unsigned type) {
-        if (is_dot_or_dotdot(name)) return;
+        if (is_dot_or_dotdot(name)||(media_only&&(name[0]=='.'||type==DT_LNK))) return;
         Entry entry{};
         if (!copy_bounded(entry.name, sizeof entry.name, name) ||
             !join_path(entry.path, sizeof entry.path, path, name))
             return;
 
         struct stat st{};
-        const bool have_stat = stat(entry.path, &st) == 0;
-        const bool is_dir = have_stat ? S_ISDIR(st.st_mode) : type == DT_DIR;
+        bool have_stat=false,is_dir=false;
+        if(media_only) {
+            if(!media_paths::allowed(entry.path))return;
+            const auto file_kind=classify_name(name,false);
+            // Fast reject known special/non-media file types. Unknown d_type
+            // can still be a directory or a media file on a native mount.
+            if(type!=DT_DIR&&type!=DT_REG&&type!=DT_UNKNOWN)return;
+            int item=-1;
+            if(type==DT_DIR||type==DT_UNKNOWN){item=media_open_checked(entry.path,true);is_dir=item>=0;}
+            if(item<0&&type!=DT_DIR&&(file_kind==Kind::video||file_kind==Kind::audio))
+                item=media_open_checked(entry.path,false);
+            if(item<0)return;
+            have_stat=fstat(item,&st)==0;
+            ::close(item);
+            if(!have_stat)return;
+        } else {
+            have_stat=stat(entry.path,&st)==0;
+            is_dir=have_stat?S_ISDIR(st.st_mode):type==DT_DIR;
+        }
         entry.kind = classify_name(name, is_dir);
         if ((entry.kind == Kind::other && !include_other) ||
             (!is_dir && file_extension && !ends_with_ci(name, file_extension))) return;
@@ -213,7 +278,11 @@ static int list_directory_impl(const char *path, Entry *out, int cap, int *count
     };
 
 #ifdef MOVIAN_HOST_PREVIEW
-    auto *directory = opendir(path);
+    DIR *directory=nullptr;
+    if(media_only) {
+        const int fd=media_open_checked(path,true);
+        if(fd>=0){directory=fdopendir(fd);if(!directory){const int e=errno;::close(fd);errno=e;}}
+    } else directory=opendir(path);
     if (!directory)
     {
         if (err) *err = errno;
@@ -229,6 +298,7 @@ static int list_directory_impl(const char *path, Entry *out, int cap, int *count
             read_error = errno;
             break;
         }
+        if(media_only&&++scanned>media_scan_budget){scan_limited=true;break;}
         collect(entry->d_name, entry->d_type);
     }
     closedir(directory);
@@ -238,7 +308,7 @@ static int list_directory_impl(const char *path, Entry *out, int cap, int *count
         return -1;
     }
 #else
-    const int fd = open(path, O_RDONLY | O_DIRECTORY | O_CLOEXEC);
+    const int fd = media_only?media_open_checked(path,true):open(path, O_RDONLY | O_DIRECTORY | O_CLOEXEC);
     if (fd < 0)
     {
         if (err)
@@ -294,8 +364,10 @@ static int list_directory_impl(const char *path, Entry *out, int cap, int *count
         {
             auto *e = reinterpret_cast<struct dirent *>(buf + off);
             const int rec = static_cast<int>(e->d_reclen);
-            if (rec < 8 || off + rec > got)
+            if (rec < 8 || off + rec > got) {
+                if(media_only){if(err)*err=EIO;free(buf);close(fd);return -1;}
                 break;
+            }
             off += rec;
             if (e->d_fileno == 0)
                 continue;
@@ -306,11 +378,13 @@ static int list_directory_impl(const char *path, Entry *out, int cap, int *count
             if (namelen <= 0 || namelen > 255)
                 continue;
 
+            if(media_only&&++scanned>media_scan_budget){scan_limited=true;break;}
             char name[256];
             memcpy(name, e->d_name, static_cast<std::size_t>(namelen));
             name[namelen] = 0;
             collect(name, e->d_type);
         }
+        if(scan_limited)break;
     }
 
     free(buf);
@@ -320,7 +394,7 @@ static int list_directory_impl(const char *path, Entry *out, int cap, int *count
     if (count)
         *count = n;
     if (err)
-        *err = leftover > 0 ? leftover : 0;
+        *err = leftover+(scan_limited?1:0);
     return 0;
 }
 int list_directory(const char *path, Entry *out, int cap, int *count, int *err,
@@ -342,6 +416,12 @@ int list_directory(const char *path, Entry *out, int cap, int *count, int *err,
         return rc;
     }
     return list_directory_impl(path, out, cap, count, err, include_other, order, folders_first, false, file_extension, ignore_leading_the);
+}
+
+int list_media_directory(const char *path,Entry *out,int cap,int *count,int *err,
+                         SortOrder order,bool folders_first,bool ignore_leading_the) noexcept
+{
+    return list_directory_impl(path,out,cap,count,err,false,order,folders_first,false,nullptr,ignore_leading_the,true);
 }
 
 int list_dir(const char *path, Entry *out, int cap, int *count, int *err,
