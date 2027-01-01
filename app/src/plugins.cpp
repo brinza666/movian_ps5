@@ -731,8 +731,11 @@ duk_ret_t request_http(duk_context *ctx)
     const bool kinozal = !std::strcmp(budget.plugin_id, kinozal_id);
     // KinoZal 0.1.3.10's Films route runs two loaders with three GETs each.
     const unsigned request_limit = kinozal ? 6 : 4;
-    if (budget.requests++ >= request_limit || monotonic_ms() >= budget.deadline)
+    if (monotonic_ms() >= budget.deadline)
+        return duk_error(ctx, DUK_ERR_RANGE_ERROR, "Plugin execution deadline reached");
+    if (budget.requests >= request_limit)
         return duk_error(ctx, DUK_ERR_RANGE_ERROR, "Plugin HTTP request limit reached");
+    ++budget.requests;
     constexpr std::size_t capacity = 1024 * 1024;
     auto *body = static_cast<char *>(duk_push_fixed_buffer(ctx, capacity));
     const duk_idx_t buffer = duk_get_top_index(ctx);

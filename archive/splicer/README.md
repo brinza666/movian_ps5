@@ -1,6 +1,6 @@
 # SPLICER
 
-Loader ELF for port 9021. The file you launch from the console home screen is the ShadowMount title, not this ELF. Install that one from [../docs/install.md](../docs/install.md). Which file to send here: [../docs/payload.md](../docs/payload.md).
+Loader ELF for port 9021. The file you launch from the console home screen is the ShadowMount title, not this ELF. Install that one from [../docs/install.md](../../docs/install.md). Which file to send here: [../docs/payload.md](../../docs/payload.md).
 
 `payload.elf` in this directory is the previous loader build. The sources below are ahead of that file. The `shadowmount` release is built from these sources with `MOVIAN_TITLE` and is not produced by `make` in this folder.
 

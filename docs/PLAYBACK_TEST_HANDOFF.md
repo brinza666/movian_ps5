@@ -1,5 +1,7 @@
 # Final publication check — 24 November 2026
 
+> Dated observations and proposals. See the [current queue](PORTING_PLAN.md) and [verified results](STATUS.md). Follow [AGENTS.md](../AGENTS.md) for Linux commands and console access.
+
 Console deployment/test report and lifecycle ACK correction were pushed in14c86fe.
 Main project page/README update is9ec4751; Pages run45471657776 succeeded and
 HTTP200 page shows uploaded/mounted/running v64 plus FAILED STPP control. Release
@@ -85,9 +87,9 @@ Home; the owned v64 host server is stopped. Do not restart webcam/Chiaki.
 
 # Latest continuation — v64, 24 November 2026
 
-The user has just reported "PS5 is up". Rechecks at saved 192.168.10.238 on FTP2121,
+The user has just reported "PS5 is up". Rechecks at saved 192.0.2.238 on FTP2121,
 ShadowMount10101, Minion9180 and STPP42000 still time out (some HTTP attempts
-briefly refused). Laptop Wi-Fi is 192.168.10.29/24. The known console MAC remains
+briefly refused). Laptop Wi-Fi is 192.0.2.29/24. The known console MAC remains
 in a stale neighbor entry. An async question asks the current PS5 IP; continue
 from its answer without losing the console STPP objective. No launch request or
 replacement upload occurred. v62 remains mounted.
@@ -493,7 +495,7 @@ Latest logs are under `build/v57-live`. They show v57 starts and opens network
 media, plus hardware H.264 decoding. A fresh, protocol-specific 1080p HEVC
 playback and seek run is pending. The user has been asked to run SMB first,
 with the clip name, server number, audible sound and any error reported.
-Read-only fixture services still answer at workstation `192.168.10.29`, SMB2
+Read-only fixture services still answer at workstation `192.0.2.29`, SMB2
 1445 and FTP 21219; preserve the user's configured servers and plugins.
 
 ---
@@ -515,7 +517,7 @@ Decoder output is `/download0/hevc-test-decode.log`. While running, the title's
 FTP-accessible data path is `/mnt/sandbox/download/PPSA99456`. Diagnostics TCP
 bind is denied with error 13, so use the FTP fallback. Preserve installed plugins.
 
-For visual feedback use [the local camera helper](PS5_CAMERA.md). Windows
+These historical tests used a local camera. See [current screen checks](VISIBILITY.md). Windows
 Python `C:/Python314/python.exe scripts/ps5-camera.py` captures the RGB webcam
 with MJPG at 1280x720 to ignored `build/camera/latest.png`. Capture only during
 requested TV tests and stop while the user is positioning the laptop. Computer

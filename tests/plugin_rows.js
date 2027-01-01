@@ -83,6 +83,37 @@ assert.notStrictEqual(missingRow.url, 'torrent:browse:null');
 assert.strictEqual(missingRow.type, 'notice');
 assert.strictEqual(missingRow.url, '');
 
+const details = '<p><b>Аудио:</b>Before tabs<br></p>' +
+    '<div id="tabs"><b>Качество:</b>Хорошее<br><p>Ёж</p></div>' +
+    '<div>Fixture padding</div>'.repeat(800);
+const detailBytes = Buffer.from(Array.from(details, ch => {
+    if (ch === 'Ё') return 0xa8;
+    const code = ch.charCodeAt(0);
+    return code >= 0x410 ? code - 0x410 + 0xc0 : code;
+}));
+const detailContext = vm.createContext({
+    Plugin: {id: 'KinoZal.TV', manifest: '{}', path: ''},
+    __movianHttp: () => ({status: 200, headers: 'Content-Type: text/html; charset=windows-1251',
+        body: detailBytes.toString('latin1'), bytes: detailBytes})
+});
+vm.runInContext(host, detailContext);
+vm.runInContext(String.raw`
+    require('movian/service').create('KinoZal', 'kz', 'video', true);
+    var exec = RegExp.prototype.exec;
+    RegExp.prototype.exec = function (text) {
+        if (this.source.indexOf('<b>Аудио:') >= 0)
+            throw new Error('Missing optional field reached the regexp executor');
+        return exec.call(this, text);
+    };
+    new (require('movian/page').Route)('KinoZal.TV:index:fixture', function (page) {
+        var text = require('movian/http').request('https://mirror.example/details.php?id=1').toString();
+        var quality = text.match(/<div[\s\S]*?id="tabs">[\s\S]*?<b>Качество:<\/b>([\s\S]*?)<br/);
+        var audio = text.match(/<div[\s\S]*?id="tabs">[\s\S]*?<b>Аудио:<\/b>([\s\S]*?)<br/);
+        page.metadata.title = quality[1] + ' ' + text.match(/<p>(Ёж)<\/p>/)[1];
+        if (audio) throw new Error('Audio before tabs was matched');
+    });`, detailContext);
+assert.strictEqual(detailContext.openPluginPage('KinoZal.TV:index:fixture').title, 'Хорошее Ёж');
+
 function kinozalSettings(saved) {
     const ctx = vm.createContext({
         Plugin: {id: 'KinoZal.TV', manifest: '{}', path: ''},

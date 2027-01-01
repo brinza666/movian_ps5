@@ -29,6 +29,10 @@ Thumbs.db
 
 # Logs
 *.log
+*.request
+*.bak-????????-astra-r*
+auth.json
+secrets/
 debug.log
 
 # Python

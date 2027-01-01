@@ -1,5 +1,7 @@
 # USB, data, and where files go
 
+> Dated observations and proposals. See the [current queue](PORTING_PLAN.md) and [verified results](STATUS.md). Follow [AGENTS.md](../AGENTS.md) for Linux commands and console access.
+
 The title image (`/data/homebrew/PPSA99455`) is **not** the media
 library. Putting videos there mixes the app with user data and makes
 updates dangerous.

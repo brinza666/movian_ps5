@@ -8,7 +8,7 @@ Status verified on the console 2026-12-14 06:40 CET (build of 06:38, game catego
 Real composited picture including the HEVC test video (checked: /workspace/movian-rp-playback.jpg).
 ```
 rp_session                                  # host null = nothing streaming; one slot per console
-rp_start {console:"192.168.10.238"}         # then rp_session shows session id (e.g. 18)
+rp_start {console:"192.0.2.238"}         # then rp_session shows session id (e.g. 18)
 rp_frame {console, max_width:1280}          # image + frame_id + frame_age_ms; HTTP 429 "busy" = retry after ~1.5 s
 rp_sequence {console, session:18, steps:[{buttons:["cross"],hold_ms:120,wait_ms:1500}]}   # session is required; pictures only come back if asked, so call rp_frame after
 rp_stop {console}                           # release the slot (12-30 s)
@@ -34,18 +34,18 @@ shell_run takes one command per call and no ; or | operators.
 The PS5 app listens on TCP 12000 (see port map). WSL Movian (M7 7.0.273) connected directly and rendered the PS5's page state with its own skin, so it follows navigation (Home tiles, Plugins, Video fixtures list) but does not show the PS5's own look or any video. During playback the mirror still showed the folder list (/workspace/stpp-mirror-playback.png).
 ```
 cat /download0/movian-stpp-port.txt on the console           # actual port (shell_run cat /mnt/sandbox/PPSA99456_000/download0/movian-stpp-port.txt)
-bash scripts/stpp-mirror.sh open 192.168.10.238:12000        # starts showtime under WSLg if needed
+bash scripts/stpp-mirror.sh open 192.0.2.238:12000        # starts showtime under WSLg if needed
 bash scripts/stpp-mirror.sh shot build/visibility/mirror.png
 bash scripts/stpp-mirror.sh close
 ```
-Check the link: ss -tnp dst 192.168.10.238 in WSL shows showtime ESTAB to :12000. Copy the PNG to the box: cp to /mnt/c/Users/local.dulin.adm/agent-tools/ then CopyToBox.
-Discovery: unavailable (UDP 42000 bind is denied), so open the URL directly: stpp://192.168.10.238:12000. Bridge fallback (scripts/stpp-bridge-wsl.py and stpp-bridge-relay.ps1) is no longer needed and was never run.
+Check the link: ss -tnp dst 192.0.2.238 in WSL shows showtime ESTAB to :12000. Copy the PNG to the box: cp to /mnt/c/Users/local.dulin.adm/agent-tools/ then CopyToBox.
+Discovery: unavailable (UDP 42000 bind is denied), so open the URL directly: stpp://192.0.2.238:12000. Bridge fallback (scripts/stpp-bridge-wsl.py and stpp-bridge-relay.ps1) is no longer needed and was never run.
 
 ## Sandbox bind map (2026-12-14, from the first full probe; the app now rewrites a small cheap subset to /download0/movian-bindmap.txt once per launch: tcp 0, 8080, 12000, 12001, 12010, 30000, 40000, 42000 and udp 0, 42000)
 - TCP bind allowed: ephemeral (0), 1024 to 30000 in every port tried (2000-7000, 8080-8090, 9000, 9001, 9022, 9090, 9100, 10000, 12000, 15000, 19000, 19001, 19100, 20000, 30000). 8080 and 8084 are already in use (errno 48), which also means allowed.
 - TCP bind denied (errno 13): 40000 and above in every port tried (40000, 41000, 42000, 42001, 42002, 42010, 42011, 42100, 42111, 42424, 45000, 48644, 50000, 50001, 55000, 60000, 61000, 65000). The cutoff is somewhere between 30000 and 40000 (not narrowed).
 - UDP bind: ephemeral allowed; 42000, 42001, 42010 and 50000 denied.
-- Listener order in app/src/ui.cpp listen_on_allowed_port(): TCP 12000, 12001-12010, then ephemeral. 42000 and the other 42xxx/50000 ports are no longer tried (denied anyway); 8081 is avoided because PS5LM uses it. Verified 2026-12-14 07:03: the port file says 12000 and WSL Movian is ESTAB to 192.168.10.238:12000 (/workspace/stpp-mirror-12000.png).
+- Listener order in app/src/ui.cpp listen_on_allowed_port(): TCP 12000, 12001-12010, then ephemeral. 42000 and the other 42xxx/50000 ports are no longer tried (denied anyway); 8081 is avoided because PS5LM uses it. Verified 2026-12-14 07:03: the port file says 12000 and WSL Movian is ESTAB to 192.0.2.238:12000 (/workspace/stpp-mirror-12000.png).
 Probing is bind() inside the app only; nothing connects out.
 
 ## 4. Logs: klog, logs_recent, app log files
@@ -59,10 +59,10 @@ processes_list {console}                                                  # PID 
 ```
 
 ## 5. PS5Upload FPS sampler (untried)
-api_request GET /api/ps5/hw/fps {query:{addr:"192.168.10.238"}} starts the sampler (state "starting" first); /api/ps5/hw/fps/capture/start and /stop record samples.
+api_request GET /api/ps5/hw/fps {query:{addr:"192.0.2.238"}} starts the sampler (state "starting" first); /api/ps5/hw/fps/capture/start and /stop record samples.
 
 ## 6. PS5_DevLoop (viable, not deployed)
-https://github.com/griches/PS5_DevLoop (GPL-3.0). Resident payload on TCP 9112 plus tools/ps5loop.py. Tested by its author on firmware 13.60 only. Gives a virtual DualSense, "grab" (the title's own frame, needs a hook; our in-app frame grab is a simpler version of it) and "shot" (system screenshot via a held Create button). No logs, no video, no hot reload. Builds with our SDK: /home/brinza/work/PS5_DevLoop/build/ps5loop.elf.
+https://github.com/griches/PS5_DevLoop (GPL-3.0). Resident payload on TCP 9112 plus tools/ps5loop.py. Tested by its author on firmware 13.60 only. Gives a virtual DualSense, "grab" (the title's own frame, needs a hook; our in-app frame grab is a simpler version of it) and "shot" (system screenshot via a held Create button). No logs, no video, no hot reload. Builds with our SDK: /home/developer/work/PS5_DevLoop/build/ps5loop.elf.
 - Send it with PS5Upload payloads_send. "ps5loop.py load" opens a plain connection to the loader port, so do not use it.
 - It disconnects the real controller while it holds the pad.
 

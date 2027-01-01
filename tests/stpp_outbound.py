@@ -7,7 +7,7 @@ client on the control port subscribes to the live clock and waits for a
 pushed unixtime change. Run with Windows py -3 so the bind address is the
 LAN address the PS5 can dial.
 
-MOVIAN_STPP_EXPECT_PEER defaults to 192.168.10.238. MOVIAN_STPP_HOLD_S and
+MOVIAN_STPP_EXPECT_PEER defaults to 192.0.2.238. MOVIAN_STPP_HOLD_S and
 MOVIAN_STPP_RELEASE keep the backhaul listening for the control relaunch.
 MOVIAN_STPP_MODE=artwork checks the packaged PNG and request cancellation.
 MOVIAN_STPP_MODE=lifecycle reconnects during cycle3-dual.mp4 and checks stale exports.
@@ -58,7 +58,7 @@ from movian_stpp import (  # noqa: E402
 )
 
 GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
-EXPECT_PEER = os.environ.get("MOVIAN_STPP_EXPECT_PEER", "192.168.10.238")
+EXPECT_PEER = os.environ.get("MOVIAN_STPP_EXPECT_PEER", "192.0.2.238")
 
 
 class Fail(Exception):
@@ -67,7 +67,7 @@ class Fail(Exception):
 
 def route_ipv4():
     command = (
-        "(Find-NetRoute -RemoteIPAddress 192.168.10.238 | "
+        "(Find-NetRoute -RemoteIPAddress 192.0.2.238 | "
         "Where-Object { $_.IPAddress -match '^\\d+\\.\\d+\\.\\d+\\.\\d+$' } | "
         "Select-Object -First 1 -ExpandProperty IPAddress)"
     )

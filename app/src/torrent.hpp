@@ -121,6 +121,12 @@ class VerifiedFile
 {
 public:
     enum class ReadResult { data, waiting, eof, failed };
+    struct CacheWait
+    {
+        std::uint32_t piece = 0;
+        unsigned slot = 0;
+        std::uint32_t reserved_for = UINT32_MAX;
+    };
     ~VerifiedFile();
     void reset() noexcept;
     bool open(std::uint64_t total, CacheStorage storage = CacheStorage::ram) noexcept;
@@ -135,6 +141,9 @@ public:
     std::uint64_t size() const noexcept;
     bool complete() const noexcept;
     bool uses_cache() const noexcept;
+    std::uint32_t cache_piece_size() const noexcept { return piece_size_; }
+    // Sample the current reader's demand without changing cache scheduling.
+    bool waiting_piece(CacheWait &wait) const noexcept;
     bool can_start_mp4() const noexcept;
     bool can_start_mkv() const noexcept;
     ReadResult read(std::uint64_t offset, void *buffer, std::size_t capacity,

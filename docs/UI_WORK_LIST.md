@@ -1,5 +1,7 @@
 # PS5 UI work list
 
+> Dated observations and proposals. See the [current queue](PORTING_PLAN.md) and [verified results](STATUS.md). Follow [AGENTS.md](../AGENTS.md) for Linux commands and console access.
+
 2026-11-24 console follow-up: v64 is uploaded, exact signed-file readback verified,
 mounted and running; diagnostics reached UI initialization. Actual WSL STPP
 connection failed: console bind errno13, native client Connection reset by peer.
@@ -80,7 +82,7 @@ Acceptance: select a controlled server without typing its host, authenticate,
 browse, play/seek, install its ZIP and open its torrent. No scanner is shipped
 in v58. See the evidence and ordered work in [Network v58](NETWORK_V58.md).
 
-The reference is the installed Movian M7 7.0.273 build on WSL Ubuntu 24.04.5. Use the [running-build inventory](M7_CAPABILITIES.md), the [retained Home and Plugins captures](harvest/m7-7.0.273-wsl2/), and the REA ELF identity in `build/wsl-movian-dht-rea`. The running desktop Settings index lists General, Video, Audio, Subtitles, Languages, Look and feel, Bookmarks, Metadata, Network, BitTorrent, About and Developer, followed by installed apps and discovered sources. The PS5 also retains Search and Upgrade. The PS5 maintains its own palette, type and artwork.
+The reference is the installed Movian M7 7.0.273 build on WSL Ubuntu 24.04.5. Use the [running-build inventory](M7_CAPABILITIES.md), the [private evidence inventory](harvest/README.md), and the REA ELF identity in `build/wsl-movian-dht-rea`. The running desktop Settings index lists General, Video, Audio, Subtitles, Languages, Look and feel, Bookmarks, Metadata, Network, BitTorrent, About and Developer, followed by installed apps and discovered sources. The PS5 also retains Search and Upgrade. The PS5 maintains its own palette, type and artwork.
 
 | Order | UI surface | Change and acceptance check | State |
 | --- | --- | --- | --- |
@@ -103,7 +105,7 @@ The shared-source host preview exercised category navigation, opening a pending 
 
 ## v49 Home
 
-- WSL M7 displayed a full-width Search bar followed by Plugins, Local network, Settings and user folders. The live Home → Search → Home requests were accepted. The installed Home view places search before the focusable service grid. REA confirmed the running binary's GNU build ID against the captured ELF. Evidence is in `build/v49-wsl-home` and the [retained Home capture](harvest/m7-7.0.273-wsl2/ui-home.png).
+- WSL M7 displayed a full-width Search bar followed by Plugins, Local network, Settings and user folders. The live Home → Search → Home requests were accepted. The installed Home view places search before the focusable service grid. REA confirmed the running binary's GNU build ID against the captured ELF. Evidence is in `build/v49-wsl-home` and the [private evidence inventory](harvest/README.md).
 - The PS5 Home row starts with Plugins, Local network and Settings. Movian library, Title data and USB are the PS5 local sources. Continue watching and Bookmarks remain reachable. D-pad moves between rows and the search bar. Returning from a destination preserves the Home focus. Local network opens a status panel until its backend is implemented.
 - Search opens the system keyboard and filters file and folder names at the top level of available local sources. It uses the existing Videos browser for results. It retains the last search and preserves focus when the keyboard is cancelled. Plugin and network search remain open work.
 - The shared-source host check exercised grid movement, Plugins, Settings, local-folder and Bookmarks return focus, the Local network panel, keyboard cancel/submit and a case-insensitive search. See `build/v49-ui` for rendered frames. The signed package is `build/PPSA99456-v49.zip`. The system keyboard and physical DualSense still need a console run. Sandbox-lift remains excluded.
@@ -172,5 +174,5 @@ The verified archive is `build/PPSA99456-v54.zip` (metadata `01.000.054`). Its S
   currently corroborate only the bundled 1080p hardware clip. Keep independent
   network hardware/seek verification open until a matching trace is captured.
 - The integrated RGB camera now provides readable 1280x720 MJPG snapshots of
-  the TV. Home tile layout was observed on the console. Use [camera instructions](PS5_CAMERA.md)
+  the TV. Home tile layout was observed on the console. See [current screen checks](VISIBILITY.md)
   for subsequent visual checks. No sandbox-lift code was added.

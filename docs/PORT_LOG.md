@@ -1,5 +1,9 @@
 # Playback worktree port log
 
+## 2026-12-31 · Playback review
+
+A host counterexample prevented a premature peer timeout change. See [the latest measurements](STATUS.md) and [remaining seek criteria](PORTING_PLAN.md). No new console playback claim. Use [the current Linux workflow](LOOP.md) for ongoing work. Earlier entries below preserve their original environments and evidence.
+
 ## 2026-12-13 - Plain torrent URI
 
 [Console evidence](STATUS.md#2026-12-13---plain-torrent-uri-list-on-ppsa99456)
@@ -31,7 +35,7 @@ and the 3 s frame matched the local decode.
 
 STPP outbound numeric setting passed on PPSA99456. On `test/native-playback` at `9501f1b` plus the uncommitted `tests/stpp_outbound.py` prove_num and `tests/ui_stpp.cpp` numeric assertions, a paired PC bridge changed the bounded torrent_connections setting and the title persisted it with bounds enforcement. The git index was left unstaged. Remote text and dropdown settings remain open. Direct `0.0.0.0:42000` bind still returns errno 13.
 
-**Build.** Full `movian-build.cmd` passed at 2026-12-12T18:26:38 (`E:\ps5-tools\logs\build-status.json`, state PASS, mode self-check+build, started 2026-12-12T18:26:14, exit 0). `scripts/test-ui-stpp.sh` exited 0 and printed `Remote numeric connection limit write, bounds and restore persisted and pushed` (`host-gate.log`). `build/v52-ui/vendor` is absent, so that run set `MOVIAN_HOST_PLUGIN_HEADERS=/home/brinza/.ps5-starter/kit-work/movian/src`. The built eboot hash matched the preserved copy, so this acceptance uploaded nothing.
+**Build.** Full `movian-build.cmd` passed at 2026-12-12T18:26:38 (`E:\ps5-tools\logs\build-status.json`, state PASS, mode self-check+build, started 2026-12-12T18:26:14, exit 0). `scripts/test-ui-stpp.sh` exited 0 and printed `Remote numeric connection limit write, bounds and restore persisted and pushed` (`host-gate.log`). `build/v52-ui/vendor` is absent, so that run set `MOVIAN_HOST_PLUGIN_HEADERS=/home/developer/.ps5-starter/kit-work/movian/src`. The built eboot hash matched the preserved copy, so this acceptance uploaded nothing.
 
 | Artifact | SHA-256 |
 | --- | --- |
@@ -40,9 +44,9 @@ STPP outbound numeric setting passed on PPSA99456. On `test/native-playback` at 
 
 `kstuff.elf` pid 83 and `elfldr.elf` pid 85 were already running and were left running.
 
-**Positive run.** `E:\strata\Strata\terminal\0.1.78\python\python.exe -u` with `MOVIAN_STPP_MODE=num` and `MOVIAN_STPP_HOLD_S=600` bound `192.168.10.115:42111`. `games_launch` of PPSA99456 returned HTTP 502 and PID 111 still came up, app id 8215. Syslog shows `createApp PPSA99456` and `<111> EXEC /app0/eboot.bin`. FTP 2121 stored `PPSA99456\n192.168.10.115\n42111\n` as `/mnt/sandbox/PPSA99456_000/download0/movian-stpp-bridge.request` while PID 111 was running. The follow-up cat and stat found the file already gone (errno 2); the title consumes a matching request. The bridge accepted only `192.168.10.238` and printed `INSTANCE 9b39d3769a43d6ca9a06b9c07a05add0fe68708b263462ec84e47a841ab33684`, `FLIP torrent_connections 4 7`, `BOUNDS held 7 rejected=-1,8,2147483647`, and `PASS outbound num torrent_connections 4 7 4`. `movian-dns-positive.txt` contains `[movian-stpp] outbound connected=1 peer=192.168.10.115:42111`, `page url=page:home`, and `page url=settings:bittorrent`. `settings-bounded.txt` differs only by `torrent_connections=7`. `settings-restored.txt` matches `settings-before.txt`. Remote Play frame `0.1999` (`frame_age_ms` 56) was black. `rp-frame.png` is a later black frame from the same session and is not the numeric result.
+**Positive run.** `E:\strata\Strata\terminal\0.1.78\python\python.exe -u` with `MOVIAN_STPP_MODE=num` and `MOVIAN_STPP_HOLD_S=600` bound `192.0.2.115:42111`. `games_launch` of PPSA99456 returned HTTP 502 and PID 111 still came up, app id 8215. Syslog shows `createApp PPSA99456` and `<111> EXEC /app0/eboot.bin`. FTP 2121 stored `PPSA99456\n192.0.2.115\n42111\n` as `/mnt/sandbox/PPSA99456_000/download0/movian-stpp-bridge.request` while PID 111 was running. The follow-up cat and stat found the file already gone (errno 2); the title consumes a matching request. The bridge accepted only `192.0.2.238` and printed `INSTANCE 9b39d3769a43d6ca9a06b9c07a05add0fe68708b263462ec84e47a841ab33684`, `FLIP torrent_connections 4 7`, `BOUNDS held 7 rejected=-1,8,2147483647`, and `PASS outbound num torrent_connections 4 7 4`. `movian-dns-positive.txt` contains `[movian-stpp] outbound connected=1 peer=192.0.2.115:42111`, `page url=page:home`, and `page url=settings:bittorrent`. `settings-bounded.txt` differs only by `torrent_connections=7`. `settings-restored.txt` matches `settings-before.txt`. Remote Play frame `0.1999` (`frame_age_ms` 56) was black. `rp-frame.png` is a later black frame from the same session and is not the numeric result.
 
-An earlier listener printed `BACKHAUL 192.168.10.115:42111` and exited when its launcher returned, before `ACCEPTED` (`bridge-attempt1.log`). That run is not the acceptance.
+An earlier listener printed `BACKHAUL 192.0.2.115:42111` and exited when its launcher returned, before `ACCEPTED` (`bridge-attempt1.log`). That run is not the acceptance.
 
 **Control relaunch.** PID 111 was stopped. `games_launch` of PPSA99456 returned HTTP 502 and PID 112 still came up, app id 16407. `movian-dns-control.txt` has the probe and `ntoa=0` lines only. `settings-control.txt` matches `settings-before.txt`. The new log line is `1797096807 [movian-stpp] listen=0 port=42000 error=STPP bind: 13`. Creating the release file made the same bridge print `RELEASE` and exit 0, with no `FAIL` and no second `ACCEPTED`.
 
@@ -61,7 +65,7 @@ STPP outbound boolean setting passed on PPSA99456. On `test/native-playback` at 
 
 `kstuff.elf` pid 83 and `elfldr.elf` pid 85 were already running and were left running.
 
-**Positive run.** `E:\strata\Strata\terminal\0.1.78\python\python.exe -u` with `MOVIAN_STPP_MODE=bool` and `MOVIAN_STPP_HOLD_S=240` bound `192.168.10.115:42111`. FTP 2121 stored `PPSA99456\n192.168.10.115\n42111\n` as `/mnt/sandbox/PPSA99456_000/download0/movian-stpp-bridge.request` while PID 109 was running. The title consumed that file. The bridge accepted only `192.168.10.238` and printed `INSTANCE 378dfd5c45b7f443a4fff9aa3ea2195fd646210cb27c4ff190d4aa224af4371e`, `FLIP show_extensions 1 0`, and `PASS outbound bool show_extensions 1 0 1`. `movian-dns-positive-run2.txt` contains `[movian-stpp] outbound connected=1 peer=192.168.10.115:42111` and `page url=settings:general`. `settings-flipped-run2.txt` differs only by `show_extensions=0`. `settings-restored-run2.txt` matches `settings-before-run2.txt`.
+**Positive run.** `E:\strata\Strata\terminal\0.1.78\python\python.exe -u` with `MOVIAN_STPP_MODE=bool` and `MOVIAN_STPP_HOLD_S=240` bound `192.0.2.115:42111`. FTP 2121 stored `PPSA99456\n192.0.2.115\n42111\n` as `/mnt/sandbox/PPSA99456_000/download0/movian-stpp-bridge.request` while PID 109 was running. The title consumed that file. The bridge accepted only `192.0.2.238` and printed `INSTANCE 378dfd5c45b7f443a4fff9aa3ea2195fd646210cb27c4ff190d4aa224af4371e`, `FLIP show_extensions 1 0`, and `PASS outbound bool show_extensions 1 0 1`. `movian-dns-positive-run2.txt` contains `[movian-stpp] outbound connected=1 peer=192.0.2.115:42111` and `page url=settings:general`. `settings-flipped-run2.txt` differs only by `show_extensions=0`. `settings-restored-run2.txt` matches `settings-before-run2.txt`.
 
 **Control relaunch.** PID 109 was stopped. `games_launch` of PPSA99456 came up as PID 110, app id 23. `movian-dns-control-run2.txt` has the probe and `ntoa=0` lines only. `settings-control-run2.txt` matches `settings-before-run2.txt`. Creating the release file made the same bridge print `RELEASE` and exit 0, with no `FAIL` and no second `ACCEPTED`.
 
@@ -81,14 +85,14 @@ STPP outbound page navigation passed on PPSA99456. On `test/native-playback` at 
 
 `kstuff.elf` pid 83 and `elfldr.elf` pid 85 were already running and were left running.
 
-**Positive run.** Windows bridge `E:\strata\Strata\terminal\0.1.78\python\python.exe` with `MOVIAN_STPP_MODE=nav`, `tests/stpp_outbound.py`. It bound `192.168.10.115:42111` and printed `CONTROL 51150`. FTP 2121 stored `PPSA99456\n192.168.10.115\n42111\n` as `/mnt/sandbox/PPSA99456_000/download0/movian-stpp-bridge.request` while PID 99 was running. The title consumed that file and connected. The bridge accepted only `192.168.10.238` and printed:
+**Positive run.** Windows bridge `E:\strata\Strata\terminal\0.1.78\python\python.exe` with `MOVIAN_STPP_MODE=nav`, `tests/stpp_outbound.py`. It bound `192.0.2.115:42111` and printed `CONTROL 51150`. FTP 2121 stored `PPSA99456\n192.0.2.115\n42111\n` as `/mnt/sandbox/PPSA99456_000/download0/movian-stpp-bridge.request` while PID 99 was running. The title consumed that file and connected. The bridge accepted only `192.0.2.238` and printed:
 
 ```
 INSTANCE 434e066ac235fc63a6eef1b0c5edd64fcebb6b9e2878d23577f6d6bfa7d700f1
 PASS outbound page page:home movian:plugins page:home
 ```
 
-`movian-dns-positive2.txt` is PID 99's `movian-dns.txt`: `[movian-stpp] outbound connected=1 peer=192.168.10.115:42111`, then `page url=page:home`, `page url=movian:plugins`, `page url=page:home`. An earlier bridge on PID 98 printed the same PASS and then `FAIL hold timeout` (exit 1) because its 300 s hold ended before the release file. That file is `bridge.log`. It is not the acceptance result.
+`movian-dns-positive2.txt` is PID 99's `movian-dns.txt`: `[movian-stpp] outbound connected=1 peer=192.0.2.115:42111`, then `page url=page:home`, `page url=movian:plugins`, `page url=page:home`. An earlier bridge on PID 98 printed the same PASS and then `FAIL hold timeout` (exit 1) because its 300 s hold ended before the release file. That file is `bridge.log`. It is not the acceptance result.
 
 **Control relaunch.** PID 99 was stopped. `games_launch` of PPSA99456 returned HTTP 502 and PID 100 still came up, app id 49175, focus 49175. The new `movian-dns.txt` (`movian-dns-control2.txt`) has the probe and `ntoa=0` lines only: no outbound line and no page line. `movian-ps5.log` added `1797086154 [movian-stpp] listen=0 port=42000 error=STPP bind: 13`. The held bridge accepted no second connection, printed `RELEASE`, and exited 0 (`bridge-run2.exit`). At record time, focus was still app id 49175, pid 100, title PPSA99456.
 
@@ -113,22 +117,22 @@ zip hash. The host gate `scripts/test-ui-stpp.sh` exited 0 with
 
 **Bridge and request.** The bridge ran as
 `E:\strata\Strata\terminal\0.1.78\python\python.exe` with `MOVIAN_STPP_MODE=nav`
-from `E:\ps5-tools`, printed `CONTROL`/`BACKHAUL 192.168.10.115:42111`, and
-accepted only `192.168.10.238` with a nonzero instance id. FTP 2121 stored the
-31-byte request `PPSA99456\n192.168.10.115\n42111\n` in the sandbox while the
+from `E:\ps5-tools`, printed `CONTROL`/`BACKHAUL 192.0.2.115:42111`, and
+accepted only `192.0.2.238` with a nonzero instance id. FTP 2121 stored the
+31-byte request `PPSA99456\n192.0.2.115\n42111\n` in the sandbox while the
 title was running; the readback matched byte for byte and the title unlinked
 the file (`stat` afterwards: `No such file or directory`).
 
 **Run 1, pid 98.** The client printed
 
 ```
-ACCEPTED 192.168.10.238
+ACCEPTED 192.0.2.238
 INSTANCE b09be51efdc39d58a479193da670cb943677931835c0e01235db955be3c650bb
 PASS outbound page page:home movian:plugins page:home
 ```
 
 and `movian-dns.txt` ended with `[movian-stpp] outbound connected=1
-peer=192.168.10.115:42111`, then `page url=page:home`, `page url=movian:plugins`,
+peer=192.0.2.115:42111`, then `page url=page:home`, `page url=movian:plugins`,
 `page url=page:home`. The control relaunch (pid 99) came up clean. But the
 bridge kept the default 300 s hold and the release file was written too late:
 it printed `FAIL hold timeout` and exited 1. Those logs are kept as evidence
@@ -144,7 +148,7 @@ call returned HTTP 502 but pid 100 came up with focus 49175), and its fresh
 `movian-ps5.log` added
 `1797086154 [movian-stpp] listen=0 port=42000 error=STPP bind: 13`
 (prior line 1797085777, older 1797084170). The release file made the bridge
-print `RELEASE` with zero `EXTRA 192.168.10.238` and exit 0.
+print `RELEASE` with zero `EXTRA 192.0.2.238` and exit 0.
 
 Remote Play session 7 returned a black 1280×720 frame during the hold
 (`rp-frame.png`); that is the expected media-scene block and is not the page
@@ -186,13 +190,13 @@ no `[movian-stpp] outbound` line.
 
 **Bridge.** Windows `py` is not installed. The bridge ran as
 `E:\strata\Strata\terminal\0.1.78\python\python.exe` (Python 3.12.15),
-which is the interpreter `ps5upctl.cmd` uses. It bound `192.168.10.115:42111`,
-the `Find-NetRoute` address for `192.168.10.238`, and printed `CONTROL 64197`.
+which is the interpreter `ps5upctl.cmd` uses. It bound `192.0.2.115:42111`,
+the `Find-NetRoute` address for `192.0.2.238`, and printed `CONTROL 64197`.
 Sandbox upload was refused, so FTP 2121 stored and read back
-`PPSA99456\n192.168.10.115\n42111\n` while pid 96 was running. The title's
+`PPSA99456\n192.0.2.115\n42111\n` while pid 96 was running. The title's
 listen retry consumed that file and connected. No firewall change was needed.
 
-The client accepted only `192.168.10.238`, required a nonzero instance id,
+The client accepted only `192.0.2.238`, required a nonzero instance id,
 and subscribed `clock` then its one child. It printed:
 
 ```
@@ -201,7 +205,7 @@ PASS outbound unixtime 1797082438 1797082439
 ```
 
 While pid 96 was still running, `movian-dns.txt` ended with
-`[movian-stpp] outbound connected=1 peer=192.168.10.115:42111`.
+`[movian-stpp] outbound connected=1 peer=192.0.2.115:42111`.
 The request file was gone. Remote Play session 7 returned a black
 1280×720 frame (`rp-frame.png`, frame id 0.336). That frame is recorded
 and is not the property result.
@@ -255,11 +259,11 @@ websocket-client 1.7.0. The viewer connected to the host fixture on
 127.0.0.1:42011 before the console tests.
 
 1. With the test title running, run
-   `python3 tests/console_stpp.py 192.168.10.238 --arm` in WSL. This checks
+   `python3 tests/console_stpp.py 192.0.2.238 --arm` in WSL. This checks
    for leftover files and verifies the marker by readback.
 2. Restart only PPSA99456. Start M7 with a disposable profile and find its
    local HTTP port in the debug log. Within 90 seconds run
-   `python3 tests/console_stpp.py 192.168.10.238 --viewer 42000` using
+   `python3 tests/console_stpp.py 192.0.2.238 --viewer 42000` using
    that port. The script opens an ephemeral loopback endpoint via M7's
    local /api/open and then runs the modern client from scripts/movian_stpp.py.
 3. Check both ID hashes, the four console exchanges, cleanup and a normal
@@ -552,7 +556,7 @@ that evidence folder precede the final socket/address dependency rebuild.
 
 - Reverified the saved v55 archive SHA-256 as
   `2959ab59c5c6062bda94414783a2a97e6f5524ba6539dee533ba2e54e33390b5`.
-- At `192.168.10.238`, FTP 2120 refused connections or timed out on repeated
+- At `192.0.2.238`, FTP 2120 refused connections or timed out on repeated
   probes. FTP 2121 responded with ftpsrv 1.16-ng-stable. Asked which FTP port to
   use because the user specifically requested 2120; no transfer was attempted
   through 2121 while that choice remained pending.
@@ -560,7 +564,7 @@ that evidence folder precede the final socket/address dependency rebuild.
   folder as version `01.000.047`, not mounted. The old folder and installed
   plugins were left intact while upload access was unresolved.
 - Prepared read-only disposable SMB2 and FTP shares on workstation
-  `192.168.10.29`, ports 1445 and 21219. Their media includes a 60-second
+  `192.0.2.29`, ports 1445 and 21219. Their media includes a 60-second
   1920x1080 HEVC/AAC Matroska fixture and a nested six-second clip. Local scripts
   and deployment evidence are under `build/v55-console`.
 - Inspected the running Chiaki window for direct controller access. It displayed

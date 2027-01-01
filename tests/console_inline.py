@@ -27,7 +27,7 @@ if not args.readback:
     if args.fetch:
         kind = "fetch"
         source = """
-    var r = require('movian/http').request('http://192.168.10.115:48645/shared.torrent');
+    var r = require('movian/http').request('http://192.0.2.115:48645/shared.torrent');
     if (r.statuscode !== 200) throw new Error('Unexpected HTTP status');
     var encoded = Duktape.enc('base64', r.bytes);"""
     else:
@@ -35,10 +35,10 @@ if not args.readback:
         source = "var encoded = '%s';" % base64.b64encode(descriptor).decode("ascii")
     if args.remote_video:
         kind = "remote-video"
-        source = "page.appendItem('torrent:video:http://192.168.10.115:48645/shared.torrent', 'video', {title:'Shared'});"
+        source = "page.appendItem('torrent:video:http://192.0.2.115:48645/shared.torrent', 'video', {title:'Shared'});"
     elif args.remote:
         kind = "remote"
-        source = "page.appendItem('torrent:browse:http://192.168.10.115:48645/shared.torrent', 'directory', {title:'Shared'});"
+        source = "page.appendItem('torrent:browse:http://192.0.2.115:48645/shared.torrent', 'directory', {title:'Shared'});"
     else:
         source += "\n    page.redirect('torrent:browse:data:application/x-bittorrent;base64,' + encoded);"
     if args.paged:

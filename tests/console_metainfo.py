@@ -22,7 +22,7 @@ class Metainfo(BaseHTTPRequestHandler):
 
 if __name__ == "__main__":
     data = Path(sys.argv[1]).read_bytes()
-    with Server(("192.168.10.115", 48645), Metainfo) as server:
+    with Server(("192.0.2.115", 48645), Metainfo) as server:
         server.timeout = 180
         server.handle_request()
         sys.exit(int(server.served != 1))

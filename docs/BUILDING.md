@@ -1,61 +1,47 @@
-# Building
+# Building Movian PPSA99456
 
 ## Host
 
-WSL2 Ubuntu 24.04 with clang-18 / lld-18. Native Windows Make cannot
-run the kit’s bash toolchain.
+The development workstation is `development-host`, Omarchy (Arch Linux). Work directly in `~/work/movian_ps5`. The maintained wrapper `~/ps5-tools/movian-build.sh` uses the local rootless Podman image `movian-ps5-sdk:ubuntu24.04` with the public ps5-payload-sdk. No Windows drive mapping is required. The host wrapper, engine and model configuration are workstation files outside this checkout.
+
+Check the current branch, working tree and index. Preserve the previous package and its hashes. Follow the [lease rules](../AGENTS.md). Only the orchestrator reclaims old locks.
 
 ```bash
-sudo apt install clang-18 lld-18 llvm-18 make python3 git curl unzip
-```
-
-This PC already ran `C:\Users\brinza\Documents\deep\setup-wsl-ps5.sh`.
-
-## Dependencies (not in git)
-
-| Dependency | Where |
-| --- | --- |
-| ps5-payload-sdk v0.42 | `$HOME/.ps5-starter/ps5-payload-sdk` |
-| boilerplate kit | `ps5-homebrew-starter/kit`, copied to `$HOME/.ps5-starter/kit-work` |
-| zlib / `libc.prx` | generated inside `kit-work/.deps` on first build |
-
-```bash
-export PS5_PAYLOAD_SDK=$HOME/.ps5-starter/ps5-payload-sdk
-export PS5_STARTER=/mnt/c/Users/brinza/Documents/deep/ps5-homebrew-starter
-```
-
-## Build the title
-
-```bash
-cd /mnt/c/Users/brinza/Documents/deep/movian_ps5
+cd ~/work/movian_ps5
 bash scripts/doctor.sh
-bash app/build.sh
-# outputs:
-#   build/app/PPSA99455/eboot.bin
-#   build/app/PPSA99455.zip
+python3 -B tests/linux_tools.py
+python3 -B tests/loop_policy.py
+/usr/bin/python3 ~/ps5-tools/hybrid-orchestrator.py --dry-run
 ```
 
-`app/build.sh` will:
+| Input | Linux path or setting |
+| --- | --- |
+| Starter source, mounted read-only | `~/work/ps5-homebrew-starter/kit` |
+| Public SDK | `~/.ps5-starter/ps5-payload-sdk` |
+| Generated kit and pinned zlib | `~/.ps5-starter/kit-work` and its `.deps` |
+| Persistent ccache | `~/.ps5-starter/container-home/.cache/ccache` |
+| Static FFmpeg | `.deps/ffmpeg-ps5` with avformat, avcodec, avutil, swresample and swscale |
+| Portable Node for plugin checks | `~/.local/share/mise/installs/node/latest/bin/node` or `MOVIAN_NODE` |
 
-1. Refresh `~/.ps5-starter/kit-work` from the starter `kit/` if needed.
-2. Copy `app/src`, `app/sce_sys`, `app/fonts`, `app/assets` into `kit-work/movian/`.
-3. Build a CommonDialog link stub.
-4. Invoke the kit `Makefile` with `APP_SOURCE_DIR=movian/src`.
-5. Copy `dist/PPSA99455` back into this repo’s `build/app/`.
+For a fresh SDK workspace, provision FFmpeg with `bash scripts/build-ffmpeg-ps5.sh` inside the SDK environment. The build obtains pinned Duktape, miniz and Gumbo archives and builds libsmb2 when absent. Missing FFmpeg must fail the playback build. The kit is generated from the starter source. Make permanent changes in this checkout.
 
-First kit build compiles zlib and `libc.prx`; later builds are faster.
+## Verification and iteration
 
-## Identity
+```bash
+set -e
+time ~/ps5-tools/movian-build.sh
+cat ~/ps5-tools/logs/build-status.json
+time ~/ps5-tools/movian-build.sh build-only
+sha256sum build/app/PPSA99456/eboot.bin build/app/PPSA99456.zip
+```
 
-Edit `app/sce_sys/param.json` only when creating a **different** title.
-Keep `PPSA99455` for Movian so `/download0` and the home-screen icon stay
-stable.
+Both commands build and verify the signed folder and ZIP. The first runs the base host suite, including the Node plugin checks, native fixtures and torrent cases. The second skips those tests. An exit code of zero and a new PASS for the expected mode identify success. Each invocation replaces the latest log and JSON, so retain timings from the first before starting the second. Look for phase times, per-run ccache hits and Ninja work in `~/ps5-tools/logs/movian-build.log`. A busy kit exits 75. Check the existing build before retrying.
 
-`contentId` must match `^[A-Z]{2}[0-9]{4}-PPSA[0-9]{5}_00-[A-Z0-9]{16}$`
-and contain the title id. The kit rejects a 15-character suffix.
+- The wrapper defaults to at most eight application jobs. Override with `BUILD_JOBS`. The runtime uses at most four jobs. Only cold zlib compilation is serial, including setup through the libc path.
+- `CHECK_JOBS=1` runs host fixtures serially for diagnosis. Parallel runs use fresh build directories and per-case torrent profiles. `USE_CCACHE=0` disables the compiler cache. Ninja can still skip unchanged inputs.
+- The SDK container limits automatically selected ports to 20000–30000 within its own network namespace. The host sysctl stays unchanged.
+- Content-based synchronization preserves timestamps for identical inputs and removes obsolete staged files. Only build_info.cpp includes the generated build_id.h. A new minute or commit can require this small compilation and a relink. Signing, integrity checks, a build ID check and single-pass ZIP creation with CRC and 0777 mode checks still run. Every member uses the same local build minute as the footer. Repackaging identical files within that minute gives the same ZIP hash. The ZIP stores MP4 directly and uses level 3 DEFLATE for other files. At two or more check jobs the peer fixture runs while the remaining fixtures compile. Set CHECK_JOBS=1 for serial diagnostics.
+- For optional plugin, Matroska or real SMB2/FTP service tests set the corresponding `MOVIAN_HOST_*` paths **inside** a provisioned SDK environment and run `bash scripts/self-check.sh`. A wrapper pass covers the base suite only.
+- `MOVIAN_TITLE_ACCESS_TEST=1` is an explicit test option. Do not package console requests. Maintain the game category (0), kit-required badge (1), launchActivity and PPSA99456. The final numeric component of contentVersion supplies the visible vNN.
 
-## What we do not build yet
-
-VLC’s `ps5/deps/build-deps.sh` (FFmpeg, GnuTLS, libass, …) and
-`PS5_Vulkan` are **Phase 2+**. PacBrew static libs can be enabled later
-via the kit’s `PACBREW_PACKAGES` once a player exists.
+[Deploy via PS5Upload MCP](DEPLOY.md) only after a green build. A local commit changes the footer input. Rebuild clean HEAD for an owner deployment.

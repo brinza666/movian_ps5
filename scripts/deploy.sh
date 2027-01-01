@@ -1,11 +1,10 @@
 #!/usr/bin/env bash
-# Upload build/app/<TITLE_ID> to /data/homebrew on the console (FTP 2121).
+# Read-only PS5Upload MCP preflight. The former FTP path is disabled.
 set -euo pipefail
-here=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
-repo=$(dirname -- "$here")
-host=${1:-${PS5_HOST:-192.168.10.238}}
-title=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["titleId"])' \
-    "$repo/app/sce_sys/param.json")
-src=$repo/build/app/$title
-[[ -f $src/eboot.bin ]] || { echo "build first: bash app/build.sh" >&2; exit 2; }
-exec bash "$repo/app/build.sh" deploy "$host"
+case "${1:-}" in
+    --check|--verify) [[ $# == 1 ]] || exit 2 ;;
+    *) echo "usage: bash scripts/deploy.sh --check | --verify (read only). See docs/DEPLOY.md." >&2; exit 2 ;;
+esac
+args=()
+if [[ $1 == --verify ]]; then args+=(--verify); fi
+exec python3 -B "$(dirname -- "${BASH_SOURCE[0]}")/check-deploy.py" "${args[@]}"

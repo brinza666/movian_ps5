@@ -811,7 +811,7 @@ struct HandshakeTest {
     }
 };
 
-static constexpr char test_range_http[] = "http://192.168.10.115:48645/hevc-test.mp4";
+static constexpr char test_range_http[] = "http://192.0.2.115:48645/hevc-test.mp4";
 
 template<const char *range_url>
 static int read_http_clip(std::int64_t total, std::int64_t offset, unsigned char *out, int size)

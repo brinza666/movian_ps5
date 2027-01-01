@@ -43,7 +43,7 @@ Request size: 10.
 
 ## rescan and mounted path
 
-`POST http://127.0.0.1:19113/api/ps5/smp/rescan?addr=192.168.10.238` twice. Both answers:
+`POST http://127.0.0.1:19113/api/ps5/smp/rescan?addr=192.0.2.238` twice. Both answers:
 
 ```
 {"mounter":"shadowmount","ok":true}
@@ -91,7 +91,7 @@ Pre-launch `stat /mnt/sandbox/PPSA99456_000/download0/etahen-jailbreak-test.cons
 stat: /mnt/sandbox/PPSA99456_000/download0/etahen-jailbreak-test.consumed: No such file or directory
 ```
 
-`games_launch` once, console `192.168.10.238`, title_id `PPSA99456`. Tool result (HTTP 502). No second launch:
+`games_launch` once, console `192.0.2.238`, title_id `PPSA99456`. Tool result (HTTP 502). No second launch:
 
 ```
 Failed to call games_launch: POST /api/ps5/app/launch answered HTTP 502: management call APP_LAUNCH failed: connection lost: connection closed

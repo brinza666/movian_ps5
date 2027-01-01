@@ -6,8 +6,9 @@
 #include <cstdlib>
 #include <cstring>
 #include <thread>
+#include <unistd.h>
 
-namespace { unsigned ports[2]; unsigned tracker_calls; unsigned stalled_ports[2]; }
+namespace { unsigned ports[2]; unsigned tracker_calls; unsigned primary_ports[2]; }
 
 int movian::plugins::http_request(const char *url, bool post, const Header *, int, const char *,
                                   std::size_t, char *body, std::size_t capacity,
@@ -17,14 +18,14 @@ int movian::plugins::http_request(const char *url, bool post, const Header *, in
     ++tracker_calls;
     if (!std::strncmp(url, "http://tracker.invalid/", sizeof("http://tracker.invalid/") - 1))
     {
-        if (stalled_ports[0])
+        if (primary_ports[0])
         {
             unsigned char reply[] = {'d','5',':','p','e','e','r','s','1','2',':',
                                      127,0,0,1,0,0,127,0,0,1,0,0,'e'};
             for (int i = 0; i < 2; ++i)
             {
-                reply[15 + i * 6] = static_cast<unsigned char>(stalled_ports[i] >> 8);
-                reply[16 + i * 6] = static_cast<unsigned char>(stalled_ports[i]);
+                reply[15 + i * 6] = static_cast<unsigned char>(primary_ports[i] >> 8);
+                reply[16 + i * 6] = static_cast<unsigned char>(primary_ports[i]);
             }
             std::memcpy(body, reply, sizeof reply);
             response.length = sizeof reply;
@@ -88,20 +89,30 @@ int main(int argc, char **argv)
     std::atomic<unsigned> progress{0};
     bool ok = false;
     const bool small = argc == 4 && !std::strcmp(argv[3], "small");
+    const bool trace = argc == 4 && !std::strcmp(argv[3], "trace");
+    const bool collision = argc == 4 && !std::strcmp(argv[3], "collision");
+    const bool unreliable = argc == 4 && !std::strcmp(argv[3], "unreliable");
     const bool udp = argc == 5;
     const bool dht = argc == 4 && !std::strcmp(argv[3], "dht");
     const bool private_dht = argc == 4 && !std::strcmp(argv[3], "private-dht");
     if (udp)
     {
-        stalled_ports[0] = std::atoi(argv[3]);
-        stalled_ports[1] = std::atoi(argv[4]);
+        primary_ports[0] = std::atoi(argv[3]);
+        primary_ports[1] = std::atoi(argv[4]);
+    }
+    if (collision || unreliable)
+    {
+        primary_ports[0] = ports[0];
+        primary_ports[1] = ports[1];
     }
     char endpoint[24]{};
-    if (small)
+    if (small || trace)
         std::snprintf(endpoint, sizeof endpoint, "127.0.0.1:%u", ports[0]);
     std::thread transfer([&] {
         movian::torrent::TransferOptions options;
         options.connections = 2;
+        if (trace) options.block_timeout_seconds = 4;
+        if (collision || unreliable) options.retrackers = movian::torrent::RetrackersMode::original;
         ok = movian::torrent::download("fixture.torrent", endpoint, path, cancel,
                                         progress, error, sizeof error, stream,
                                         movian::torrent::CacheStorage::ram, options);
@@ -128,7 +139,8 @@ int main(int argc, char **argv)
     }
     unsigned char sample[4]{};
     auto read = [&](std::uint64_t offset) {
-        for (unsigned attempt = 0; attempt < 800 && !done; ++attempt)
+        const auto deadline = std::chrono::steady_clock::now() + (trace ? 12s : collision ? 3s : 8s);
+        while (std::chrono::steady_clock::now() < deadline && !done)
         {
             std::size_t count = 0;
             if (stream.read(offset, sample, sizeof sample, count) == Result::data &&
@@ -138,9 +150,50 @@ int main(int argc, char **argv)
         }
         return false;
     };
+    constexpr std::uint64_t span = 256 * 1024;
+    if (collision)
+    {
+        // Start a forward request and wait for the fixture to send two of its blocks.
+        const auto start_limit = std::chrono::steady_clock::now() + 5s;
+        while (access("slow-peer-ready", F_OK) != 0 && std::chrono::steady_clock::now() < start_limit && !done)
+        {
+            std::size_t count = 0;
+            assert(stream.read(10 * span, sample, sizeof sample, count) == Result::waiting);
+            std::this_thread::sleep_for(10ms);
+        }
+        assert(access("slow-peer-ready", F_OK) == 0);
+        const auto started = std::chrono::steady_clock::now();
+        const bool verified = read(2 * span + span / 2) && sample[0] == 2 && sample[3] == 2;
+        const auto elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(
+            std::chrono::steady_clock::now() - started).count();
+        cancel = true;
+        transfer.join();
+        std::printf("Backward read wanted=2 held=10 verified=%d elapsed_ms=%lld\n",
+                    int(verified), static_cast<long long>(elapsed));
+        if (!verified || !ok) return 1;
+        return 0;
+    }
+    if (unreliable)
+    {
+        // An idle advertiser can vanish. Keep the productive peer available
+        // until the replacement has actually delivered a verified piece.
+        const bool verified = read(2 * span) && sample[0] == 2 && sample[3] == 2;
+        cancel = true;
+        transfer.join();
+        assert(verified && ok);
+        std::puts("Productive peer completed piece 2 despite an unreliable advertiser");
+        return 0;
+    }
+    if (trace)
+    {
+        const bool verified = read(398 * span) && sample[0] == (398 & 255);
+        cancel = true;
+        transfer.join();
+        assert(verified && ok);
+        return 0;
+    }
     const bool header = read(0) && sample[0] == 0x1a;
     if (header) std::this_thread::sleep_for(100ms);
-    constexpr std::uint64_t span = 256 * 1024;
     const bool even = header && read(398 * span) && sample[0] == (398 & 255);
     const bool odd = even && read(399 * span) && sample[0] == (399 & 255);
     cancel = true;

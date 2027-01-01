@@ -1,5 +1,7 @@
 # Planned UI options: evidence and implementation queue
 
+> Dated observations and proposals. See the [current queue](PORTING_PLAN.md) and [verified results](STATUS.md). Follow [AGENTS.md](../AGENTS.md) for Linux commands and console access.
+
 Updated 2026-11-24. This is an inventory of visible PS5 placeholders, not a claim
 that the desktop implements the same unfinished behavior. `settings_menu.hpp`
 and the three menu dispatchers in `ui.cpp` are the inventory source. A handler

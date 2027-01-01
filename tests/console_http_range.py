@@ -31,7 +31,7 @@ class Server(HTTPServer):
 
     def verify_request(self, request, address):
         request.settimeout(5)
-        return address[0] == "192.168.10.238"
+        return address[0] == "192.0.2.238"
 
 
 if __name__ == "__main__":
@@ -47,7 +47,7 @@ if __name__ == "__main__":
     clip = args.clip.read_bytes()
     if args.append_free:
         clip += bytes.fromhex("0000000866726565")
-    with Server(("192.168.10.115", 48645), Fixture) as server:
+    with Server(("192.0.2.115", 48645), Fixture) as server:
         if args.cert:
             context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
             context.load_cert_chain(args.cert, args.key)

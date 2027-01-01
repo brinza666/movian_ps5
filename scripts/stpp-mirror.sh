@@ -3,7 +3,7 @@
 # STPP screen mirror: WSL Movian (M7 7.0.273) renders the PS5 Movian's UI from its property tree.
 # See docs/VISIBILITY.md section 2. Never touches port 9021.
 #
-#   scripts/stpp-mirror.sh open  [HOST[:PORT]]   start showtime if needed, open stpp://HOST:PORT (default 192.168.10.238:12000)
+#   scripts/stpp-mirror.sh open  [HOST[:PORT]]   start showtime if needed, open stpp://HOST:PORT (default 192.0.2.238:12000)
 #   scripts/stpp-mirror.sh shot  [OUT.png]       screenshot the Movian window (default build/visibility/stpp-mirror-<ts>.png)
 #   scripts/stpp-mirror.sh close                 stop the WSL showtime this script started
 #   scripts/stpp-mirror.sh status                viewer HTTP port
@@ -17,7 +17,7 @@ viewer_port() { ss -ltnp 2>/dev/null | awk '/"showtime"/ && /0.0.0.0:/ {n=split(
 cmd=${1:-status}; shift || true
 case $cmd in
   open)
-    target=${1:-192.168.10.238:12000}
+    target=${1:-192.0.2.238:12000}
     [[ $target == *:* ]] || target=$target:12000
     if [[ -z $(viewer_port) ]]; then
       mkdir -p "$root/build/visibility"

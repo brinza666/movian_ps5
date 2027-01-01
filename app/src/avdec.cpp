@@ -12,6 +12,7 @@
 #include "audio.hpp"
 #include "torrent.hpp"
 #include "network.hpp"
+#include "paths.hpp"
 
 #include "hwdec.h"
 
@@ -64,6 +65,11 @@ bool g_reading_packet = false;
 std::atomic<bool> g_peer_buffering{false};
 std::atomic<double> g_pending_seek{-1};
 double g_seek_picture = -1;
+long long g_torrent_seek_ms = -1;
+unsigned g_torrent_seek_moves = 0;
+constexpr std::uint64_t torrent_read_timeout_us = 30'000'000;
+std::uint64_t g_torrent_seek_deadline = 0;
+AVPacket *g_torrent_seek_packet = nullptr;
 AVCodecContext *g_vcodec = nullptr;
 AVCodecContext *g_acodec = nullptr;
 AVPacket *g_pkt = nullptr;
@@ -154,15 +160,37 @@ std::uint64_t monotonic_us() noexcept
     clock_gettime(CLOCK_MONOTONIC, &now);
     return static_cast<std::uint64_t>(now.tv_sec) * 1000000 + now.tv_nsec / 1000;
 }
-void record_decode(const char *event, int value_a, int value_b, unsigned frames) noexcept
+void record_decoder_message(const char *message) noexcept
 {
-    diagnostics::record("decoder", "%s codec=%s a=%d b=%d frames=%u", event, g_codec,
-                        value_a, value_b, frames);
-    if (auto *log = std::fopen("/download0/hevc-test-decode.log", "a"))
+    diagnostics::record("decoder", "%s", message);
+    if (auto *log = std::fopen(MOVIAN_DOWNLOAD0 "/hevc-test-decode.log", "a"))
     {
-        std::fprintf(log, "v52 %s codec=%s a=%d b=%d frames=%u\n", event, g_codec, value_a, value_b, frames);
+        std::fprintf(log, "v52 %s\n", message);
         std::fclose(log);
     }
+}
+
+void record_decode(const char *event, int value_a, int value_b, unsigned frames) noexcept
+{
+    char message[160];
+    std::snprintf(message, sizeof message, "%s codec=%s a=%d b=%d frames=%u",
+                  event, g_codec, value_a, value_b, frames);
+    record_decoder_message(message);
+}
+
+void record_torrent_seek(const char *format, ...) noexcept
+    __attribute__((format(printf, 1, 2)));
+
+void record_torrent_seek(const char *format, ...) noexcept
+{
+    char detail[128];
+    va_list args;
+    va_start(args, format);
+    std::vsnprintf(detail, sizeof detail, format, args);
+    va_end(args);
+    char message[185];
+    std::snprintf(message, sizeof message, "torrent seek target_ms=%lld %s", g_torrent_seek_ms, detail);
+    record_decoder_message(message);
 }
 
 void log_ffmpeg(void *, int level, const char *format, std::va_list arguments) noexcept
@@ -211,6 +239,7 @@ void present() noexcept
         record_decode("torrent picture after seek", static_cast<int>(g_seek_picture),
                       static_cast<int>(g_pts), g_hw ? g_hw_presented : g_sw_presented + 1);
         g_seek_picture = -1;
+        g_torrent_seek_ms = -1;
     }
     pthread_mutex_lock(&g_picture_lock);
     std::uint32_t *t = g_front;
@@ -232,22 +261,44 @@ int torrent_read(void *, std::uint8_t *buffer, int size)
     if (!total)
         return AVERROR(EIO);
     const auto started = monotonic_us();
-    const auto deadline = started + 30000000;
-    auto end_wait = [&](const char *result) {
+    const auto deadline = g_torrent_seek_deadline ? g_torrent_seek_deadline : started + torrent_read_timeout_us;
+    auto next_wait_report = started + 250000;
+    auto trace_wait = [&](const char *result, std::uint64_t elapsed, std::size_t count) {
+        record_torrent_seek("read %s offset=%llu piece=%llu wait_ms=%llu bytes=%zu", result,
+                            static_cast<unsigned long long>(g_torrent_offset),
+                            static_cast<unsigned long long>(g_torrent_offset / g_torrent_input->cache_piece_size()),
+                            static_cast<unsigned long long>(elapsed), count);
+    };
+    auto end_wait = [&](const char *result, std::size_t count = 0) {
         g_peer_buffering = false;
         const auto elapsed = (monotonic_us() - started) / 1000;
         if (elapsed >= 250)
+        {
             diagnostics::record("buffer", "%s offset=%llu wait_ms=%llu", result,
                                 static_cast<unsigned long long>(g_torrent_offset),
                                 static_cast<unsigned long long>(elapsed));
+            if (g_torrent_seek_ms >= 0)
+                trace_wait(result, elapsed, count);
+        }
     };
     using Result = torrent::VerifiedFile::ReadResult;
     for (;;)
     {
+        if (g_reading_packet && !g_run.load(std::memory_order_relaxed))
+        {
+            end_wait("playback closed");
+            return AVERROR_EXIT;
+        }
         if (g_reading_packet && g_pending_seek.load(std::memory_order_relaxed) >= 0)
         {
             end_wait("seek requested");
             return AVERROR_EXIT;
+        }
+        const auto now = monotonic_us();
+        if (now >= deadline)
+        {
+            end_wait("peer input timed out");
+            return AVERROR(ETIMEDOUT);
         }
         std::size_t count = 0;
         const auto state = g_torrent_input->read(g_torrent_offset, buffer, size, count);
@@ -258,24 +309,19 @@ int torrent_read(void *, std::uint8_t *buffer, int size)
         }
         if (state == Result::data && count)
         {
-            end_wait("verified bytes ready");
+            end_wait("verified bytes ready", count);
             g_torrent_offset += count;
             return static_cast<int>(count);
         }
         if (!g_reading_packet)
             return AVERROR(EAGAIN);
-        if (!g_run.load(std::memory_order_relaxed))
-        {
-            end_wait("playback closed");
-            return AVERROR_EXIT;
-        }
-        if (monotonic_us() >= deadline)
-        {
-            end_wait("peer input timed out");
-            return AVERROR(ETIMEDOUT);
-        }
         g_peer_buffering = true;
-        usleep(20000);
+        if (g_torrent_seek_ms >= 0 && now >= next_wait_report)
+        {
+            trace_wait("waiting for verified piece", (now - started) / 1000, 0);
+            next_wait_report = now + 5000000;
+        }
+        usleep(std::min<std::uint64_t>(20'000, deadline - now));
     }
 }
 
@@ -292,7 +338,16 @@ std::int64_t torrent_seek(void *, std::int64_t offset, int how)
                       how == SEEK_END ? total : -1;
     if (base < 0 || offset < -base || offset > total - base)
         return AVERROR(EINVAL);
-    g_torrent_offset = base + offset;
+    const auto target = static_cast<std::uint64_t>(base + offset);
+    if (g_torrent_seek_ms >= 0 && g_torrent_seek_moves && target != g_torrent_offset)
+    {
+        --g_torrent_seek_moves;
+        record_torrent_seek("byte move from=%llu to=%llu piece=%llu",
+                            static_cast<unsigned long long>(g_torrent_offset),
+                            static_cast<unsigned long long>(target),
+                            static_cast<unsigned long long>(target / g_torrent_input->cache_piece_size()));
+    }
+    g_torrent_offset = target;
     return static_cast<std::int64_t>(g_torrent_offset);
 }
 
@@ -306,6 +361,13 @@ std::int64_t network_seek(void *, std::int64_t offset, int how) {
 
 int read_packet()
 {
+    if (g_torrent_seek_packet)
+    {
+        av_packet_unref(g_pkt);
+        av_packet_move_ref(g_pkt, g_torrent_seek_packet);
+        av_packet_free(&g_torrent_seek_packet);
+        return 0;
+    }
     if (!g_torrent_input && !g_network_input)
         return av_read_frame(g_fmt, g_pkt);
     g_reading_packet = true;
@@ -997,6 +1059,7 @@ void close() noexcept
         av_frame_free(&g_vframe);
     if (g_pkt)
         av_packet_free(&g_pkt);
+    av_packet_free(&g_torrent_seek_packet);
     if (g_acodec)
         avcodec_free_context(&g_acodec);
     if (g_vcodec)
@@ -1019,6 +1082,7 @@ void close() noexcept
     g_peer_buffering = false;
     g_pending_seek = -1;
     g_seek_picture = -1;
+    g_torrent_seek_ms = -1;
     reset_resampler();
     sws_freeContext(g_scaler);
     g_scaler = nullptr;
@@ -1180,26 +1244,81 @@ bool tick(double dt) noexcept
 #ifdef MOVIAN_HAVE_FFMPEG
 namespace
 {
+int seek_input(std::int64_t ts, std::uint64_t timeout_us = torrent_read_timeout_us) noexcept
+{
+    auto *io = g_torrent_io ? g_torrent_io : g_network_io;
+    if (!io)
+        return av_seek_frame(g_fmt, -1, ts, AVSEEK_FLAG_BACKWARD);
+
+    io->error = 0;
+    io->eof_reached = 0;
+    const auto started = monotonic_us();
+    const bool rolling = g_torrent_input && g_torrent_input->uses_cache();
+    if (rolling)
+    {
+        av_packet_free(&g_torrent_seek_packet);
+        g_torrent_seek_deadline = started + timeout_us;
+        g_torrent_seek_ms = ts / 1000;
+        g_torrent_seek_moves = 12;
+        record_torrent_seek("begin offset=%lld size=%llu piece_bytes=%u",
+                            static_cast<long long>(avio_tell(io)),
+                            static_cast<unsigned long long>(g_torrent_input->size()),
+                            g_torrent_input->cache_piece_size());
+    }
+    // Let the UI keep drawing and close while the demuxer waits for a piece.
+    g_reading_packet = true;
+    pthread_mutex_unlock(&g_lock);
+    const int demux_seek = av_seek_frame(g_fmt, -1, ts, AVSEEK_FLAG_BACKWARD);
+    int result = demux_seek;
+    AVPacket *first = nullptr;
+    // An index entry can yield a successful seek before AVIO reads its media.
+    // Verify that a packet is readable within the same budget and keep it for decoding.
+    if (rolling && demux_seek >= 0 && monotonic_us() < g_torrent_seek_deadline &&
+        g_run.load(std::memory_order_relaxed) && g_pending_seek.load(std::memory_order_relaxed) < 0)
+    {
+        first = av_packet_alloc();
+        result = first ? av_read_frame(g_fmt, first) : AVERROR(ENOMEM);
+    }
+    const auto elapsed = monotonic_us() - started;
+    pthread_mutex_lock(&g_lock);
+    g_reading_packet = false;
+    g_torrent_seek_deadline = 0;
+    const bool cancelled = g_torrent_input && (!g_run.load(std::memory_order_relaxed) ||
+                           (rolling && g_pending_seek.load(std::memory_order_relaxed) >= 0));
+    if (cancelled)
+        result = AVERROR_EXIT;
+    else if (rolling && elapsed >= timeout_us)
+    {
+        // The demuxer may have moved even after a timeout. End playback using
+        // the torrent error path so the next decoder tick cannot wait again.
+        result = AVERROR(ETIMEDOUT);
+        g_torrent_error = true;
+        g_ended = true;
+    }
+    if (result >= 0)
+        g_torrent_seek_packet = first;
+    else
+        av_packet_free(&first);
+    if (rolling)
+    {
+        record_torrent_seek("end offset=%lld elapsed_ms=%llu ffmpeg=%d result=%d cancelled=%d",
+                            static_cast<long long>(avio_tell(io)),
+                            static_cast<unsigned long long>(elapsed / 1000),
+                            demux_seek, result, cancelled);
+        if (result < 0)
+            g_torrent_seek_ms = -1;
+    }
+    record_decode(cancelled ? "input seek cancelled" : result >= 0 ? "input seek complete" : "input seek failed",
+                  static_cast<int>(ts / AV_TIME_BASE), result, 0);
+    return result;
+}
+
 bool seek_locked(double seconds) noexcept
 {
     g_seek_picture = -1;
-    const int64_t ts = static_cast<int64_t>(seconds * static_cast<double>(AV_TIME_BASE));
-    if (g_torrent_input || g_network_input)
-    {
-        auto *io=g_torrent_io?g_torrent_io:g_network_io;
-        io->error = 0;
-        io->eof_reached = 0;
-        g_reading_packet = true;
-        pthread_mutex_unlock(&g_lock);
-    }
-    const int result = av_seek_frame(g_fmt, -1, ts, AVSEEK_FLAG_BACKWARD);
-    if (g_torrent_input || g_network_input)
-    {
-        pthread_mutex_lock(&g_lock);
-        g_reading_packet = false;
-        record_decode(result >= 0 ? "input seek complete" : "input seek failed",
-                      static_cast<int>(seconds), result, 0);
-    }
+    g_torrent_seek_ms = -1;
+    const auto ts = static_cast<std::int64_t>(seconds * static_cast<double>(AV_TIME_BASE));
+    const int result = seek_input(ts);
     if (result >= 0)
     {
         audio::clear();

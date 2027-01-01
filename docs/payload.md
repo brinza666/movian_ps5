@@ -1,5 +1,7 @@
 # Loader ELF (port 9021)
 
+> Historical deployment notes. Do not run these commands. Use [DEPLOY](DEPLOY.md) for PPSA99456 through PS5Upload MCP only.
+
 The shipping product is the **home-screen title**, not a payload.
 
 Sources for the old splicer payload live in

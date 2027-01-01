@@ -9,6 +9,7 @@
  */
 
 #include "audio.hpp"
+#include "build_info.hpp"
 #include "diagnostics.hpp"
 #include "font.hpp"
 #include "pad.hpp"
@@ -35,20 +36,21 @@ void checkpoint(const char *message)
 
 int main()
 {
-    checkpoint("v64 entered main");
-    checkpoint("v64 fresh reset begin");
+    // Same literal as the footer, also available before UI initialization.
+    checkpoint(movian::ui::kBuildId);
+    checkpoint("fresh reset begin");
     const bool reset=movian::profile::reset_requested();
-    checkpoint(reset?"v64 fresh reset complete":"v64 fresh reset not completed or not requested");
-    checkpoint("v64 title access begin");
+    checkpoint(reset?"fresh reset complete":"fresh reset not completed or not requested");
+    checkpoint("title access begin");
     const auto access = movian::title_access::request_for_test();
     movian::diagnostics::record("startup", "title access enabled=%d data_verified=%d status=%u path=%s root_restored=%d",
         access.enabled, access.data_verified, access.status, access.path, access.root_restored);
     if (!movian::font::load(MOVIAN_APP0 "/assets/fonts/"))
         movian::screen::notify("Movian: fonts missing from title folder");
-    checkpoint("v64 fonts attempted");
+    checkpoint("fonts attempted");
     (void)movian::pad::init();
-    checkpoint("v64 pad initialized");
+    checkpoint("pad initialized");
     movian::ui::load();
-    checkpoint("v64 UI loaded; waiting for Cross");
+    checkpoint("UI loaded, waiting for Cross");
     movian::screen::run(movian::ui::update, movian::ui::draw);
 }

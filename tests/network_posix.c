@@ -34,11 +34,11 @@ int main(void) {
     assert(movian_net_random_bytes(NULL,1)<0 && errno==EINVAL);
     struct addrinfo hints = {0}, *result = NULL;
     hints.ai_family = AF_UNSPEC;
-    assert(movian_net_getaddrinfo("192.168.10.1","445",&hints,&result)==0);
+    assert(movian_net_getaddrinfo("192.0.2.1","445",&hints,&result)==0);
     assert(result->ai_family==AF_INET && ntohs(((struct sockaddr_in *)result->ai_addr)->sin_port)==445);
     char host[80], service[8];
     assert(movian_net_getnameinfo(result->ai_addr,result->ai_addrlen,host,sizeof host,service,sizeof service,0)==0);
-    assert(!strcmp(host,"192.168.10.1") && !strcmp(service,"445"));
+    assert(!strcmp(host,"192.0.2.1") && !strcmp(service,"445"));
     movian_net_freeaddrinfo(result);
     assert(movian_net_getaddrinfo("::1","21",&hints,&result)==0 && result->ai_family==AF_INET6);
     assert(movian_net_getnameinfo(result->ai_addr,result->ai_addrlen,host,sizeof host,service,sizeof service,0)==0);

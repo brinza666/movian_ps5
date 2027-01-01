@@ -1,5 +1,7 @@
 # Playback
 
+> Dated observations and proposals. See the [current queue](PORTING_PLAN.md) and [verified results](STATUS.md). Follow [AGENTS.md](../AGENTS.md) for Linux commands and console access.
+
 **This binary plays MPEG-1 program streams** (`.mpg` / `.mpeg` / `.mpv` /
 `.m1v`) with pl_mpeg, CPU YUV→RGBA, and 48 kHz stereo AudioOut.
 Resume, seek step, volume/mute, and an OSD menu (Options) are in this

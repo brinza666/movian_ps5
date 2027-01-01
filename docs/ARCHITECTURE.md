@@ -5,14 +5,14 @@
 ```text
 ┌─────────────────────────────────────────────────────────────┐
 │  PS5 home screen  (ShadowMountPlus)                         │
-│    PPSA99455 / Movian                                       │
+│    PPSA99456 / Movian                                       │
 └──────────────────────────┬──────────────────────────────────┘
                            │ launch
                            ▼
 ┌─────────────────────────────────────────────────────────────┐
-│  /data/homebrew/PPSA99455/                                  │
+│  /data/homebrew/PPSA99456/                                  │
 │    eboot.bin          signed FSELF                          │
-│    sce_sys/param.json title metadata (Media, 65536)         │
+│    sce_sys/param.json game 0, badge 1, launchActivity       │
 │    sce_sys/icon0.png  512×512                               │
 │    sce_module/libc.prx  clean-room shim                     │
 │    assets/fonts       Inter + JetBrains Mono                │
@@ -25,7 +25,7 @@
 │    movian::screen   sceVideoOut, 1920×1080 CPU compositor   │
 │    movian::pad      DualSense                               │
 │    movian::ui       Home / Videos / BitTorrent / Plugins    │
-│    (later) player, fs, torrent, plugins                     │
+│    player, fs, torrent, plugins, STPP                       │
 └─────────────────────────────────────────────────────────────┘
 ```
 
@@ -34,12 +34,12 @@ This is the same shape as [ZiZc3/VLC](https://github.com/ZiZc3/VLC):
 | VLC (`ps5/build-title.sh`) | Movian (`app/build.sh`) |
 | --- | --- |
 | `PS5_Vulkan` + RADV + libvlc | starter `kit/` (boilerplate) + our `app/src` |
-| `param.json` titleId `PPSA85300` | `PPSA99455` |
+| `param.json` titleId `PPSA85300` | `PPSA99456` |
 | `applicationCategoryType` 65536 (Media) | 0 (Game, development mode 2026-12-14: Remote Play visible, bind() allowed) |
 | signed `eboot.bin` + `libc.prx` | same |
 | folder under `/data/homebrew` | same |
 | ImGui + Vulkan UI | CPU renderer first (starter); GPU later if needed |
-| libvlc + FFmpeg + ps5vdec | Phase 2 player (FFmpeg, then `libSceVideodec2`) |
+| libvlc + FFmpeg + ps5vdec | Native player (FFmpeg and `libSceVideodec2`) |
 
 We start on the CPU renderer because it is **already proven** on this
 console (`PPSA99901` Hello PS5). VLC’s Vulkan stack requires
@@ -71,22 +71,18 @@ but it is not a home-screen app. Users launch Movian from the icon.
 Port 9021 is often down on this console; Payload Manager (8084) is the
 payload path, and titles do not use it.
 
-## Layering (target)
+## Native sources in `app/src`
 
-```text
-ui.cpp            four places, pad, settings  ← look: docs/M7_CAPABILITIES.md
-plugin_host       Movian API v2 (js)     ← Phase 4, M7 Duktape + movian-go PLUGINS.md
-player            play/pause/seek/osd    ← Phase 2
-  ffmpeg_sw       software decode
-  hwdec           libSceVideodec2        ← Phase 2b, splicer/VLC reference
-fs                usb / download0 / smb  ← Phase 1 / 5
-torrent           magnet + .torrent      ← Phase 3, movian-go internal/backend/bittorrent
-platform          screen, pad, audio, net
-```
+| Boundary | Main implementation |
+| --- | --- |
+| UI and input | `ui.cpp`, `settings_menu.hpp`, `pad_input.cpp` |
+| Plugin host and persistence | `plugins.cpp`, `plugin_http.cpp`, `plugin_keyring.hpp`, `plugin_cookies.hpp` |
+| Media clock and decoding | `player.cpp`, `avdec.cpp`, `hwdec.c`, `audio.cpp` |
+| File and network input | `fs.cpp`, `network.cpp`, `network_posix.c`, `input_file.hpp` |
+| Torrent discovery, peers and cache | `torrent.cpp`, `torrent_peer.cpp`, `torrent_stream.cpp` |
+| Control and diagnostics | `stpp.cpp`, `diagnostics.cpp`, `title_access.cpp` |
 
-Keep `sce*` calls inside platform files. UI and backends should be
-host-testable later (the starter’s `STARTER_PREVIEW` path, renamed
-`MOVIAN_HOST_PREVIEW`).
+Use the [host suite](BUILDING.md) to exercise shared code. Check [runtime observations](STATUS.md) for each feature. Follow the [binding map](PS5-PORT-BINDING.md) and [access evidence](M1_SANDBOX.md).
 
 ## Filesystem (title sandbox)
 
@@ -95,7 +91,7 @@ host-testable later (the starter’s `STARTER_PREVIEW` path, renamed
 | `/app0` | Read-only title image |
 | `/download0` | Persistent per-title data (`downloadDataSize` > 0) |
 | `/data/movian` | Extra media if the sandbox can see `/data` |
-| `/mnt/usb0`… | USB; often hidden until a helper lifts the sandbox (VLC: Helper.elf) |
+| `/mnt/usb0`… | Verify visibility on the current title before use |
 | `/temp0` | Do not assume it exists (starter notes 0x80020002 on some loaders) |
 
 Log file: `/download0/movian-ps5.log`.

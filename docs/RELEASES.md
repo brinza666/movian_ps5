@@ -1,5 +1,7 @@
 # Releases
 
+> Historical deployment notes. Do not run these commands. Use [DEPLOY](DEPLOY.md) for PPSA99456 through PS5Upload MCP only.
+
 GitHub Releases for this repository. **Old tags stay published.** Never
 delete a previous Movian PS5 release to make room for a new one.
 

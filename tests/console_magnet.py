@@ -72,7 +72,7 @@ def announce(tracker, digest, left, ports):
     host = tracker.getsockname()[0]
     conn, remote = tracker.accept()
     with conn:
-        assert remote[0] == "192.168.10.238"
+        assert remote[0] == "192.0.2.238"
         conn.settimeout(5)
         request = conn.makefile("rb").readline(4096)
         assert request.startswith(b"GET /announce?")
@@ -115,17 +115,17 @@ if __name__ == "__main__":
 require('movian/service').create('Magnet test', 'movian-magnet-test:open', 'video', true);
 var page = require('movian/page');
 new page.Route('movian-magnet-test:open', function (page) {
-    page.appendItem('magnet:?xt=urn:btih:HASH&tr=http%3A%2F%2F192.168.10.115%3A48646%2Fannounce', 'directory', {title:'Shared'});
+    page.appendItem('magnet:?xt=urn:btih:HASH&tr=http%3A%2F%2F192.0.2.115%3A48646%2Fannounce', 'directory', {title:'Shared'});
 });
 """.replace("HASH", btih).replace("movian-magnet-test", plugin_id).replace("'magnet:", "'torrent:browse:magnet:" if browse else "'magnet:"))
-    host = "192.168.10.115"
+    host = "192.0.2.115"
     with socket.create_server((host, 48645)) as server, socket.create_server((host, 48646)) as tracker, \
             socket.create_server((host, 48647)) as bad, socket.create_server((host, 48648)) as good:
         server.settimeout(120)
         for digest, payload in () if plugin else ((digest, altered), (digest, info), (multi, damaged), (multi, large)):
             conn, remote = server.accept()
             with conn:
-                assert remote[0] == "192.168.10.238"
+                assert remote[0] == "192.0.2.238"
                 serve(conn, digest, payload)
                 print(remote, len(payload), hashlib.sha1(payload).hexdigest(), flush=True)
 
@@ -135,7 +135,7 @@ new page.Route('movian-magnet-test:open', function (page) {
             server.settimeout(20)
             conn, remote = server.accept()
             with conn:
-                assert remote[0] == "192.168.10.238"
+                assert remote[0] == "192.0.2.238"
                 serve(conn, multi, payload)
                 print(server.getsockname()[1], len(payload), hashlib.sha1(payload).hexdigest(), flush=True)
 
@@ -147,5 +147,5 @@ new page.Route('movian-magnet-test:open', function (page) {
             announce(tracker, multi, len(wire), (48648,))
             conn, remote = good.accept()
             with conn:
-                assert remote[0] == "192.168.10.238"
+                assert remote[0] == "192.0.2.238"
                 seed(conn, multi, wire)

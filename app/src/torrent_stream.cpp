@@ -455,6 +455,19 @@ bool VerifiedFile::uses_cache() const noexcept
     return state_.load(std::memory_order_acquire) != State::idle && piece_size_ != 0;
 }
 
+bool VerifiedFile::waiting_piece(CacheWait &wait) const noexcept
+{
+    if (!uses_cache() || state_ != State::downloading) return false;
+    pthread_mutex_lock(&lock_);
+    wait.piece = requested_;
+    wait.slot = requested_ % slots_active_;
+    const auto &slot = slots_[wait.slot];
+    wait.reserved_for = slot.state == SlotState::requested ? slot.piece : UINT32_MAX;
+    const bool waiting = reading_ && (slot.piece != wait.piece || slot.state != SlotState::verified);
+    pthread_mutex_unlock(&lock_);
+    return waiting;
+}
+
 bool VerifiedFile::claim_piece(const unsigned char *bitfield, std::size_t size,
                                std::uint32_t &piece) noexcept
 {

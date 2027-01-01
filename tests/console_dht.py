@@ -7,7 +7,7 @@ import socket
 import struct
 import zlib
 
-HOST, PORT = "192.168.10.115", 48646
+HOST, PORT = "192.0.2.115", 48646
 SPAN = 262144
 
 
@@ -56,7 +56,7 @@ with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as node, socket.socket() a
     node.settimeout(300)
     query, client = node.recvfrom(2048)
     print("get_peers", client, flush=True)
-    assert client[0] == "192.168.10.238" and b"9:get_peers" in query
+    assert client[0] == "192.0.2.238" and b"9:get_peers" in query
     assert private not in query and b"9:info_hash20:" + public in query
     tx = re.search(rb"1:t4:(.{4})", query, re.DOTALL)[1]
     addr = socket.inet_aton(HOST) + struct.pack("!H", PORT)

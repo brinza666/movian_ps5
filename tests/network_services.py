@@ -9,8 +9,17 @@ from pyftpdlib.handlers import FTPHandler
 from pyftpdlib.servers import FTPServer
 
 def port():
+ # Test the same allowed range as the title, even on high-ephemeral-port hosts.
  with socket.socket() as s:
-  s.bind(('127.0.0.1',0));return s.getsockname()[1]
+  for candidate in available_ports:
+   try:
+    s.bind(('127.0.0.1',candidate))
+    return candidate
+   except OSError:
+    continue
+ raise RuntimeError("No free local fixture ports")
+
+available_ports=iter(range(20000,30001))
 
 exe=Path(sys.argv[1]).resolve()
 with tempfile.TemporaryDirectory(prefix='movian-network-') as temp:

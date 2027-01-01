@@ -1,6 +1,6 @@
 # Environment already running
 
-The home-screen title and the loader ELF do not replace these. They are what the console is already running. Install of the title: [../docs/install.md](../docs/install.md). USB: [../docs/usb.md](../docs/usb.md).
+The home-screen title and the loader ELF do not replace these. They are what the console is already running. Install of the title: [../docs/install.md](../../docs/install.md). USB: [../docs/usb.md](../../docs/usb.md).
 
 | File | Role |
 | --- | --- |

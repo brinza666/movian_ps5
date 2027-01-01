@@ -1,5 +1,7 @@
 # Using Movian (Phase 2 MPEG-1 + options)
 
+> Dated observations and proposals. See the [current queue](PORTING_PLAN.md) and [verified results](STATUS.md). Follow [AGENTS.md](../AGENTS.md) for Linux commands and console access.
+
 The television UI has four places, switched with **L1 / R1**:
 
 | Place | Now | Later |

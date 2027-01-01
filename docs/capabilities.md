@@ -1,5 +1,7 @@
 # Capabilities
 
+> Dated observations and proposals. See the [current queue](PORTING_PLAN.md) and [verified results](STATUS.md). Follow [AGENTS.md](../AGENTS.md) for Linux commands and console access.
+
 - PS5 title (honest): [STATUS.md](STATUS.md)
 - What official M7 *is*: [M7_CAPABILITIES.md](M7_CAPABILITIES.md)
 - Product feel: [PRODUCT.md](PRODUCT.md)

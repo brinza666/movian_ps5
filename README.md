@@ -2,9 +2,9 @@
 
 Native C++20 media-center homebrew, packaged as a signed ShadowMountPlus folder title using the public PS5 payload SDK and the VLC for PS5 build approach.
 
-**Playback test branch: `test/native-playback`, title `PPSA99456`.** The separate production title is `PPSA99455`. Keep their application folders and persistent profiles separate.
+**Playback test title PPSA99456.** Keep the separate production title PPSA99455 untouched. Current development uses Omarchy Linux on development-host and a rootless Ubuntu 24.04 Podman SDK. See [current evidence](docs/STATUS.md), [next playback tests](docs/PORTING_PLAN.md), [loop checks](docs/LOOP.md) and [operating rules](AGENTS.md).
 
-As of 24 November 2026, [v64 is the latest preview](https://github.com/brinza666/movian_ps5/releases/tag/playback-test-v64). It adds orderly local/remote Quit and native-style plugin details/Uninstall. Full host checks, real WSL Movian remote Uninstall and signed packaging passed. **v64 is now uploaded, mounted and running on PS5; its startup logs reach UI initialization. STPP failed with bind error13, and the real WSL client connection reset.** See the [console report](docs/STPP_V64_CONSOLE.md); remote navigation and setting writes have not passed. See the [release notes](docs/release-notes/playback-test-v64.md), [v64 evidence](docs/UI_V64.md) and [port log](docs/PORT_LOG.md).
+The [v64 preview](docs/release-notes/playback-test-v64.md) and [console report](docs/STPP_V64_CONSOLE.md) describe November. The later M1 [DNS](docs/M1_DNS_PROBE.md) and [access](docs/M1_SANDBOX.md) results and [binding measurements](docs/PS5-PORT-BINDING.md) supersede earlier setup assumptions.
 
 ## Capabilities and evidence
 
@@ -18,50 +18,27 @@ As of 24 November 2026, [v64 is the latest preview](https://github.com/brinza666
 | Plugin API v2 | Duktape host, catalog, ZIP installation, routes, settings, stores and artwork. v64 adds working local/remote Uninstall, private-data cleanup and pushed native status. Compatibility and live account login depend on each plugin. |
 | STPP remote control | v60 server and shared Home/Settings callbacks passed against unmodified WSL M7, including a persisted native toggle and return Home. v64 PS5 listener bind failed with errno13; complete resources/settings/player coverage is separate. |
 
-The v59 hostname-based HTTP/UDP/DHT failure remains unresolved; the numeric-IP control succeeded. DNS work is deferred. The v59 diagnostics listener was denied by the title sandbox (bind error 13). The latest ZIP includes optional one-shot title-access support but no authorization request. The recovered v60 log shows an intentional exit after failed root restoration; the recovered v62 access attempt lacks a successful title-root restoration proof. v64 retained the consumed marker and did not repeat that unchanged experiment. The published v53 package excludes sandbox lift.
+## Linux build and verification
 
-## Build in WSL2 Ubuntu 24.04
-
-Install the public [ps5-payload SDK](https://github.com/ps5-payload-dev/sdk) and provision the [ps5-homebrew-starter](https://github.com/MiladRTX/ps5-homebrew-starter) kit first. Host tools include Clang/LLD 18, a C++20 compiler, Make, Python 3, Git, curl, unzip, Meson/Ninja, pkg-config and Node.js. Console builds run in WSL with no proprietary SDK.
+With the repo lease, run these from `~/work/movian_ps5`.
 
 ```bash
-git clone --branch test/native-playback https://github.com/brinza666/movian_ps5.git
-cd movian_ps5
-export PS5_PAYLOAD_SDK="$HOME/.ps5-starter/ps5-payload-sdk"
-export PS5_STARTER="/path/to/ps5-homebrew-starter"
-export PS5_HOST="PS5_IP"
 bash scripts/doctor.sh
-bash scripts/build-ffmpeg-ps5.sh
-bash scripts/self-check.sh
-bash app/build.sh
-# build/app/PPSA99456/ and build/app/PPSA99456.zip
+~/ps5-tools/movian-build.sh
+~/ps5-tools/movian-build.sh build-only
 ```
 
-`app/build.sh` fetches pinned Duktape/miniz/Gumbo sources, builds libsmb2 as needed, links existing static FFmpeg libraries and signs/packages `eboot.bin` through the kit. Run the FFmpeg step first for a fresh checkout. Generated dependencies and artifacts stay under ignored `.deps/` and `build/`. The title ID comes from `app/sce_sys/param.json`; older production documents use `PPSA99455`.
+The [build guide](docs/BUILDING.md) covers SDK provisioning, parallelism, ccache and optional host fixtures. Outputs are `build/app/PPSA99456/` and `build/app/PPSA99456.zip`. Rebuild clean HEAD before an owner deployment so the footer and startup log show the right commit.
 
-From PowerShell in this checkout, run the required check with `wsl -d Ubuntu-24.04 -- bash scripts/self-check.sh`. Optional plugin, Matroska and real SMB2/FTP fixtures require the `MOVIAN_HOST_*` paths in [the script](scripts/self-check.sh). A base check does not imply optional fixtures ran. Host results and console results are recorded separately.
+## Test title deployment
 
-## Install and verify on PS5
-
-Use a supported homebrew runtime with ShadowMountPlus and an FTP server. Close the test title, extract the complete `PPSA99456` folder and upload it to `/data/homebrew/PPSA99456/` using your actual FTP port (2121 on the tested setup). Retain executable permissions and verify uploaded bytes before activation. Include `eboot.bin`, `sce_sys`, `sce_module` and assets. Do not send `eboot.bin` to the payload loader on port 9021.
-
-The build tool also provides `bash app/build.sh deploy "$PS5_HOST"` when the kit FTP configuration matches the console. Manual staging supports other FTP ports. Preserve the previous folder until the replacement starts successfully.
-
-```bash
-curl -sS -X POST "http://$PS5_HOST:10101/api/v1/scan"
-curl -sS -X POST "http://$PS5_HOST:10101/api/v1/games/mount" \
-  -H 'Content-Type: application/json' -d '{"title_id":"PPSA99456"}'
-```
-
-Launch the mounted icon. A mount alone does not prove startup. Check the version, Home, controller input and startup log; then test picture, audible sound, seeks and EOF on a known local fixture before repeating over SMB/FTP or torrent. klog uses TCP 3232 on the tested setup; diagnostics persist under `/download0`. A remote property update is independent of decoded picture and audible output.
-
-Settings and installed plugins persist in the title's `/download0` profile across app-folder replacements. The requested fresh-profile v60 test has a scoped one-time reset, gated by a separately uploaded request after a verified backup; its console execution is pending. Installing an archive alone does not clear the profile. Keep personal configurations, credentials, device identities and private tracker data out of release assets.
+Follow [DEPLOY.md](docs/DEPLOY.md). Use only the paired PS5Upload MCP on localhost port 19113. With the PS5 lease, `bash scripts/deploy.sh --check` compares the package with the installed files. Use MCP for any approved transfer. Confirm job success and `bash scripts/deploy.sh --verify` before launch. Verify the new PID, logs and a fresh frame. Keep the profile separate from the application folder. Never send the eboot to a payload loader.
 
 ## Remote control and diagnostics
 
 [STPP findings and implementation plan](docs/REMOTE_CONTROL_STPP.md) describes the observed Movian-to-Movian property protocol. Discovery uses UDP 42000; connect to the advertised HTTP port. STPP upgrades at `/api/stpp` and carries navigation, settings and live properties. Pixel/audio inspection requires separate verification.
 
-This controller has been verified against an existing Movian peer. The PS5 title listens for STPP on TCP 12000 (fallbacks 12001-12010, then an ephemeral port; the sandbox denies TCP 40000 and above, so not 42000) when Network → Allow remote control is enabled. UDP discovery on 42000 is denied, so connect directly with stpp://192.168.10.238:12000 (the chosen port is in /download0/movian-stpp-port.txt). Diagnostics now use TCP 42001. Console binding is pending verification; use the actual reachable endpoint, not a claimed test pass.
+The PS5 test title listens on TCP 12000 with fallbacks 12001–12010 and a bounded dynamic port in 20000–29999. The current port is in /download0/movian-stpp-port.txt. Discovery on UDP 42000 is send-only. Diagnostics use TCP 12020 and built-in FTP defaults to 7777. Use MCP alone for the project console. The following example is for a separate desktop test peer.
 
 ```bash
 python3 -m venv build/stpp-client-venv
@@ -96,3 +73,6 @@ and a separate one-shot console request. Standard `bash app/build.sh` omits
 helper support. See [the exact opt-in/reset procedure](docs/STPP_V60.md). Public
 ZIPs contain no request markers. Host UI acceptance can be rerun with
 `bash scripts/test-ui-stpp.sh` after provisioning its documented host dependencies.
+
+## Experimental public snapshot (2027-01-01)
+This branch is a sanitized source snapshot of the January 1 v76 development checkout; it does not contain unpublished private commit history or raw console evidence. The underlying development build passed native compilation and clean installation/Home-screen verification on one firmware 4.03 console. Playback, seeking and full feature parity remain experimental. The public snapshot itself has a distinct commit/build ID; see [current status](docs/STATUS.md) and [building](docs/BUILDING.md). Use your own console and fixture addresses; the examples use documentation-only addresses.

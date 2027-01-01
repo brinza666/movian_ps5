@@ -1,3 +1,5 @@
+> Historical handoff. For current Linux builds, leases and PPSA99456-only operations use [AGENTS.md](../AGENTS.md), [BUILDING.md](BUILDING.md) and [DEPLOY.md](DEPLOY.md). Do not execute legacy deployment commands.
+
 # New session handoff — Movian for PS5
 
 Give this file to the next agent or human. It is enough to start Phase 1
@@ -16,7 +18,7 @@ the product reference. Do not resume the broken Go ELF or the stub
 cd /mnt/c/Users/brinza/Documents/deep/movian_ps5
 bash scripts/doctor.sh
 bash app/build.sh
-# optional: bash app/build.sh deploy 192.168.10.238
+# optional: bash app/build.sh deploy 192.0.2.238
 ```
 
 On Windows PowerShell (host tools only):
@@ -44,12 +46,12 @@ Read, in order:
 | --- | --- |
 | Windows | 11 Pro, user `brinza` |
 | WSL | Ubuntu-24.04, user `brinza` |
-| SDK | `/home/brinza/.ps5-starter/ps5-payload-sdk` (v0.42), also `PS5_PAYLOAD_SDK` in `~/.bashrc` |
+| SDK | `/home/developer/.ps5-starter/ps5-payload-sdk` (v0.42), also `PS5_PAYLOAD_SDK` in `~/.bashrc` |
 | Windows SDK copy | `C:\Users\brinza\Documents\deep\ps5-payload-sdk\ps5-payload-sdk` |
 | Starter + kit | `C:\Users\brinza\Documents\deep\ps5-homebrew-starter` (`kit/` = boilerplate) |
 | This repo | `C:\Users\brinza\Documents\deep\movian_ps5` → https://github.com/brinza666/movian_ps5 |
 | GitHub | `gh` as `brinza666`, HTTPS. `git@github.com` SSH is **not** working; use HTTPS |
-| Console IP | `192.168.10.238` |
+| Console IP | `192.0.2.238` |
 | FTP | 2121 (`ftpsrv`) |
 | klog | 3232 |
 | ShadowMount API | 10101 (`POST /api/v1/scan`, `POST /api/v1/games`, `POST /api/v1/games/mount`) |
@@ -68,9 +70,9 @@ Read, in order:
 WSL build environment:
 
 ```bash
-export PS5_PAYLOAD_SDK=/home/brinza/.ps5-starter/ps5-payload-sdk
+export PS5_PAYLOAD_SDK=/home/developer/.ps5-starter/ps5-payload-sdk
 export PS5_STARTER=/mnt/c/Users/brinza/Documents/deep/ps5-homebrew-starter
-export PS5_HOST=192.168.10.238
+export PS5_HOST=192.0.2.238
 ```
 
 ## Deploy loop that already worked for Hello PS5
@@ -78,7 +80,7 @@ export PS5_HOST=192.168.10.238
 1. `bash app/build.sh`
 2. Upload `build/app/PPSA99455/` to `/data/homebrew/PPSA99455/` (build.sh
    `deploy` or the PowerShell FTP helper).
-3. `POST http://192.168.10.238:10101/api/v1/games/mount` with
+3. `POST http://192.0.2.238:10101/api/v1/games/mount` with
    `{"title_id":"PPSA99455"}` if the icon is present but not launched.
    There is no generic “launch” API; mount often causes the system to
    start the title.

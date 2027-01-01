@@ -38,7 +38,7 @@ def fixture():
     assert digest.hex() == '2c78cbda5d3ed7020a73de701b549d792a45db6a'
     wire = b'A' * 37 + (root / 'app/assets/hevc-test.mp4').read_bytes() + b'Z' * 19
     assert b''.join(hashlib.sha1(wire[i:i+262144]).digest() for i in range(0, len(wire), 262144)) in info
-    url = b'http://192.168.10.115:48646/announce'
+    url = b'http://192.0.2.115:48646/announce'
     return b'd8:announce%d:' % len(url) + url + b'4:info' + info + b'e', digest, wire
 
 
@@ -54,7 +54,7 @@ if __name__ == '__main__':
         cookie = b'test=' + secrets.token_hex(16).encode()
         scoped = b'test=' + secrets.token_hex(16).encode()
         short = b'brief=' + secrets.token_hex(16).encode()
-    host = '192.168.10.115'
+    host = '192.0.2.115'
     with socket.create_server((host, 48645)) as site, socket.create_server((host, 48646)) as tracker, \
             socket.create_server((host, 48648)) as peer:
         site.settimeout(180)
@@ -78,7 +78,7 @@ if __name__ == '__main__':
                 conn.settimeout(8)
                 conn = context.wrap_socket(conn, server_side=True)
             with conn:
-                assert remote[0] == '192.168.10.238'
+                assert remote[0] == '192.0.2.238'
                 conn.settimeout(5)
                 with conn.makefile('rb') as request:
                     assert request.readline(4096).split()[:2] == [b'GET', path]
@@ -108,7 +108,7 @@ if __name__ == '__main__':
                         location = b'/files/start' if path == b'/download/0' else b'clip.torrent'
                     if chain:
                         location = {b'/download/0': b'/next', b'/next': b'?download=1',
-                                    b'/next?download=1': b'http://192.168.10.115:48645/clip.torrent'}[path]
+                                    b'/next?download=1': b'http://192.0.2.115:48645/clip.torrent'}[path]
                     conn.sendall(b'HTTP/1.1 302 Found\r\nConnection: close\r\n'
                                  + extra + b'Location: ' + location + b'\r\nContent-Length: 0\r\n\r\n')
                     print(path.partition(b'?')[0], 302, flush=True)
@@ -120,5 +120,5 @@ if __name__ == '__main__':
         announce(tracker, digest, len(wire), (48648,))
         conn, remote = peer.accept()
         with conn:
-            assert remote[0] == '192.168.10.238'
+            assert remote[0] == '192.0.2.238'
             seed(conn, digest, wire)

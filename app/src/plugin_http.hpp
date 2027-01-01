@@ -6,8 +6,8 @@
 namespace movian::plugins
 {
 inline constexpr char kinozal_primary_host[] = "kinozal.cloudns.nz";
-inline constexpr char test_range_https[] = "https://192.168.10.115:48645/hevc-test.mp4";
-inline constexpr char test_retracker[] = "https://192.168.10.115:48644/announce";
+inline constexpr char test_range_https[] = "https://192.0.2.115:48645/hevc-test.mp4";
+inline constexpr char test_retracker[] = "https://192.0.2.115:48644/announce";
 inline constexpr char test_announce[] =
     "?info_hash=%E6%77%2F%51%CF%52%EC%7F%7F%B9%60%F6%EE%58%E6%A1%68%42%51%9A&peer_id=";
 struct Header { const char *name; const char *value; };

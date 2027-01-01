@@ -1,18 +1,40 @@
-# Deploy and debug
+# Deploy and debug PPSA99456
 
-Console: **192.168.10.238** (this house). Override with `PS5_HOST`.
+## Scope and preflight
 
-## Prerequisites on the PS5
+Use the paired PS5Upload MCP at `http://127.0.0.1:19113/mcp` on development-host. Supply `console="192.0.2.238"` on every tool that takes a console. No other engines, direct HTTP, FTP, sockets or port checks. Only the test title PPSA99456 is in scope. Never touch production, other titles, saves or system partitions. Use the [current lease rules](../AGENTS.md). The host-only dry run does not grant deployment permission.
 
-Your jailbreak chain (this console: firmware 4.03) → elfldr → kstuff-ng → ShadowMountPlus → ftpsrv, then optionally etaHEN (see "etaHEN with kstuff-ng" below).
+1. Call `engine_status`, then `engine_events_recent`, then `consoles_status`. Confirm the engine is paired and the helper available. Check `consoles_readiness`, `games_installed`, `processes_list`, `console_ui_state` and `rp_session`. Require complete data for the target. Stop on another running title or conflicting focus. The installed source should be `/data/homebrew/PPSA99456`.
+2. Verify a [green build](BUILDING.md). Rebuild the clean commit after local commit. Match the exact build ID printed by the wrapper, including local time. No activation of a dirty package as a clean one.
+3. With the PS5 lease run `bash scripts/deploy.sh --check`. This read-only command uses `~/ps5-tools/ps5upload_mcp.py` on port 19113. It checks the folder against its ZIP, then compares every packaged file by size and CRC32 on the console. It ignores remote-only files and never deletes them. A missing file, unavailable checksum or invalid local archive requires investigation. An incomplete check exits 2.
+4. The helper can return ready while the file channel still reports `ava1_unreachable`. The client retries only those file reads, after 0.6 and 1.5 seconds. Use `shell_run` with `stat /data/homebrew/PPSA99456/eboot.bin` for independent metadata. Do not replay a launch or upload on an ambiguous response.
 
-| Service | Port | Use |
-| --- | --- | --- |
-| ftpsrv | 2121 | upload the title folder |
-| klogsrv | 3232 | live kernel / app stderr |
-| ShadowMountPlus API | 10101 | scan / list / mount |
-| Payload Manager | 8084 | payloads only |
-| elfldr | 9021 | optional, **not** for `eboot.bin` |
+## Transfer
+
+The Linux engine reads the checkout directly. With approval for the replacement, stop a running **test** title with `games_stop` and confirm exit via processes_list. Recheck focus before launching. Follow the preflight decision.
+
+| Result | Operation |
+| --- | --- |
+| match | No upload is needed |
+| upload_file | Only the eboot differs. Use `src=/home/developer/work/movian_ps5/build/app/PPSA99456/eboot.bin` and `dest=/data/homebrew/PPSA99456/eboot.bin` |
+| upload_dir | Metadata or assets differ. Use `src_dir=/home/developer/work/movian_ps5/build/app/PPSA99456` and `dest_root=/data/homebrew/PPSA99456` |
+
+Wait using `jobs_wait(job_id, timeout_s=15)`. Continue while unfinished. Confirm **status done** with `jobs_get` and inspect counts before retrying anything. Run `bash scripts/deploy.sh --verify`. Exit 0 requires all packaged files to match, exit 1 means differences remain. Use `files_stat` to check the eboot mode and size. Check registration again after a metadata update. A byte match cannot establish what is already running.
+
+## Launch and observe
+
+Call `games_launch` once with `title_id=PPSA99456`. Poll PID, focus and fresh logs for up to a minute or longer while startup is progressing, including after a timeout or 502. A second launch can background the first. Keep main in the screen loop.
+
+Use `shell_run` with one helper command per call. Check exit_code and timed_out, filter output before sharing it and never collect credentials. The app sees /download0. With the title running, list `/mnt/sandbox` first. Substitute the newest active PPSA99456_00* folder for PPSA99456_000 in the examples. Run each command separately.
+
+```text
+tail -n 8 /mnt/sandbox/PPSA99456_000/download0/hevc-test-startup.log
+tail -n 40 /mnt/sandbox/PPSA99456_000/download0/movian-ps5.log
+cat /mnt/sandbox/PPSA99456_000/download0/movian-dns.txt
+cat /mnt/sandbox/PPSA99456_000/download0/movian-stpp-port.txt
+```
+
+Compare the startup ID and on-screen footer against the build. Inspect a fresh image via [the PS5Upload skill](../.agents/skills/ps5upload-ops/SKILL.md) and check frame age. Game category 0 should show a picture. Investigate black frames, stale registration or mismatches before claiming success. For playback require hardware and PCM counters, drops, verified pieces and progress after a seek. Never send an eboot to the payload loader or probe 9021. Use [the loop evidence format](LOOP.md#what-qualifies-as-progress) when reporting the result.
 
 ## etaHEN with kstuff-ng (decided 2026-12-14)
 
@@ -29,52 +51,3 @@ Order and config (the only supported way here):
 6. If etaHEN misbehaves, stop it by killing its `hen_daemon` / `etaHEN` processes (`processes_kill`), not elfldr; if kstuff is off, restart the console and run the autoloader again.
 
 Sources: https://github.com/etaHEN/etaHEN/releases (2.1B no_kstuff, 2.4B elfldr, 2.5B), https://github.com/EchoStretch/kstuff-ng/releases (v1.04, FW 1.00-13.60), https://1nk1.github.io/ps5-bundle-autoloader/docs/05-etahen.html and /06-troubleshooting.html, https://github.com/ArkSama/PS5-Lapy-JB-Daemon.
-
-## Upload
-
-```bash
-bash app/build.sh deploy 192.168.10.238
-```
-
-Or from Windows:
-
-```powershell
-C:\Users\brinza\Documents\deep\tools\ps5-ftp.ps1 -Action put `
-  -Local C:\Users\brinza\Documents\deep\movian_ps5\build\app\PPSA99455\eboot.bin `
-  -Remote /data/homebrew/PPSA99455/eboot.bin
-```
-
-The kit deploy uploads under a temp name and publishes `eboot.bin` last.
-**Close Movian** before replacing files. ShadowMountPlus scan interval is
-about 90 seconds (`stability_wait_seconds=20`). Force a scan:
-
-```bash
-curl -sS -X POST http://192.168.10.238:10101/api/v1/scan
-curl -sS -X POST http://192.168.10.238:10101/api/v1/games
-```
-
-There is no public “launch” RPC. `POST /api/v1/games/mount` with
-`{"title_id":"PPSA99455"}` mounts the title; on this console that has
-also triggered `launchApp(PPSA99455)`.
-
-## klog
-
-```powershell
-# existing monitor writes C:\Users\brinza\Documents\deep\ps5-logs\
-```
-
-Success looks like `createApp PPSA99455` then `EXEC /app0/eboot.bin`.
-A SIGSEGV immediately after a payload toast is the **SDK CRT `_start`**
-bug on `hello.elf`, not a title bug. Titles must **not return from
-`main`** — `screen::run` loops forever so the shell can close the app.
-
-## Logs inside the title
-
-`/download0/movian-ps5.log` (FTP get after a run).
-
-## Do not
-
-- Send `eboot.bin` or `payload.elf` to 9021 interchangeably.
-- Put videos inside `PPSA99455/` (that folder is the app image).
-- Relaunch an `.ffpfsc` of the same path without restarting
-  ShadowMountPlus (stale mount). Phase 0 ships a **folder**, not ffpfsc.

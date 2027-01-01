@@ -1,5 +1,7 @@
 # Remote control of the Movian test title
 
+> Historical deployment notes. Do not run these commands. Use [DEPLOY](DEPLOY.md) for PPSA99456 through PS5Upload MCP only.
+
 Observed on 2026-11-24. Keep `PPSA99456` separate from production titles. The user authorized autonomous opening and closing of this test title while away. This document distinguishes filesystem mounting, process lifecycle, and Movian UI control.
 
 ## ShadowMountPlus mounts the title; it does not launch it

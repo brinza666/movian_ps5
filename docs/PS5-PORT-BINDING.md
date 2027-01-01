@@ -6,14 +6,16 @@ Written 2026-12-15 after the P1b post-lift bind map (commit 14eeffb). Mandatory 
 
 | Purpose | Proto | Port | Bind addr | Notes |
 |---|---|---|---|---|
-| STPP / remote control / property server | TCP | 12000, then 12001-12010, then ephemeral (0) | 0.0.0.0 | app/src/ui.cpp listen_on_allowed_port(); real port written to /download0/movian-stpp-port.txt |
+| STPP / remote control / property server | TCP | 12000, then 12001-12010, then dynamic 20000-29999 | 0.0.0.0 | app/src/ui.cpp listen_on_allowed_port(); real port written to /download0/movian-stpp-port.txt |
 | Remote diagnostics LAN | TCP | 12020 | 0.0.0.0 | app/src/diagnostics.hpp port (was 42001, always EACCES). Falls back to the FTP log when bind fails |
-| Built-in FTP server | TCP | 7777 default | 0.0.0.0 | settings allow 1024-65535; anything >= 40000 will fail, keep <= 30000 |
+| Built-in FTP server | TCP | 7777 default | 0.0.0.0 | settings allow unreserved 1024-30000, PASV/EPSV use 20000-29999 |
 | STPP discovery (client query) | UDP | send to 239.255.255.250:42000 from an ephemeral socket | - | sending TO 42000 needs no bind on 42000, keep it |
-| Being discoverable (answer queries on UDP 42000) | UDP | 42000 | - | IMPOSSIBLE inside the title (EACCES pre- and post-lift). Use direct stpp://192.168.10.238:12000 |
+| Being discoverable (answer queries on UDP 42000) | UDP | 42000 | - | IMPOSSIBLE inside the title (EACCES pre- and post-lift). Use direct stpp://192.0.2.238:12000 |
 | Torrent peers / DHT | TCP/UDP | outgoing only today | - | if an incoming listener is added, use 20000-29999 (not 40000+) and add it to the bind map first |
 
 Never choose a listen port >= 40000 in the title (exact cutoff between 30000 and 40000, not narrowed yet). Never reuse ports owned by other PS5 software on this console (list below).
+
+The v76 listeners try at most 32 dynamic ports per allocation. Invalid ports from old FTP profiles restore the default with the server disabled and the other fields preserved. No default port changed. The startup map now omits high and tool-owned ports. The dated measurements and proposals below are historical. See [AGENTS.md](../AGENTS.md) for current MCP-only access and lease rules.
 
 ## What we measured on PPSA99456 (game category, FW 4.03, kstuff-ng + etaHEN 2.5B)
 
@@ -58,16 +60,16 @@ Takeaways:
 ## Discovery strategy
 
 - Client side (Movian PS5 finds desktop Movian): keep Discovery::start in app/src/stpp.cpp; it sends to 239.255.255.250:42000 from an ephemeral socket with "request replies without offering a listener". No bind on 42000 needed.
-- Server side (desktop Movian finds the PS5): impossible in-title. Options, in order: (a) direct URL stpp://192.168.10.238:12000 (current, works); (b) optional later: a tiny responder payload launched through PS5Upload payloads_send that listens on UDP 42000 and answers with port 12000 (payload context can bind high ports); (c) research only: request elevation through etaHEN IPC 127.0.0.1:9028 instead of the file drop, then re-run the bind map. Do not spend loop cycles on (b)/(c) before P1 playback is done.
+- Server side (desktop Movian finds the PS5): impossible in-title. Options, in order: (a) direct URL stpp://192.0.2.238:12000 (current, works); (b) optional later: a tiny responder payload launched through PS5Upload payloads_send that listens on UDP 42000 and answers with port 12000 (payload context can bind high ports); (c) research only: request elevation through etaHEN IPC 127.0.0.1:9028 instead of the file drop, then re-run the bind map. Do not spend loop cycles on (b)/(c) before P1 playback is done.
 
 ## Checklist when changing any default port
 
-1. Constant in code: app/src/ui.cpp listen_on_allowed_port() order[], app/src/diagnostics.hpp port, app/src/network.hpp ftp_port default.
+1. Constant in code: app/src/ui.cpp listen_on_allowed_port(), app/src/diagnostics.hpp port, app/src/network.hpp ftp_port default.
 2. User-visible strings: app/src/ui.cpp settings rows and notifications (search the old number).
 3. Bind map probes: app/src/ui.cpp log_bind_matrix() includes the new port so it is measured every launch.
-4. Host-side clients/tests: scripts/stpp-mirror.sh, scripts/stpp-bridge-*.py/.ps1, tests/diagnostics_outbound.py, E:\ps5-tools watch-dashboard.py / Cockpit if it shows a port.
-5. Docs: this file, AGENTS.md "Ports (mandatory)", docs/STATUS.md entry, README.md, .agents/skills/*/SKILL.md mirror lines, E:\ps5-tools\PRIORITIES.md.
-6. Verify on console (PPSA99456 only): read /mnt/sandbox/PPSA99456_000/download0/movian-bindmap.txt (bind_errno 0 ok, 48 allowed-but-taken, 13 denied) and movian-stpp-port.txt via PS5Upload MCP; connect with stpp-mirror.sh. Never verify with Test-NetConnection / nc -z / bare TCP opens, and never against 9021.
+4. Host-side clients/tests: scripts/stpp-mirror.sh, scripts/stpp-bridge-*.py/.ps1, tests/diagnostics_outbound.py, ~/ps5-tools/watch-dashboard.py / Cockpit if it shows a port.
+5. Docs: this file, AGENTS.md "Ports (mandatory)", docs/STATUS.md entry, README.md, .agents/skills/*/SKILL.md mirror lines, ~/ps5-tools/PRIORITIES.md.
+6. Verify on console (PPSA99456 only): read /mnt/sandbox/PPSA99456_000/download0/movian-bindmap.txt (bind_errno 0 ok, 48 allowed-but-taken, 13 denied) and movian-stpp-port.txt via PS5Upload MCP. Never verify with Test-NetConnection / nc -z / bare TCP opens, and never against 9021.
 
 
 ## Addendum (second research pass, 2026-12-15): corroboration, ranked options, remaining >= 40000 spots
@@ -91,7 +93,7 @@ Takeaways:
 ### Remaining hardcoded >= 40000 in the repo (audit 2026-12-15, HEAD d091a4b)
 In-title listeners: none left (diagnostics 42001 -> 12020 done; STPP is on 12000).
 Still wrong or misleading, all small, for the loop to fix in a normal step:
-- app/src/network.cpp:261 and app/src/ui.cpp:5013,5019: FTP port setting accepts 1024..65535, so the user can type a port that will EACCES. Clamp to 1024..30000 and change the notify text.
+- Resolved in v76. The FTP setting, profile load, save, server start and UI now enforce the permitted port range. See tests/listener_ports.cpp and tests/listener_ports.py.
 - app/src/stpp.cpp:362 destination UDP 42000: send-only, correct, keep.
 - app/src/ui.cpp:3036 udp://127.0.0.1:48641/announce, app/src/torrent_peer.cpp:417,522 (48646) and tests/console_*: outgoing connections to LAN-host test fixtures, not title listeners; fine.
 - Host side only (not subject to the PS5 sandbox): scripts/stpp-bridge-relay.ps1 (42111), stpp-bridge-wsl.py (48644), tests/console_stpp.py --viewer 42000 (desktop Movian HTTP). Leave.

@@ -11,6 +11,7 @@
 #include <cstring>
 #include <memory>
 #include <iterator>
+#include <mutex>
 
 #if defined(MOVIAN_HAVE_FFMPEG) || defined(MOVIAN_TORRENT_TEST)
 #include <arpa/inet.h>
@@ -59,6 +60,7 @@ bool fail(char *error, std::size_t size, const char *message)
 #if defined(MOVIAN_HAVE_FFMPEG) || defined(MOVIAN_TORRENT_TEST)
 constexpr unsigned block_size = 16 * 1024;
 constexpr unsigned io_timeout_ms = 6000;
+constexpr auto no_piece = UINT32_MAX;
 constexpr char download_dir[] = MOVIAN_DOWNLOAD0 "/torrents";
 
 [[maybe_unused]] bool random_bytes(void *bytes, std::size_t length)
@@ -134,18 +136,33 @@ std::uint64_t now_ms()
     return static_cast<std::uint64_t>(now.tv_sec) * 1000 + now.tv_nsec / 1000000;
 }
 
+struct PeerMutex
+{
+    pthread_mutex_t mutex = PTHREAD_MUTEX_INITIALIZER;
+    ~PeerMutex() { pthread_mutex_destroy(&mutex); }
+    void lock() noexcept { pthread_mutex_lock(&mutex); }
+    void unlock() noexcept { pthread_mutex_unlock(&mutex); }
+};
+
 struct Peer
 {
     int fd = -1;
     std::atomic<bool> &cancel;
+    const VerifiedFile *cache = nullptr;
     unsigned char bitfield[8192]{};
     std::size_t bitfield_size = 0;
+    PeerMutex status_lock{};
+    std::uint32_t requesting = no_piece;
+    std::uint32_t redirected_to = no_piece;
+    bool choked = true;
     ~Peer() { reset(); }
     int reset()
     {
         const int result = fd >= 0 ? close(fd) : -1;
         fd = -1;
+        const std::lock_guard lock(status_lock);
         bitfield_size = 0;
+        choked = true;
         return result;
     }
 
@@ -153,6 +170,18 @@ struct Peer
     {
         while (!cancel.load(std::memory_order_relaxed) && now_ms() < deadline)
         {
+            // End this connection before releasing its reservation. The receiver
+            // may still be writing directly into the reserved RAM slot.
+            if (cache && requesting != no_piece)
+            {
+                VerifiedFile::CacheWait demand;
+                if (cache->waiting_piece(demand) && demand.reserved_for == requesting &&
+                    demand.piece != requesting)
+                {
+                    redirected_to = demand.piece;
+                    return false;
+                }
+            }
             pollfd p{fd, events, 0};
             const int rc = poll(&p, 1, 200);
             if (rc > 0)
@@ -323,8 +352,14 @@ bool read_message(Peer &peer, unsigned char *data, std::uint32_t &length, std::u
     length = get32(prefix);
     if (length > block_size + 9 || !peer.transfer(data, length, false, deadline))
         return false;
+    if (length == 1 && data[0] <= 1)
+    {
+        const std::lock_guard lock(peer.status_lock);
+        peer.choked = data[0] == 0;
+    }
     if (length > 1 && data[0] == 5 && length - 1 <= sizeof peer.bitfield)
     {
+        const std::lock_guard lock(peer.status_lock);
         peer.bitfield_size = length - 1;
         std::memcpy(peer.bitfield, data + 1, peer.bitfield_size);
     }
@@ -332,7 +367,10 @@ bool read_message(Peer &peer, unsigned char *data, std::uint32_t &length, std::u
     {
         const auto index = get32(data + 1);
         if (index / 8 < peer.bitfield_size)
+        {
+            const std::lock_guard lock(peer.status_lock);
             peer.bitfield[index / 8] |= 0x80 >> (index % 8);
+        }
     }
     return true;
 }
@@ -519,7 +557,7 @@ void lookup_dht(DhtLookup &job)
     if (job.fixture)
     {
         sockaddr_in address{};
-        if (resolve_udp("192.168.10.115", "48646", address)) add(address, nullptr);
+        if (resolve_udp("192.0.2.115", "48646", address)) add(address, nullptr);
     }
     else for (const auto &seed : seeds)
     {
@@ -785,12 +823,13 @@ bool request_block(Peer &peer, unsigned index, unsigned offset, unsigned length,
     return peer.transfer(request, sizeof request, true, deadline);
 }
 
-bool receive_piece(Peer &peer, unsigned index, unsigned length, unsigned window,
-                   unsigned char *message, unsigned char *dest, unsigned timeout_ms = io_timeout_ms)
+const char *receive_piece(Peer &peer, unsigned index, unsigned length, unsigned window,
+                          unsigned char *message, unsigned char *dest,
+                          unsigned timeout_ms = io_timeout_ms)
 {
     constexpr unsigned max_blocks = 16 * 1024 * 1024 / block_size;
     const unsigned blocks = (length + block_size - 1) / block_size;
-    if (!blocks || blocks > max_blocks || !window) return false;
+    if (!blocks || blocks > max_blocks || !window) return "invalid_size";
 
     bool received[max_blocks]{};
     unsigned next = 0, remaining = blocks;
@@ -803,26 +842,28 @@ bool receive_piece(Peer &peer, unsigned index, unsigned length, unsigned window,
         {
             const unsigned offset = next * block_size;
             if (!request_block(peer, index, offset, std::min(block_size, length - offset), deadline))
-                return false;
+                return peer.cancel ? "cancelled" : now_ms() >= deadline ? "send_timeout" : "send_failed";
         }
         std::uint32_t size;
-        if (!read_message(peer, message, size, deadline) || (size && message[0] == 0))
-            return false;
+        if (!read_message(peer, message, size, deadline))
+            return peer.cancel ? "cancelled" : now_ms() >= deadline ? "receive_timeout" : "receive_failed";
+        if (size && message[0] == 0)
+            return "choked";
         if (!size || message[0] != 7)
             continue;
         if (size < 9 || get32(message + 1) != index)
-            return false;
+            return "invalid_block";
         const auto offset = get32(message + 5);
         const unsigned block = offset / block_size;
         if (offset % block_size || block >= next || received[block] ||
             size - 9 != std::min(block_size, length - offset))
-            return false;
+            return "invalid_block";
         std::memcpy(dest + offset, message + 9, size - 9);
         received[block] = true;
         --remaining;
         deadline = now_ms() + timeout_ms;
     }
-    return true;
+    return nullptr;
 }
 
 struct CacheSession
@@ -839,6 +880,7 @@ struct CacheSession
     std::atomic<unsigned> active_peers{0};
     std::atomic<unsigned> received{0};
     std::atomic<std::uint64_t> received_bytes{0};
+    PeerMutex peers_lock{};
 };
 
 struct CachePeer
@@ -848,7 +890,48 @@ struct CachePeer
     bool manual = false;
     std::atomic<bool> done{false};
     char failure[128]{};
+    Peer *connection = nullptr; // Guarded by session->peers_lock.
 };
+
+void report_piece_wait(CacheSession &job, CachePeer (&peers)[max_cache_connections], unsigned workers)
+{
+    VerifiedFile::CacheWait demand;
+    if (!job.stream.waiting_piece(demand)) return;
+    const auto piece = demand.piece;
+    unsigned active = 0, have = 0, idle_have = 0, unknown = 0, choked = 0, busy = 0, requesting = 0;
+    {
+        const std::lock_guard peers_lock(job.peers_lock);
+        for (const auto &worker : peers)
+        {
+            auto *peer = worker.connection;
+            if (!peer) continue;
+            const std::lock_guard peer_lock(peer->status_lock);
+            ++active;
+            busy += peer->requesting != no_piece;
+            requesting += peer->requesting == piece;
+            if (peer->choked)
+                ++choked;
+            else if (!peer->bitfield_size)
+                ++unknown;
+            else if (piece / 8 < peer->bitfield_size && (peer->bitfield[piece / 8] & (0x80 >> (piece % 8))))
+            {
+                ++have;
+                idle_have += peer->requesting == no_piece;
+            }
+        }
+    }
+    char trace[192];
+    std::snprintf(trace, sizeof trace,
+                  "cache wait piece=%u workers=%u active=%u have=%u idle_have=%u unknown=%u choked=%u busy=%u requesting=%u slot=%u reserved_for=%lld",
+                  piece, workers, active, have, idle_have, unknown, choked, busy, requesting, demand.slot,
+                  demand.reserved_for == no_piece ? -1LL : static_cast<long long>(demand.reserved_for));
+    diagnostics::record("peer", "%s", trace);
+    if (auto *log = std::fopen(MOVIAN_LOG_PATH, "a"))
+    {
+        std::fprintf(log, "v52 %s\n", trace);
+        std::fclose(log);
+    }
+}
 
 // Both targets (8 for seeded.mp4, 392 for DHT) evict piece zero from RAM.
 // Reads drive normal demand. Check bytes independently of the receive buffer.
@@ -933,11 +1016,13 @@ bool upload_verified(Peer &peer, const unsigned char *data, unsigned size)
     return bytes == 65536 && blocks == 4 && elapsed >= 1500 && elapsed <= 7000;
 }
 
-const char *serve_cache(CacheSession &job, const char *address, unsigned request_window,
+const char *serve_cache(CachePeer &worker, unsigned request_window,
                         unsigned char *&scratch, unsigned &received, bool &connected,
                         char (&connection_error)[128])
 {
-    Peer peer{-1, job.stop};
+    auto &job = *worker.session;
+    const auto *address = worker.address;
+    Peer peer{-1, job.stop, &job.stream};
     unsigned char message[block_size + 9];
     if (!open_peer(peer, address, job.hash, job.id, connection_error, sizeof connection_error))
         return connection_error;
@@ -945,10 +1030,21 @@ const char *serve_cache(CacheSession &job, const char *address, unsigned request
     if (!unchoke(peer, message)) return "waiting for unchoke";
     struct ActivePeer
     {
-        std::atomic<unsigned> &count;
-        ~ActivePeer() { --count; }
-    } active{job.active_peers};
-    const auto connected_count = ++job.active_peers;
+        CachePeer &worker;
+        CacheSession &job;
+        ~ActivePeer()
+        {
+            const std::lock_guard lock(job.peers_lock);
+            worker.connection = nullptr;
+            --job.active_peers;
+        }
+    } active{worker, job};
+    {
+        const std::lock_guard lock(job.peers_lock);
+        worker.connection = &peer;
+        ++job.active_peers;
+    }
+    const auto connected_count = job.active_peers.load();
     diagnostics::record("connection", "unchoked active=%u", connected_count);
     const auto span = job.info.piece_length;
     while (!job.stop)
@@ -981,9 +1077,21 @@ const char *serve_cache(CacheSession &job, const char *address, unsigned request
         const auto size = static_cast<unsigned>(available < span ? available : span);
         unsigned char digest[20];
         const char *problem = nullptr;
-        if (!receive_piece(peer, index, size, request_window, message, piece, job.block_timeout_ms))
         {
-            if (job.probe == CacheProbe::stall && job.stop)
+            const std::lock_guard lock(peer.status_lock);
+            peer.requesting = index;
+        }
+        const auto started = now_ms();
+        const auto *transfer_problem =
+            receive_piece(peer, index, size, request_window, message, piece, job.block_timeout_ms);
+        const auto redirected_to = peer.redirected_to;
+        const bool redirected = redirected_to != no_piece;
+        VerifiedFile::CacheWait demand;
+        const bool reader_waiting = job.stream.waiting_piece(demand) && demand.piece == index;
+        if (transfer_problem)
+        {
+            if (redirected) peer.reset();
+            else if (job.probe == CacheProbe::stall && job.stop)
                 diagnostics::record("peer", "cancelled piece=%u close_rc=%d", index, peer.reset());
             problem = "block transfer";
         }
@@ -993,6 +1101,29 @@ const char *serve_cache(CacheSession &job, const char *address, unsigned request
             problem = "cache publish";
         else
             diagnostics::record("download", "verified piece=%u bytes=%u", index, size);
+        {
+            const std::lock_guard lock(peer.status_lock);
+            peer.requesting = no_piece;
+        }
+        if (redirected || reader_waiting || (problem && !job.stop))
+        {
+            char trace[160];
+            const auto elapsed = static_cast<unsigned long long>(now_ms() - started);
+            if (redirected)
+                std::snprintf(trace, sizeof trace,
+                              "cache request piece=%u window=%u elapsed_ms=%llu result=slot_redirect wanted=%u",
+                              index, request_window, elapsed, redirected_to);
+            else
+                std::snprintf(trace, sizeof trace, "cache request piece=%u window=%u elapsed_ms=%llu result=%s",
+                              index, request_window, elapsed,
+                              transfer_problem ? transfer_problem : problem ? problem : "verified");
+            diagnostics::record("peer", "%s", trace);
+            if (auto *log = std::fopen(MOVIAN_LOG_PATH, "a"))
+            {
+                std::fprintf(log, "v52 %s\n", trace);
+                std::fclose(log);
+            }
+        }
         // Reading changes scheduling. Restrict readback to single-piece probes.
         if ((job.probe == CacheProbe::piece || (job.probe == CacheProbe::upload && !problem)) && index == 0)
         {
@@ -1054,8 +1185,7 @@ void *cache_peer(void *opaque)
         unsigned received = 0;
         char connection_error[128]{};
         bool connected = false;
-        const char *problem = serve_cache(job, entry.address, window, scratch, received, connected,
-                                          connection_error);
+        const char *problem = serve_cache(entry, window, scratch, received, connected, connection_error);
         if (job.stop || !problem) break;
         std::snprintf(entry.failure, sizeof entry.failure, "%s", problem);
         diagnostics::record("peer", "window=%u verified=%u reason=%s", window, received, problem);
@@ -1223,6 +1353,7 @@ bool stream_cache(const PeerInfo &info, const unsigned char (&hash)[20], const c
                                 static_cast<unsigned long long>(bytes - reported_bytes),
                                 static_cast<unsigned long long>(now - (report_at - 2000)));
             report_stats(bytes - reported_bytes, now - (report_at - 2000));
+            report_piece_wait(job, peers, running);
             reported_bytes = bytes;
             report_at = now + 2000;
         }
@@ -1521,7 +1652,7 @@ bool download(const char *descriptor, const char *address, char (&path)[384],
     {
         const auto left = info.total_size - i * info.piece_length;
         const unsigned length = static_cast<unsigned>(left < info.piece_length ? left : info.piece_length);
-        if (!receive_piece(peer, i, length, 1, message, piece))
+        if (receive_piece(peer, i, length, 1, message, piece))
         {
             if (cancel)
                 diagnostics::record("peer", "cancelled piece=%u close_rc=%d", i, peer.reset());

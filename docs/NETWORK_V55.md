@@ -45,7 +45,7 @@ and [FFmpeg 6.1.2 FTP](https://github.com/FFmpeg/FFmpeg/blob/n6.1.2/libavformat/
 
 Open Home → Local network, or Settings → Network → Saved SMB / FTP servers.
 Left and Right choose one of eight saved servers. Enter an address such as
-`smb2://192.168.10.10/media` or `ftp://192.168.10.10:2120/videos`.
+`smb2://192.0.2.10/media` or `ftp://192.0.2.10:2120/videos`.
 Enter Username and Password separately, and Domain when needed, then choose
 Open. Credentials in an address are rejected. An authentication failure opens
 the login prompt. Clear Remember me to keep that login in memory for the session.

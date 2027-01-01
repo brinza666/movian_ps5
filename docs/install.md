@@ -1,5 +1,7 @@
 # Install
 
+> Historical deployment notes. Do not run these commands. Use [DEPLOY](DEPLOY.md) for PPSA99456 through PS5Upload MCP only.
+
 Movian is a **ShadowMountPlus title**, the same class of homebrew as
 [VLC for PS5](https://github.com/ZiZc3/VLC). Title id `PPSA99455`.
 

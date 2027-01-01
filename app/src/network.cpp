@@ -69,12 +69,12 @@ bool parse(const char *path, Connection &c, const char *&relative) {
     }
     return true;
 }
-bool remote_path(const Connection &c, const char *relative, char *out, unsigned cap) {
+[[maybe_unused]] bool remote_path(const Connection &c, const char *relative, char *out, unsigned cap) {
     const auto n=std::strlen(c.url);
     const int written=std::snprintf(out,cap,"%s%s%s",c.url,n && c.url[n-1]=='/'?"":"/",relative);
     return written>=0 && static_cast<unsigned>(written)<cap;
 }
-bool resolve_host(Connection &c) {
+bool resolve_host([[maybe_unused]] Connection &c) {
 #if defined(__PROSPERO__)
     const int prefix=!std::strncmp(c.url,"smb2://",7)?7:6;
     const char *authority=c.url+prefix;
@@ -160,7 +160,7 @@ bool before(const fs::Entry &a,const fs::Entry &b) {
     const int names=strcasecmp(a.name,b.name);
     return names?names<0:std::strcmp(a.path,b.path)<0;
 }
-void entry(const char *name,bool directory,std::int64_t size,std::int64_t mtime) {
+[[maybe_unused]] void entry(const char *name,bool directory,std::int64_t size,std::int64_t mtime) {
     if (!name || !name[0] || name[0]=='.' || std::strchr(name,'/') || std::strchr(name,'\\') ||
         !clean(name,fs::max_path+1)) return;
     const auto kind=fs::classify_name(name,directory);
@@ -183,7 +183,7 @@ void entry(const char *name,bool directory,std::int64_t size,std::int64_t mtime)
 }
 void *list_worker(void *) {
     auto c=listing.connection;
-    const char *relative=listing.path+8;
+    [[maybe_unused]] const char *relative=listing.path+8;
     if(!resolve_host(c)) {
         listing.error=EHOSTUNREACH;
         done.store(true,std::memory_order_release);
@@ -258,15 +258,22 @@ void load() noexcept {
     const auto *bytes=reinterpret_cast<const unsigned char *>(&next);
     if(!ok || bytes[offsetof(Config,smb_large_buffer)]>1 || bytes[offsetof(Config,ftp_server)]>1 ||
         !clean(next.system_name,sizeof next.system_name) || !clean(next.ftp_user,sizeof next.ftp_user) ||
-        !clean(next.ftp_password,sizeof next.ftp_password) || next.ftp_port<1024 || next.ftp_port>65535 ||
+        !clean(next.ftp_password,sizeof next.ftp_password) ||
         next.smb_xattr<0 || next.smb_xattr>3) return;
     for(auto &c:next.connections)
         if(reinterpret_cast<const unsigned char *>(&c)[offsetof(Connection,remember)]>1 ||
            (c.url[0] && !valid_url(c.url)) || !clean(c.user,sizeof c.user) ||
            !clean(c.password,sizeof c.password) || !clean(c.domain,sizeof c.domain)) return;
+    // Retain shares and account settings from older profiles. Do not start
+    // the server on a different port without an explicit user action.
+    if (!valid_ftp_port(next.ftp_port)) {
+        next.ftp_port=Config{}.ftp_port;
+        next.ftp_server=false;
+    }
     cfg=next;
 }
 bool save() noexcept {
+    if (!valid_ftp_port(cfg.ftp_port)) return false;
     constexpr char tmp[] = MOVIAN_DOWNLOAD0 "/network-private.bin.tmp";
     const int fd=::open(tmp,O_WRONLY|O_CREAT|O_TRUNC,0600);
     if(fd<0) return false;

@@ -1,5 +1,7 @@
 # Movian-to-Movian control: observed STPP and PS5 implementation plan
 
+> Earlier protocol observations. The [binding map](PS5-PORT-BINDING.md) supersedes proposed port choices. See [current evidence](STATUS.md).
+
 2026-11-23. DNS/Avanpost troubleshooting is deferred at the user's request.
 This investigation used the running WSL Movian and the user-selected Android
 TV peer `matv`. No old andoma source was read. The PS5 remains on v59; this

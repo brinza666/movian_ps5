@@ -143,12 +143,23 @@ void session(int client) {
             if(passive>=0) ::close(passive);
             passive=::socket(AF_INET,SOCK_STREAM,0);
             sockaddr_in address{}; socklen_t length=sizeof address;
-            getsockname(client,reinterpret_cast<sockaddr *>(&address),&length);
-            address.sin_port=0;
-            if(passive<0 || bind(passive,reinterpret_cast<sockaddr *>(&address),sizeof address)<0 || listen(passive,1)<0) {
-                if(passive>=0) ::close(passive); passive=-1; reply(client,"425 Passive listener unavailable\r\n"); continue;
+            bool bound=false;
+            if(passive>=0 && getsockname(client,reinterpret_cast<sockaddr *>(&address),&length)==0) {
+                static unsigned seed=static_cast<unsigned>(std::time(nullptr));
+                for(unsigned i=0; i<dynamic_attempts; ++i) {
+                    address.sin_port=htons(dynamic_port(seed,i));
+                    if(bind(passive,reinterpret_cast<sockaddr *>(&address),sizeof address)==0) {
+                        seed+=i+1;
+                        bound=true;
+                        break;
+                    }
+                    if(errno!=EADDRINUSE) break;
+                }
             }
-            getsockname(passive,reinterpret_cast<sockaddr *>(&address),&length);
+            if(!bound || listen(passive,1)<0) {
+                if(passive>=0) ::close(passive);
+                passive=-1; reply(client,"425 Passive listener unavailable\r\n"); continue;
+            }
             char out[128]; const auto ip=ntohl(address.sin_addr.s_addr); const auto port=ntohs(address.sin_port);
             if(!std::strcmp(cmd,"EPSV")) std::snprintf(out,sizeof out,"229 Entering Extended Passive Mode (|||%u|)\r\n",port);
             else std::snprintf(out,sizeof out,"227 Entering Passive Mode (%u,%u,%u,%u,%u,%u)\r\n",ip>>24,(ip>>16)&255,(ip>>8)&255,ip&255,port/256,port%256);
@@ -182,7 +193,8 @@ void session(int client) {
         ::close(passive); passive=-1;
         getpeername(client,reinterpret_cast<sockaddr *>(&control),&clen);
         if(data<0 || peer.sin_addr.s_addr!=control.sin_addr.s_addr) {
-            if(data>=0) ::close(data); reply(client,"425 Data connection failed\r\n"); continue;
+            if(data>=0) ::close(data);
+            reply(client,"425 Data connection failed\r\n"); continue;
         }
         timeout(data); bool ok=true;
         if(listing) {
@@ -246,6 +258,7 @@ bool restart_server() noexcept {
     if(started) { pthread_join(server_thread,nullptr); started=false; }
     if(listener>=0) { ::close(listener); listener=-1; }
     if(!config().ftp_server) return true;
+    if(!valid_ftp_port(config().ftp_port)) return false;
     if(!config().ftp_user[0] || !config().ftp_password[0]) return false;
     active=config();
     listener=socket(AF_INET,SOCK_STREAM,0);
@@ -257,7 +270,8 @@ bool restart_server() noexcept {
     int one=1; setsockopt(listener,SOL_SOCKET,SO_REUSEADDR,&one,sizeof one);
     if(listener<0 || bind(listener,reinterpret_cast<sockaddr *>(&address),sizeof address)<0 || listen(listener,4)<0) {
         diagnostics::record("network","FTP server bind failed errno=%d",errno);
-        if(listener>=0) ::close(listener); listener=-1; return false;
+        if(listener>=0) ::close(listener);
+        listener=-1; return false;
     }
     serving=true;
     server_done.store(false,std::memory_order_relaxed);

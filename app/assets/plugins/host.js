@@ -140,13 +140,16 @@
 
     function decodeCyrillic(bytes) {
         var map = 'ЂЃ‚ѓ„…†‡€‰Љ‹ЊЌЋЏђ‘’“”•–—�™љ›њќћџ ЎўЈ¤Ґ¦§Ё©Є«¬­®Ї°±Ііґµ¶·ё№є»јЅѕї';
-        var out = '';
-        for (var i = 0; i < bytes.length; ++i) {
-            var ch = bytes[i];
-            out += ch < 128 ? String.fromCharCode(ch)
-                   : ch < 192 ? map[ch - 128] : String.fromCharCode(0x0410 + ch - 192);
+        var chunks = [];
+        for (var start = 0; start < bytes.length; start += 256) {
+            var codes = new Array(Math.min(256, bytes.length - start));
+            for (var i = 0; i < codes.length; ++i) {
+                var ch = bytes[start + i];
+                codes[i] = ch < 128 ? ch : ch < 192 ? map.charCodeAt(ch - 128) : 0x0410 + ch - 192;
+            }
+            chunks.push(String.fromCharCode.apply(null, codes));
         }
-        return out;
+        return chunks.join('');
     }
 
     function responseText(response, contentType) {
@@ -413,6 +416,41 @@
                            : {path: path.slice(0, queryAt), href: path};
     }
 
+    function runKinozalDetails(handler, args) {
+        // KinoZal.TV 0.1.3.10 scans from every <div or <table when an optional
+        // field is absent. Check the required literals in order before Duktape
+        // runs these particular expressions, and let it produce any captures.
+        var gap = '[\\s\\S]*?', capture = '(' + gap + ')';
+        var tabs = '<div' + gap + 'id="tabs">' + gap;
+        var required = Object.create(null);
+        ['Качество', 'Видео', 'Аудио', 'Размер', 'Продолжительность', 'Перевод'].forEach(function (field) {
+            var start = '<b>' + field + ':';
+            var translation = field === 'Перевод';
+            required[tabs + start + '<\\/b>' + (translation ? '(' + gap + '>)' : capture + '<br')] =
+                ['<div', 'id="tabs">', start + '</b>', translation ? '>' : '<br'];
+        });
+        required['<table' + gap + 'class="w100p"' + gap + '<a href="' + capture + '"' + gap + '<img'] =
+            ['<table', 'class="w100p"', '<a href="', '"', '<img'];
+        var match = String.prototype.match;
+        String.prototype.match = function (pattern) {
+            var parts = pattern instanceof RegExp && !pattern.global && !pattern.ignoreCase && required[pattern.source];
+            if (parts) {
+                var offset = 0;
+                for (var i = 0; i < parts.length; ++i) {
+                    var found = this.indexOf(parts[i], offset);
+                    if (found < 0) return null;
+                    offset = found + parts[i].length;
+                }
+            }
+            return match.call(this, pattern);
+        };
+        try {
+            handler.apply(null, args);
+        } finally {
+            String.prototype.match = match;
+        }
+    }
+
     global.openPluginPage = function (url) {
         lastKinozalDetails = '';
         if (url === '#settings')
@@ -513,7 +551,11 @@
                 },
                 redirect: function (uri) { page.redirected = String(uri); }
             };
-            routes[i].handler.apply(null, [page].concat(match.slice(1)));
+            var args = [page].concat(match.slice(1));
+            if (Plugin.id === 'KinoZal.TV' && url.indexOf('KinoZal.TV:index:') === 0)
+                runKinozalDetails(routes[i].handler, args);
+            else
+                routes[i].handler.apply(null, args);
             for (var index = 0; index < pageNumber; ++index) {
                 if (!more || typeof page.asyncPaginator !== 'function')
                     throw new Error('Plugin page no longer available');

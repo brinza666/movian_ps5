@@ -7,7 +7,7 @@ import subprocess
 import threading
 from pathlib import Path
 
-host = "192.168.10.115"
+host = "192.0.2.115"
 
 
 def relay(source, target):

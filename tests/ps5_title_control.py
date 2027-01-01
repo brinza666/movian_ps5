@@ -61,14 +61,14 @@ class Tests(unittest.TestCase):
             module.control(client, 'launch', wait=0)
 
     def test_malformed_state_rejected(self):
-        client = module.Minion('192.168.10.238')
+        client = module.Minion('192.0.2.238')
         for result in ({'ok': True, 'procs': []}, {'ok': True, 'procs': [{'pid': 1}]}):
             client.post = lambda *args: result
             with self.assertRaises(RuntimeError): client.processes()
         with self.assertRaises(ValueError): module.Minion('https://example.com/')
 
     def test_native_empty_ack_and_explicit_error(self):
-        client = module.Minion('192.168.10.238')
+        client = module.Minion('192.0.2.238')
         client._token = 'disposable-test-token'
         client._request = lambda *args: {}
         self.assertEqual(client.post('/api/apps/launch', {'title_id': module.TITLE}), {})

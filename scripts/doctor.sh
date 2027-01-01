@@ -1,57 +1,30 @@
 #!/usr/bin/env bash
-# Read-only check that this workstation can build and deploy Movian for PS5.
+# Read-only host check. Console health belongs to PS5Upload MCP.
 set -euo pipefail
 
-ok=0
-warn=0
-fail() { echo "FAIL  $*"; ok=1; }
-note() { echo "OK    $*"; }
-soft() { echo "WARN  $*"; warn=1; }
-
-echo "== Movian PS5 environment doctor =="
-
-if command -v clang-18 >/dev/null; then
-    note "clang-18 $(clang-18 --version | head -1)"
+failed=0
+check() {
+    if "$@" >/dev/null 2>&1; then
+        printf 'OK    %s\n' "$*"
+    else
+        printf 'FAIL  %s\n' "$*" >&2
+        failed=1
+    fi
+}
+root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
+check test -x "${PS5_PAYLOAD_SDK:-$HOME/.ps5-starter/ps5-payload-sdk}/bin/prospero-lld"
+check test -f "${PS5_STARTER:-$HOME/work/ps5-homebrew-starter}/kit/tools/build.sh"
+for lib in avformat avcodec avutil swresample swscale; do
+    check test -f "$root/.deps/ffmpeg-ps5/lib/lib$lib.a"
+done
+if [[ -x ${MOVIAN_TOOLS_DIR:-$HOME/ps5-tools}/movian-build.sh ]]; then
+    check command -v podman
+    check podman image exists movian-ps5-sdk:ubuntu24.04
+    check test -x "${MOVIAN_NODE:-$HOME/.local/share/mise/installs/node/latest/bin/node}"
+    check command -v flock
 else
-    fail "clang-18 missing (WSL Ubuntu 24.04: sudo apt install clang-18 lld-18)"
+    for cmd in clang-18 make ninja rsync flock python3 "${MOVIAN_NODE:-node}"; do check command -v "$cmd"; done
+    if [[ ${USE_CCACHE:-1} != 0 ]]; then check command -v ccache; fi
 fi
-command -v make >/dev/null && note "make $(make --version | head -1)" || fail "make missing"
-command -v python3 >/dev/null && note "python3 $(python3 --version)" || fail "python3 missing"
-
-sdk=${PS5_PAYLOAD_SDK:-$HOME/.ps5-starter/ps5-payload-sdk}
-if [[ -x $sdk/bin/prospero-lld ]]; then
-    note "PS5_PAYLOAD_SDK=$sdk"
-else
-    fail "payload SDK not at $sdk"
-fi
-
-starter=${PS5_STARTER:-/mnt/c/Users/brinza/Documents/deep/ps5-homebrew-starter}
-[[ -d $starter/kit ]] && note "starter kit $starter" || fail "ps5-homebrew-starter missing"
-
-host=${PS5_HOST:-192.168.10.238}
-echo
-echo "== Console $host =="
-if timeout 2 bash -c "echo >/dev/tcp/$host/2121" 2>/dev/null; then
-    note "FTP 2121 open"
-else
-    soft "FTP 2121 closed (ftpsrv / etaHEN not running?)"
-fi
-if timeout 2 bash -c "echo >/dev/tcp/$host/3232" 2>/dev/null; then
-    note "klog 3232 open"
-else
-    soft "klog 3232 closed"
-fi
-if timeout 2 bash -c "echo >/dev/tcp/$host/10101" 2>/dev/null; then
-    note "ShadowMount API 10101 open"
-else
-    soft "ShadowMount 10101 closed"
-fi
-note "Skipping elfldr 9021. Use ps5upctl --addr $host elfldr health for a loader check."
-
-echo
-if [[ $ok -eq 0 ]]; then
-    echo "Doctor finished with $warn warning(s). Ready to build: bash app/build.sh"
-    exit 0
-fi
-echo "Doctor found failures. Fix them before building."
-exit 1
+echo "For console status use PS5Upload MCP engine_status, engine_events_recent and consoles_status with the explicit target."
+exit "$failed"

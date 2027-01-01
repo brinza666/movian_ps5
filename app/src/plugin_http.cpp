@@ -329,7 +329,7 @@ int http_request(const char *url, bool post, const Header *headers, int count,
         !std::strncmp(url + sizeof test_retracker - 1, test_announce, sizeof test_announce - 1);
     const bool clip = count == 1 && headers[0].name && !std::strcmp(headers[0].name, "Range") &&
         !std::strcmp(url, test_range_https);
-    constexpr char site[] = "https://192.168.10.115:48645";
+    constexpr char site[] = "https://192.0.2.115:48645";
     const auto *route = !std::strncmp(url, site, sizeof site - 1) ? url + sizeof site - 1 : "";
     const bool rutor = !std::strcmp(route, "/top") || !std::strcmp(route, "/release/0") ||
                        !std::strcmp(route, "/download/0") || !std::strcmp(route, "/clip.torrent");
