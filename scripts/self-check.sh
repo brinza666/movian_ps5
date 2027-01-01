@@ -20,6 +20,7 @@ node=${MOVIAN_NODE:-node}
 command -v "$node" >/dev/null || { echo "Node.js required for plugin checks. Set MOVIAN_NODE." >&2; exit 2; }
 "$node" --check app/assets/plugins/host.js
 "$node" tests/plugin_rows.js
+"$node" tests/plugin_http_callbacks.js
 
 echo "[self-check] Building host fixtures with $jobs jobs"
 fixture_make=(make --no-print-directory -f scripts/self-check.mk out="$scratch")

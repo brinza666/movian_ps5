@@ -242,7 +242,20 @@
         }).join('&');
     }
 
-    function httpRequest(url, ctrl) {
+    // API-v2 accepts a sync return or error-first callback. Native HTTP
+    // executes on the existing plugin job worker, and the VM is replayed
+    // for pagination, so complete callback requests within this invocation.
+    // Transport errors reach the callback once; callback errors propagate.
+    function httpRequest(url, ctrl, callback) {
+        if (typeof ctrl === 'function') { callback = ctrl; ctrl = {}; }
+        if (typeof callback !== 'function') return httpRequestSync(url, ctrl);
+        var response = null, failure = null;
+        try { response = httpRequestSync(url, ctrl); }
+        catch (error) { failure = error; }
+        callback(failure, response);
+    }
+
+    function httpRequestSync(url, ctrl) {
         ctrl = ctrl || {};
         url = String(url);
         var args = query(ctrl.args);
