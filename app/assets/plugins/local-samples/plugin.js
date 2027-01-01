@@ -10,6 +10,8 @@ new page.Route('movian-ps5-samples:home', function (page) {
         title: 'Video fixtures'
     });
     if (qaBase) page.appendItem('movian-ps5-samples:stream-qa','directory',{title:'HTTP / HLS QA streams'});
+    page.appendItem('movian-ps5-samples:my-iptv','directory',{title:'My IPTV / M3U playlist'});
+
 });
 
 new page.Route('movian-ps5-samples:video', function (page) {
@@ -47,4 +49,127 @@ new page.Route('movian-ps5-samples:route-hls', function(p) {
     if (/^https?:\/\/[^\s]+$/.test(qaBase))
         p.source=qaVideo('HLS via page.source','hls:'+qaBase+'/hls/stream.m3u8');
     else p.error('Set optional QA stream server in plugin settings');
+});
+
+// My IPTV: only a user-supplied authorized, credential-free direct playlist.
+// No bundled channels, provider requests, headers, tokens or instructions.
+var iptvUrl = '';
+require('movian/settings').createString('iptv_url', 'My IPTV playlist URL', '', function(value) {
+    value=String(value || '');
+    iptvUrl=iptvDirectUrl(value,119)?value:'';
+});
+
+// Deliberately narrow HTTP(S) URL policy mirrors native setting validation.
+// Queries, URL credentials, fragments and escapes are not accepted; do not
+// enter account URLs or signed tokens. Paths may be absolute or playlist-relative.
+function iptvDirectUrl(value,limit) {
+    if (typeof value !== 'string'||!value||value.length>limit) return null;
+    var m=/^(https?):\/\/([A-Za-z0-9.-]+)(?::([1-9][0-9]{0,4}))?(\/[A-Za-z0-9_~./-]*)?$/.exec(value);
+    if(!m||m[0]!==value||m[2].length>253||m[3]&&Number(m[3])>65535)return null;
+    var labels=m[2].split('.');
+    for(var i=0;i<labels.length;++i)
+        if(!labels[i]||labels[i].length>63||labels[i][0]==='-'||labels[i][labels[i].length-1]==='-')return null;
+    var path=m[4]||'/';
+    if(path.indexOf('//')>=0||/(^|\/)\.{1,2}(\/|$)/.test(path))return null;
+    return {origin:m[1]+'://'+m[2]+(m[3]?':'+m[3]:''),path:path,tls:m[1]==='https'};
+}
+function iptvResolve(value,base) {
+    if(!value||value.length>900)return null;
+    if(/^https?:\/\//.test(value))return iptvDirectUrl(value,900)?value:null;
+    // No protocol-relative links, parent traversal or encoded directives.
+    if(!/^[A-Za-z0-9_~./-]+$/.test(value)||value.indexOf('//')>=0||
+       /(^|\/)\.{1,2}(\/|$)/.test(value))return null;
+    var relative=base.origin+(value[0]==='/'?value:base.path.slice(0,base.path.lastIndexOf('/')+1)+value);
+    return iptvDirectUrl(relative,900)?relative:null;
+}
+function iptvTitle(line) {
+    // Comma in a quoted EXTINF attribute is not a title separator.
+    var quoted='',comma=-1;
+    for(var i=8;i<line.length;++i) {
+        var c=line[i];
+        if(quoted){if(c===quoted)quoted='';}
+        else if(c==='"'||c==="'")quoted=c;
+        else if(c===','){comma=i;break;}
+    }
+    var attributes=line.slice(8,comma<0?line.length:comma);
+    if(comma<0||quoted||! /^-?[0-9]+(?:\.[0-9]+)?(?:\s|$)/.test(attributes)||
+       /(?:^|\s)(?:drm|license(?:_key|_type)?|inputstream(?:\.[A-Za-z0-9_-]+)?|http-user-agent|http-referrer|headers|cookies?)\s*=/i.test(attributes))return null;
+    // Render titles as plain text, never HTML/entity or instruction payload.
+    var title=line.slice(comma+1).replace(/[\x00-\x1f\x7f<>&]/g,' ').replace(/\s+/g,' ').trim();
+    return title.slice(0,80)||'Untitled stream';
+}
+function iptvParse(text,base) {
+    var result={rows:[],skipped:0,limited:false,error:''};
+    if(typeof text!=='string'||text.length>262144){result.error='Playlist exceeds 256 KiB limit';return result;}
+    if(text.charCodeAt(0)===0xfeff)text=text.slice(1);
+    if(/(?:^|\n)[ \t]*#EXT-X-/i.test(text)){
+        result.error='Use an M3U channel list, not an HLS segment/master manifest';return result;
+    }
+    var at=0,lines=0,title=null,blocked=false,seenHeader=false;
+    // Linear bounded scan; do not split a huge response into unbounded arrays.
+    while(at<text.length) {
+        if(++lines>2048||result.rows.length>=240){result.limited=true;break;}
+        var end=text.indexOf('\n',at);
+        if(end<0)end=text.length;
+        var raw=text.slice(at,end).replace(/\r$/,'');at=end+1;
+        if(raw.length>2048||/[\x00-\x08\x0b-\x1f\x7f]/.test(raw)){
+            if(!seenHeader){result.error='Invalid M3U header';return result;}
+            blocked=true;continue;
+        }
+        var line=raw.trim();
+        if(!line)continue;
+        if(!seenHeader) {
+            if(!/^#EXTM3U(?:\s|$)/.test(line)){result.error='Expected an extended M3U channel list';return result;}
+            seenHeader=true;continue;
+        }
+        // HLS manifests are media playlists, not channel lists. Never treat
+        // segments or a master rendition as a channel.
+        if(/^#EXT-X-/i.test(line)){result.error='Use an M3U channel list, not an HLS segment/master manifest';result.rows=[];return result;}
+        if(/^#EXTINF:/i.test(line)) {
+            if(title!==null)++result.skipped;
+            title=iptvTitle(line);blocked=blocked||title===null;continue;
+        }
+        if(line[0]==='#') {
+            // Known metadata is ignored, never fetched. Custom headers,
+            // DRM/inputstream directives and unknown executable tags do not run.
+            if(/^#(?:EXTVLCOPT|KODIPROP|EXTHTTP|EXT-X|DRM|EXTINF\b)/i.test(line)||
+               ((/^#EXT/i.test(line)||/^#[A-Za-z0-9_-]+:/.test(line))&&!/^#EXTGRP:/i.test(line)))blocked=true;
+            continue;
+        }
+        var uri=blocked?null:iptvResolve(line,base),name=title||'Untitled stream',kind='';
+        if(uri) {
+            if(/\.mp4$/i.test(uri))kind='mp4';
+            else if(/\.m3u8$/i.test(uri))kind='hls';
+        }
+        if(!uri||!kind)++result.skipped;
+        else if(kind==='hls'&&/^https:\/\//.test(uri)) {
+            result.rows.push({name:name,notice:'HTTPS HLS not supported in this PS5 build'});
+        } else result.rows.push({name:name,url:uri,kind:kind});
+        title=null;blocked=false;
+    }
+    if(!seenHeader)result.error='Empty or invalid M3U playlist';
+    if(title!==null)++result.skipped;
+    return result;
+}
+new page.Route('movian-ps5-samples:my-iptv',function(p) {
+    p.type='directory';p.metadata.title='My IPTV / M3U playlist';
+    var base=iptvDirectUrl(iptvUrl,119);
+    if(!base){p.error('Set your authorized direct playlist URL in plugin settings (Square). HTTP(S), no credentials, query or fragment.');return;}
+    var text;
+    try {
+        var response=require('movian/http').request(iptvUrl,{noFollow:true,noFail:true});
+        if(response.statuscode!==200){p.error('Playlist unavailable. Use the final direct URL (redirects are not followed).');return;}
+        if(response.bytes&&response.bytes.length>262144){p.error('Playlist exceeds 256 KiB limit');return;}
+        text=String(response);
+    } catch (error) {p.error('Could not load playlist. Check the URL and connection.');return;}
+    var parsed=iptvParse(text,base);
+    if(parsed.error){p.error(parsed.error);return;}
+    parsed.rows.forEach(function(row) {
+        if(row.notice)p.appendPassiveItem('label',row.notice,{title:row.name+' — '+row.notice});
+        else p.appendItem((row.kind==='hls'?'hls:':'')+row.url,'video',{title:row.name});
+    });
+    if(!parsed.rows.length){p.error('No supported direct MP4 or HLS channels. Headers, credentials and unsupported formats are skipped.');return;}
+    p.error((parsed.skipped?parsed.skipped+' unsupported/unsafe entries skipped. ':'')+
+            (parsed.limited?'Playlist limit reached; remaining entries not shown. ':'')+
+            'HTTP clear fMP4 HLS only; TS/master/DRM unsupported. HTTPS MP4 needs byte-range support.');
 });

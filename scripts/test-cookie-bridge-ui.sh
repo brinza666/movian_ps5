@@ -11,6 +11,9 @@ if [[ ${MOVIAN_COOKIE_UI_TEST_UNVERIFIED:-0} == 1 ]]; then
     flags+=(-DMOVIAN_TEST_DESCRIPTOR_UNVERIFIED)
     mode=--cookie-bridge-temporary
 fi
+if [[ ${MOVIAN_IPTV_UI_TEST:-0} == 1 ]]; then
+    mode=--iptv-settings-only
+fi
 mkdir -p "$out/captures"
 cc -ffunction-sections -fdata-sections -c app/src/stb_impl.c -o "$out/stb.o"
 objects=("$out/stb.o")
@@ -29,6 +32,10 @@ run=$(mktemp -d "$out/run.XXXXXX")
 trap 'rm -rf -- "$run"' EXIT
 cd "$run"
 mkdir -p download0 app0/assets/plugins
+if [[ $mode == --iptv-settings-only ]]; then
+    cp -a "$root/app/assets/plugins/local-samples" app0/assets/plugins/
+    cp "$root/app/assets/plugins/host.js" app0/assets/plugins/
+fi
 python3 - <<'PY_FIXTURE'
 import json,zipfile
 with zipfile.ZipFile("bridge-ui.zip","w") as archive:

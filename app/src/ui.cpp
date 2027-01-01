@@ -2807,7 +2807,10 @@ void update_plugins(unsigned pressed) noexcept
         else if (!std::strcmp(item.type, "text"))
         {
             snprintf(g_plugin_text_key, sizeof g_plugin_text_key, "%.62s", item.url);
-            if (!keyboard::open(item.title, "Enter a value", item.detail, 60))
+            const bool iptv_url=!std::strcmp(g_installed_plugins[g_active_plugin].id,"movian-ps5-samples")&&
+                                !std::strcmp(g_plugin_text_key,"iptv_url=");
+            if (!keyboard::open(item.title, iptv_url?"Direct HTTP(S), no credentials/query":"Enter a value",
+                                item.detail,iptv_url?keyboard::max_length:60))
             {
                 g_plugin_text_key[0] = 0;
                 screen::notify("Keyboard unavailable");
@@ -6006,18 +6009,25 @@ bool update_local() noexcept
     }
     if (g_plugin_text_key[0])
     {
+        const bool iptv_url=!std::strcmp(g_plugin_text_key,"iptv_url=");
         const auto state = keyboard::poll();
         if (state == keyboard::State::accepted)
         {
+            const char *text=keyboard::text();
             char assignment[320];
-            snprintf(assignment, sizeof assignment, "%s%s", g_plugin_text_key, keyboard::text());
-            if (plugins::set_option(g_installed_plugins[g_active_plugin], assignment))
+            snprintf(assignment,sizeof assignment,"%s%s",g_plugin_text_key,text?text:"");
+            if(iptv_url&&(!text||strnlen(text,keyboard::max_length+1)>=static_cast<std::size_t>(keyboard::max_length)))
+                screen::notify("Playlist URL must be shorter than 120 characters");
+            else if (plugins::set_option(g_installed_plugins[g_active_plugin], assignment))
                 open_plugin_page("#settings", true);
             else
-                screen::notify("Could not save plugin setting");
+                screen::notify(iptv_url?"Use a direct HTTP(S) playlist URL without credentials or query":"Could not save plugin setting");
+            if(iptv_url)plugins::cookie_bridge::wipe(assignment,sizeof assignment);
         }
-        if (state != keyboard::State::open)
+        if (state != keyboard::State::open) {
+            if(iptv_url)keyboard::clear();
             g_plugin_text_key[0] = 0;
+        }
         return true;
     }
     const unsigned local_pressed=pad::poll();

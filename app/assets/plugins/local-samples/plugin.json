@@ -4,6 +4,6 @@
   "apiversion": 2,
   "file": "plugin.js",
   "title": "Local samples",
-  "synopsis": "Open the video fixture included with Movian.",
+  "synopsis": "Local video fixtures and My IPTV (your direct M3U playlist).",
   "version": "1.0.0"
 }

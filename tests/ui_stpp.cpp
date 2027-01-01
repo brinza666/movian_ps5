@@ -278,6 +278,39 @@ int main(int argc,char **argv) {
         return 0;
     }
 #endif
+    if(argc>2&&std::string(argv[2])=="--iptv-settings-only") {
+        plugins::prepare_file_access();g_installed_count=plugins::catalog(g_installed_plugins);
+        g_plugin_catalog_loaded=true;g_plugin_catalog_selection=0;
+        for(int i=0;i<g_installed_count;++i)if(!strcmp(g_installed_plugins[i].id,"movian-ps5-samples"))g_plugin_catalog_selection=i+1;
+        assert(g_plugin_catalog_selection>0);
+        g_place=Place::plugins;button(pad::square);
+        auto wait_page=[&](){for(int i=0;i<200&&g_plugin_job.busy;++i)pump(5);assert(!g_plugin_job.busy&&g_plugin_depth>0);};
+        wait_page();auto choose=[&](){const auto &p=g_plugin_pages[g_plugin_depth-1];int row=-1;
+            for(int i=0;i<p.count;++i)if(!strcmp(p.items[i].url,"iptv_url="))row=i;
+            assert(row>=0);g_plugin_selection[g_plugin_depth-1]=row;button(pad::cross);
+            assert(!strcmp(g_plugin_text_key,"iptv_url=")&&host_keyboard==keyboard::State::open);
+        };
+        host_media_keyboard_enabled=true;choose();
+        property_open("page:home");assert(g_place==Place::plugins&&g_plugin_text_key[0]);
+        snprintf(host_keyboard_text,sizeof host_keyboard_text,"%s","http://user:secret@fixture.invalid/channels.m3u");
+        host_keyboard=keyboard::State::accepted;pump(10);
+        assert(!g_plugin_text_key[0]&&host_keyboard==keyboard::State::idle&&!host_keyboard_text[0]);
+        assert(!std::filesystem::exists("download0/plugins-v23/movian-ps5-samples.settings/iptv_url"));
+        choose();
+        std::string url="http://127.0.0.1:8765/"+std::string(70,'a')+"/channels.m3u";
+        assert(url.size()>60&&url.size()<120);
+        snprintf(host_keyboard_text,sizeof host_keyboard_text,"%s",url.c_str());
+        host_keyboard=keyboard::State::accepted;pump(10);wait_page();
+        assert(!g_plugin_text_key[0]&&host_keyboard==keyboard::State::idle&&!host_keyboard_text[0]);
+        const auto &p=g_plugin_pages[g_plugin_depth-1];bool saved=false;
+        for(int i=0;i<p.count;++i)if(!strcmp(p.items[i].url,"iptv_url="))saved=url==p.items[i].detail;
+        assert(saved);capture("iptv-settings.ppm");
+        std::ifstream in("download0/plugins-v23/movian-ps5-samples.settings/iptv_url");
+        assert(std::string((std::istreambuf_iterator<char>(in)),{})==url);
+        host_media_keyboard_enabled=false;g_property_server.stop();
+        puts("My IPTV local controller: extended URL edit, credential refusal, remote guard, cleared input and persisted setting passed");
+        return 0;
+    }
     const bool bridge_temporary=argc>2&&std::string(argv[2])=="--cookie-bridge-temporary";
     if(bridge_temporary||(argc>2&&std::string(argv[2])=="--cookie-bridge-only")) {
         plugins::prepare_file_access();

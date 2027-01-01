@@ -23,6 +23,7 @@ command -v "$node" >/dev/null || { echo "Node.js required for plugin checks. Set
 "$node" tests/plugin_rows.js
 "$node" tests/plugin_http_callbacks.js
 "$node" tests/plugin_kinozal_recent.js
+"$node" tests/plugin_iptv.js
 "$node" tests/plugin_kvstore.js
 "$node" tests/plugin_page_model.js
 "$node" tests/plugin_integer_setting.js
@@ -30,6 +31,7 @@ if [[ -n ${MOVIAN_HOST_PLUGIN_HEADERS:-} ]]; then
     bash scripts/test-plugin-integer-setting.sh
     bash scripts/test-cookie-bridge-native.sh
     bash scripts/test-temporary-cookie-bridge.sh
+    bash scripts/test-iptv-plugin.sh
     bash scripts/test-cookie-bridge-ui.sh
 fi
 

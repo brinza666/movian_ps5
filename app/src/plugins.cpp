@@ -6,6 +6,7 @@
 #include "plugin_http.hpp"
 #include "plugin_http_trace.hpp"
 #include "plugin_recent_year.hpp"
+#include "plugin_iptv_url.hpp"
 #include "plugin_cookies.hpp"
 #include "plugin_cookie_bridge.hpp"
 #include "plugin_temporary_session.hpp"
@@ -497,6 +498,11 @@ bool read_option(const char *id, const char *key, char (&value)[256])
                     !std::memchr(value, 0, length);
     std::fclose(file);
     value[ok ? length : 0] = 0;
+    if(!std::strcmp(id,bundled_id)&&!std::strcmp(key,iptv_url::key)&&(!ok||(*value&&!iptv_url::allowed(value)))) {
+        // Invalid manually edited setting must never be shown in plugin UI/STPP
+        // or fetched; no plaintext credential URL exposed.
+        erase(value,sizeof value);return false;
+    }
     return ok;
 }
 
@@ -1453,6 +1459,8 @@ bool set_option(const Plugin &plugin, const char *assignment) noexcept
         std::strlen(sep + 1) >= 256)
         return false;
     std::memcpy(key, assignment, static_cast<std::size_t>(sep - assignment));
+    if(!std::strcmp(plugin.id,bundled_id)&&!std::strcmp(key,iptv_url::key)&&sep[1]&&!iptv_url::allowed(sep+1))
+        return false;
     char path[256];
     if (!option_path(path, sizeof path, plugin.id, key))
         return false;
