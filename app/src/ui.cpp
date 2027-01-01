@@ -4635,20 +4635,27 @@ void draw_plugin_details(screen::Canvas &c) noexcept
     const char *version = package ? g_detail_item.version : g_detail_plugin.version;
     // Field order and single button from the installed flat plugin_details.view.
     // Controller shortcuts remain in the catalog, outside the native detail UI.
-    c.rect(0, 0, screen::width, screen::height, Color::bg);
+    const bool reference=reference_browser();
+    if(reference) reference_browser_header(c,title,"");
+    else c.rect(0, 0, screen::width, screen::height, Color::bg);
     char shown[176];
     const auto *installed = detail_installed();
     const char *author = package ? g_detail_item.author : g_detail_plugin.author;
     const auto fitted = fit(title, 1600, shown, sizeof shown, font::semibold, 38);
-    c.text((screen::width-c.text_width(fitted,font::semibold,38))/2, 76.f, fitted,
-           font::semibold, 38, Color::text);
-    (void)draw_selected_artwork(c, 58, 190, 240, 190);
-    c.text(342.f, 244.f, fit(synopsis, 1480, shown, sizeof shown, font::regular, 27),
-           font::regular, 27, Color::muted);
+    if(!reference)
+        c.text((screen::width-c.text_width(fitted,font::semibold,38))/2, 76.f, fitted,
+               font::semibold, 38, Color::text);
+    // Keep an explicit icon column; label/value columns may never cross it.
+    if(reference) (void)draw_selected_artwork(c,96,182,240,240);
+    else (void)draw_selected_artwork(c,58,190,240,190);
+    const int synopsis_x=reference?390:342, value_x=reference?760:342;
+    c.text(float(synopsis_x),244.f,fit(synopsis,1824-synopsis_x,shown,sizeof shown,font::regular,27),
+           font::regular,27,Color::muted);
     int y=300;
     auto field=[&](const char *label,const char *value) {
-        c.text(306-c.text_width(label,font::regular,27),float(y),label,font::regular,27,Color::muted);
-        c.text(342.f,float(y),fit(value,1400,shown,sizeof shown,font::regular,27),font::regular,27,Color::text);
+        const float label_x=reference?390.f:306-c.text_width(label,font::regular,27);
+        c.text(label_x,float(y),label,font::regular,27,Color::muted);
+        c.text(float(value_x),float(y),fit(value,1824-value_x,shown,sizeof shown,font::regular,27),font::regular,27,Color::text);
         y+=52;
     };
     field("Status:",installed ? "Installed" : "Not installed");
@@ -4657,8 +4664,9 @@ void draw_plugin_details(screen::Canvas &c) noexcept
     if(g_plugin_detail != PluginDetail::installed && *version) field("Available version:",version);
     const auto actions=plugin_detail_actions();
     if(!actions.empty()) {
-        c.rect(324,y-12,200,76,Color::hover);
-        c.text(344.f,float(y+36),actions.front().label,font::semibold,28,Color::text);
+        const int action_x=reference?390:324;
+        c.rect(action_x,y-12,240,76,reference?home_style::focus:Color::hover);
+        c.text(float(action_x+20),float(y+36),actions.front().label,font::semibold,28,Color::text);
     }
     c.text(58.f,1028.f,"Circle  Back",font::regular,22,Color::muted);
 }
