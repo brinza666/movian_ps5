@@ -40,6 +40,7 @@ new page.Route('movian-ps5-samples:stream-qa', function(p) {
         else if (/^https?:\/\//.test(line)) p.appendItem(qaVideo(title,line),'video',{title:title});
     });
     p.appendItem('movian-ps5-samples:route-hls','video',{title:'HLS via page.source'});
+    p.appendItem('torrent:browse:'+qaBase+'/fixture.torrent','video',{title:'Private synthetic torrent fixture'});
 });
 new page.Route('movian-ps5-samples:route-hls', function(p) {
     p.type='video';p.metadata.title='HLS via page.source';

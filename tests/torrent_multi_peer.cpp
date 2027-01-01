@@ -70,6 +70,10 @@ int main(int argc, char **argv)
     assert(!std::strcmp(hash, "a5563dc336978e0e2195a4ee313a7e6259b4df75"));
     assert(magnet_hash("magnet:?dn=test&xt=urn:btih:uvld3qzws6ha4imvutxdcot6mjm3jx3v#end", hash));
     assert(!std::strcmp(hash, "a5563dc336978e0e2195a4ee313a7e6259b4df75"));
+    // Upper-case hexadecimal hash and an encoded tracker URL with a
+    // query flag remain parseable even when the display name is truncated.
+    assert(magnet_hash("magnet:?xt=urn:btih:0123456789ABCDEF0123456789ABCDEF01234567&tr=http%3A%2F%2Ftracker.invalid%2Fann%3Fmagnet&dn=%D0%9A",hash));
+    assert(!std::strcmp(hash,"0123456789ABCDEF0123456789ABCDEF01234567"));
     assert(!magnet_hash("magnet:?xt=urn:btih:UVLD3QZWS6HA4IMVUTXDCOT6MJM3JX30", hash));
     assert(!magnet_hash("magnet:?xt=urn:btih:UVLD3QZWS6HA4IMVUTXDCOT6MJM3JX3", hash));
     assert(!magnet_hash("magnet:?dn=x#&xt=urn:btih:UVLD3QZWS6HA4IMVUTXDCOT6MJM3JX3V", hash));

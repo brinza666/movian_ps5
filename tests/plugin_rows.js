@@ -201,7 +201,8 @@ const qaCtx=vm.createContext({
 vm.runInContext(host,qaCtx);
 vm.runInContext(fs.readFileSync('app/assets/plugins/local-samples/plugin.js','utf8'),qaCtx);
 const qaRows=JSON.parse(JSON.stringify(qaCtx.openPluginPage('movian-ps5-samples:stream-qa').items));
-assert.deepStrictEqual(qaRows.map(r=>r.type),['stream','stream','video']);
+assert.deepStrictEqual(qaRows.map(r=>r.type),['stream','stream','video','video']);
+assert.strictEqual(qaRows[3].url,'torrent:browse:http://192.0.2.15:19081/fixture.torrent');
 assert.strictEqual(qaRows[0].url,'hls:http://192.0.2.15:19081/hls/stream.m3u8');
 assert.strictEqual(qaCtx.openPluginPage('movian-ps5-samples:route-hls').items[0].type,'stream');
 console.log('Opt-in M3U scrape and page.source QA plugin routes passed');
