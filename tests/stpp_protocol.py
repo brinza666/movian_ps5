@@ -31,6 +31,13 @@ class WireTests(unittest.TestCase):
         self.assertTrue(stpp.open_url_message('settings:').endswith(b'\x00\x0e\x01\x09settings:'))
         self.assertEqual(stpp.action_message(0, [], ['Back']), b'\x05\0\0\0\0\0\x01\x04Back')
 
+    def test_action_message_rejects_nul_and_unbounded_lists(self):
+        for names in (["bad\0name"], [""], ["a" * 256], ("a" * 255 for _ in range(5000))):
+            with self.assertRaises(stpp.ProtocolError):
+                stpp.action_message(0, [], names)
+        self.assertEqual(stpp.action_message(0, [], ["Back", "Up"]),
+                         b"\x05\0\0\0\0\0\x01\x04Back\x02Up")
+
     def test_long_event_string_uses_utf8_byte_length(self):
         value = '\u044f' * 128
         self.assertEqual(stpp.event_string(value)[:5], b'\xff\0\x01\0\0')

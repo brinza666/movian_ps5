@@ -70,10 +70,25 @@ def set_string_message(base, path, value, string_kind=0):
 
 
 def action_message(base, path, names):
-    values = [name.encode('utf-8') for name in names]
-    if not values or any(not value or len(value) > 255 for value in values):
+    # Bound the complete frame while encoding, including generator inputs.
+    # Reject embedded NULs so downstream C strings cannot truncate actions.
+    result = bytearray(b'\x05' + address(base, path) + b'\x01')
+    prefix_size = len(result)
+    for name in names:
+        if not isinstance(name, str):
+            raise ProtocolError('Invalid action name')
+        try:
+            value = name.encode('utf-8')
+        except UnicodeError as exc:
+            raise ProtocolError('Invalid action name') from exc
+        if not value or len(value) > 255 or b'\0' in value:
+            raise ProtocolError('Invalid action name')
+        if len(result) + 1 + len(value) > MAX_MESSAGE:
+            raise ProtocolError('Message is too large')
+        result += bytes([len(value)]) + value
+    if len(result) == prefix_size:
         raise ProtocolError('Invalid action name')
-    return b'\x05' + address(base, path) + b'\x01' + b''.join(bytes([len(v)]) + v for v in values)
+    return bytes(result)
 
 
 def open_url_message(url, base=0, path=('navigators', 'current', 'eventSink')):
