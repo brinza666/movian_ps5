@@ -45,6 +45,9 @@ void VerifiedFile::reset() noexcept
     verified_ = 0;
     piece_size_ = 0;
     slots_active_ = 0;
+    rolling_slots_ = 0;
+    tail_slots_ = 0;
+    tail_start_ = 0;
     read_ahead_slots_ = 0;
     preload_slots_ = 0;
     requested_ = 0;
@@ -219,14 +222,28 @@ bool VerifiedFile::open_cache(std::uint64_t total, std::uint32_t piece_size, Cac
     }
     if (!allocate(static_cast<std::size_t>(capacity), storage)) return false;
     slots_active_ = static_cast<unsigned>((capacity + piece_size - 1) / piece_size);
+    rolling_slots_ = slots_active_;
+    // A media demuxer may inspect an index near EOF before it resumes the
+    // main stream. Keep a small independent tail window so reading that
+    // index doesn't evict the head via the rolling ring's modulo mapping.
+    // No extra memory, no effect on explicit budgets/disk or whole-file cache,
+    // and no startup wait for the tail. Reserve at most 1/8 of Auto's slots.
+    const auto pieces = (total - 1) / piece_size + 1;
+    if (storage == CacheStorage::ram && !options.size_mib && options.preload_percent < 0 &&
+        slots_active_ >= 8 && pieces > slots_active_)
+    {
+        tail_slots_ = std::min(slots_active_ / 8, (2 * mib + piece_size - 1) / piece_size);
+        rolling_slots_ -= tail_slots_;
+        tail_start_ = static_cast<std::uint32_t>(pieces - tail_slots_);
+    }
     const auto read_percent = std::clamp(options.read_ahead_percent, 5u, 100u);
-    read_ahead_slots_ = (slots_active_ * read_percent + 99) / 100;
+    read_ahead_slots_ = (rolling_slots_ * read_percent + 99) / 100;
     preload_slots_ = options.preload_percent < 0 ? std::min(slots_active_, 2u) :
         std::max(1u, (slots_active_ * static_cast<unsigned>(std::min(options.preload_percent, 100)) + 99) / 100);
 #if defined(__PROSPERO__)
-    diagnostics::record("cache", "capacity=%llu piece=%u slots=%u ahead=%u preload=%u",
+    diagnostics::record("cache", "capacity=%llu piece=%u slots=%u ahead=%u preload=%u tail=%u",
                         static_cast<unsigned long long>(capacity), piece_size, slots_active_,
-                        read_ahead_slots_, preload_slots_);
+                        read_ahead_slots_, preload_slots_, tail_slots_);
 #endif
     total_ = total;
     piece_size_ = piece_size;
@@ -472,12 +489,19 @@ bool VerifiedFile::uses_cache() const noexcept
     return state_.load(std::memory_order_acquire) != State::idle && piece_size_ != 0;
 }
 
+unsigned VerifiedFile::cache_slot(std::uint32_t piece) const noexcept
+{
+    if (tail_slots_ && piece >= tail_start_ && piece - tail_start_ < tail_slots_)
+        return rolling_slots_ + piece - tail_start_;
+    return piece % rolling_slots_;
+}
+
 bool VerifiedFile::waiting_piece(CacheWait &wait) const noexcept
 {
     if (!uses_cache() || state_ != State::downloading) return false;
     pthread_mutex_lock(&lock_);
     wait.piece = requested_;
-    wait.slot = requested_ % slots_active_;
+    wait.slot = cache_slot(requested_);
     const auto &slot = slots_[wait.slot];
     wait.reserved_for = slot.state == SlotState::requested ? slot.piece : UINT32_MAX;
     const bool waiting = reading_ && (slot.piece != wait.piece || slot.state != SlotState::verified);
@@ -493,20 +517,38 @@ bool VerifiedFile::claim_piece(const unsigned char *bitfield, std::size_t size,
     bool claimed = false;
     const std::uint64_t end = (total_ - 1) / piece_size_ + 1;
     const auto wanted = reading_ ? read_ahead_slots_ : std::max(read_ahead_slots_, preload_slots_);
-    for (unsigned i = 0; i < wanted; ++i)
+    const auto claim = [&](std::uint64_t next) noexcept {
+        if (bitfield && (next / 8 >= size || !(bitfield[next / 8] & (0x80 >> (next % 8)))))
+            return false;
+        const auto candidate = static_cast<std::uint32_t>(next);
+        auto &slot = slots_[cache_slot(candidate)];
+        if (slot.state == SlotState::requested ||
+            (slot.state == SlotState::verified && slot.piece == candidate))
+            return false;
+        piece = candidate;
+        slot = {piece, SlotState::requested};
+        return true;
+    };
+    for (unsigned i = 0; i < wanted && !claimed; ++i)
     {
         const std::uint64_t next = static_cast<std::uint64_t>(requested_) + i;
         if (next >= end) break;
-        if (bitfield && (next / 8 >= size || !(bitfield[next / 8] & (0x80 >> (next % 8)))))
-            continue;
-        auto &slot = slots_[next % slots_active_];
-        if (slot.state == SlotState::requested ||
-            (slot.state == SlotState::verified && slot.piece == next))
-            continue;
-        piece = static_cast<std::uint32_t>(next);
-        slot = {piece, SlotState::requested};
-        claimed = true;
-        break;
+        claimed = claim(next);
+    }
+    // A peer that has no useful forward piece can work on the bounded tail,
+    // but do not compete with the head's startup threshold. A direct reader
+    // demand for the tail still wins immediately in the loop above.
+    if (!claimed && tail_slots_)
+    {
+        bool started = reading_;
+        if (!started)
+        {
+            started = true;
+            for (unsigned i = 0; i < preload_slots_; ++i)
+                started = started && slots_[i].piece == i && slots_[i].state == SlotState::verified;
+        }
+        for (std::uint64_t next = tail_start_; started && next < end && !claimed; ++next)
+            claimed = claim(next);
     }
     pthread_mutex_unlock(&lock_);
     return claimed;
@@ -516,9 +558,9 @@ unsigned char *VerifiedFile::piece_buffer(std::uint32_t piece) noexcept
 {
     if (!buffer_ || !uses_cache()) return nullptr;
     pthread_mutex_lock(&lock_);
-    const auto &slot = slots_[piece % slots_active_];
+    const auto &slot = slots_[cache_slot(piece)];
     auto *result = slot.piece == piece && slot.state == SlotState::requested ?
-        buffer_ + static_cast<std::size_t>(piece % slots_active_) * piece_size_ : nullptr;
+        buffer_ + static_cast<std::size_t>(cache_slot(piece)) * piece_size_ : nullptr;
     pthread_mutex_unlock(&lock_);
     return result;
 }
@@ -541,11 +583,11 @@ bool VerifiedFile::publish_piece(std::uint32_t piece, const void *data, std::siz
     if (offset >= total_ || size != std::min<std::uint64_t>(piece_size_, total_ - offset))
         return false;
     pthread_mutex_lock(&lock_);
-    auto &slot = slots_[piece % slots_active_];
+    auto &slot = slots_[cache_slot(piece)];
     bool ok = slot.piece == piece && slot.state == SlotState::requested;
     if (ok)
     {
-        const auto slot_offset = static_cast<std::size_t>(piece % slots_active_) * piece_size_;
+        const auto slot_offset = static_cast<std::size_t>(cache_slot(piece)) * piece_size_;
         ok = write_bytes(slot_offset, data, size);
         slot.state = ok ? SlotState::verified : SlotState::empty;
     }
@@ -556,7 +598,7 @@ bool VerifiedFile::publish_piece(std::uint32_t piece, const void *data, std::siz
 void VerifiedFile::release_piece(std::uint32_t piece) noexcept
 {
     pthread_mutex_lock(&lock_);
-    auto &slot = slots_[piece % slots_active_];
+    auto &slot = slots_[cache_slot(piece)];
     if (slot.piece == piece && slot.state == SlotState::requested)
         slot.state = SlotState::empty;
     pthread_mutex_unlock(&lock_);
@@ -576,10 +618,10 @@ VerifiedFile::ReadResult VerifiedFile::read_cache(std::uint64_t offset, void *bu
         const auto pos = offset + count;
         const auto piece = static_cast<std::uint32_t>(pos / piece_size_);
         const auto within = pos % piece_size_;
-        const auto &slot = slots_[piece % slots_active_];
+        const auto &slot = slots_[cache_slot(piece)];
         if (slot.piece != piece || slot.state != SlotState::verified) break;
         const auto want = std::min<std::uint64_t>(limit - count, piece_size_ - within);
-        const auto slot_offset = static_cast<std::size_t>(piece % slots_active_) * piece_size_ + within;
+        const auto slot_offset = static_cast<std::size_t>(cache_slot(piece)) * piece_size_ + within;
         if (!read_bytes(slot_offset, static_cast<char *>(buffer) + count, static_cast<std::size_t>(want)))
         {
             result = ReadResult::failed;

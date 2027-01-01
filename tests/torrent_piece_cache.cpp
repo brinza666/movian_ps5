@@ -96,6 +96,7 @@ int main()
     constexpr unsigned kib = 1024;
     constexpr unsigned sizes[] = {kib, 4 * kib, 64 * kib, 256 * kib, mib, 8 * mib, 16 * mib};
     constexpr unsigned capacities[] = {4, 16, 16, 16, 16, 16, 32};
+    constexpr unsigned tails[] = {512, 512, 32, 8, 2, 0, 0};
     for (unsigned i = 0; i < sizeof sizes / sizeof sizes[0]; ++i)
     {
         const auto size = sizes[i];
@@ -115,10 +116,16 @@ int main()
         assert(start);
         std::memset(start, 0, size);
         assert(cache.publish_piece(index, start, size) && cache.can_start_mkv());
+        const unsigned total_slots = capacities[i] * mib / size;
+        const unsigned rolling = total_slots - tails[i];
+        const unsigned end = (100 * mib + size - 1) / size;
         unsigned slots = 2;
         while (cache.claim_piece(nullptr, 0, index))
-            assert(index == slots++);
-        assert(slots == capacities[i] * mib / size && slots <= 4096);
+        {
+            assert(index == (slots < rolling ? slots : end - tails[i] + slots - rolling));
+            ++slots;
+        }
+        assert(slots == total_slots && slots <= 4096);
         cache.reset();
     }
     // Disk Auto remains an eight-piece window; explicit cache budgets unchanged.
@@ -132,6 +139,67 @@ int main()
     }
     assert(std::filesystem::is_empty("download0") && std::filesystem::is_empty("usb1"));
     std::puts("Auto cache: byte-based RAM window, fixed slot cap, two-piece preload and unchanged disk defaults passed");
+
+    // Independent tail reservoir (2 MiB of a 16 MiB Auto RAM window).
+    // First two pieces still determine readiness; a tail-only peer does not
+    // start speculative work before them. The file's final piece can be
+    // requested immediately and must not overwrite useful head data.
+    constexpr unsigned span = 256 * kib;
+    constexpr unsigned pieces = 400;
+    constexpr unsigned head_slots = 56;
+    constexpr unsigned tail_start = 392;
+    assert(cache.open_cache(pieces * std::uint64_t(span), span));
+    unsigned char tail_only[pieces / 8]{};
+    tail_only[tail_start / 8] = 0xff;
+    assert(!cache.claim_piece(tail_only, sizeof tail_only, index));
+    std::vector<unsigned char> data(span, 0x69);
+    std::memcpy(data.data(), ebml, sizeof ebml);
+    assert(cache.claim_piece(nullptr, 0, index) && index == 0);
+    assert(cache.publish_piece(index, data.data(), data.size()) && !cache.can_start_mkv());
+    assert(!cache.claim_piece(tail_only, sizeof tail_only, index));
+    std::memset(data.data(), 0x29, data.size());
+    assert(cache.claim_piece(nullptr, 0, index) && index == 1);
+    assert(cache.publish_piece(index, data.data(), data.size()) && cache.can_start_mkv());
+    assert(cache.claim_piece(tail_only, sizeof tail_only, index) && index == tail_start);
+    auto *tail_buffer = cache.piece_buffer(index);
+    assert(tail_buffer);
+    std::memset(tail_buffer, 0xaa, span);
+    assert(cache.publish_piece(index, tail_buffer, span));
+    for (unsigned i = 2; i < head_slots; ++i)
+    {
+        assert(cache.claim_piece(nullptr, 0, index) && index == i);
+        assert(cache.publish_piece(index, data.data(), data.size()));
+    }
+    const auto tail_offset = std::uint64_t(pieces - 1) * span;
+    assert(cache.read(tail_offset, bytes, 1, count) == Stream::ReadResult::waiting);
+    assert(cache.claim_piece(nullptr, 0, index) && index == pieces - 1);
+    std::memset(data.data(), 0xbb, data.size());
+    assert(cache.publish_piece(index, data.data(), data.size()));
+    assert(cache.read(tail_offset, bytes, 1, count) == Stream::ReadResult::data && bytes[0] == 0xbb);
+    // The same EOF read previously evicted head piece 15 (399 % 64).
+    assert(cache.read(15ULL * span, bytes, 1, count) == Stream::ReadResult::data && bytes[0] == 0x29);
+    assert(cache.read(0, bytes, 4, count) == Stream::ReadResult::data &&
+           std::memcmp(bytes, ebml, sizeof ebml) == 0);
+    // Normal rolling eviction leaves the independent tail intact.
+    assert(cache.read(head_slots * std::uint64_t(span), bytes, 1, count) == Stream::ReadResult::waiting);
+    assert(cache.claim_piece(nullptr, 0, index) && index == head_slots);
+    assert(cache.publish_piece(index, data.data(), data.size()));
+    assert(cache.read(0, bytes, 1, count) == Stream::ReadResult::waiting);
+    assert(cache.read(tail_offset, bytes, 1, count) == Stream::ReadResult::data && bytes[0] == 0xbb);
+    assert(cache.read(tail_start * std::uint64_t(span), bytes, 1, count) == Stream::ReadResult::data &&
+           bytes[0] == 0xaa);
+    assert(cache.cached_bytes() == std::uint64_t(head_slots + 2) * span);
+    bool ram = false;
+    long long mapped = 0;
+    assert(cache.payload_location(ram, mapped) && ram && mapped == 16 * mib);
+    cache.reset();
+    // Whole-file Auto path must remain contiguous instead of reserving tail.
+    assert(cache.open_cache(10ULL * span, span));
+    for (unsigned i = 0; i < 10; ++i)
+        assert(cache.claim_piece(nullptr, 0, index) && index == i);
+    assert(!cache.claim_piece(nullptr, 0, index));
+    cache.reset();
+    std::puts("Auto tail: gated startup, idle-peer tail preload, exact seek priority and head/tail retention passed");
 
     std::memcpy(piece.data(), ebml, sizeof ebml);
     assert(!cache.open_cache(logical_size, 2 * piece_size, CacheStorage::ram, {8, 100, 0}));

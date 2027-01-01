@@ -160,6 +160,9 @@ private:
         SlotState state = SlotState::empty;
     };
     static constexpr unsigned slot_count = 4096;
+    // Reserve an optional independent tail range inside Auto's existing budget.
+    // Called with lock_ held (or before publishing the initial state).
+    unsigned cache_slot(std::uint32_t piece) const noexcept;
     bool allocate(std::size_t capacity, CacheStorage storage) noexcept;
     bool write_bytes(std::size_t offset, const void *data, std::size_t size) noexcept;
     bool read_bytes(std::size_t offset, void *data, std::size_t size) const noexcept;
@@ -174,6 +177,9 @@ private:
     std::uint64_t total_ = 0;
     std::uint32_t piece_size_ = 0;
     unsigned slots_active_ = 0;
+    unsigned rolling_slots_ = 0;
+    unsigned tail_slots_ = 0;
+    std::uint32_t tail_start_ = 0;
     unsigned read_ahead_slots_ = 0;
     unsigned preload_slots_ = 0;
     mutable pthread_mutex_t lock_ = PTHREAD_MUTEX_INITIALIZER;
