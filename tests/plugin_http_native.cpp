@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "plugin_http.hpp"
 #include "plugin_http_trace.hpp"
+#include "plugin_recent_year.hpp"
 #include "plugin_cookies.hpp"
 #include "diagnostics.hpp"
 #include <algorithm>
@@ -69,6 +70,16 @@ int sceHttpReadData(int,void *out,std::size_t size) {
 }
 }
 int main() {
+    using movian::plugins::recent_year::hint;
+    static_assert(hint(-1)==0&&hint(0)==0&&hint(1577836799LL)==0);
+    static_assert(hint(1798761600LL)==2026); // 2027-01-01 UTC
+    static_assert(hint(1799366399LL)==2026); // Jan 7 23:59:59
+    static_assert(hint(1799366400LL)==2027); // Jan 8 UTC
+    static_assert(hint(1709164800LL)==2024); // leap day
+    static_assert(hint(4133980800LL)==0); // 2101 outside bounds
+    assert(movian::plugins::recent_year::route("KinoZal.TV","KinoZal.TV:nfilms:"));
+    assert(!movian::plugins::recent_year::route("KinoZal.TV","KinoZal.TV:films:search"));
+    assert(movian::plugins::recent_year::version("0.1.7")&&!movian::plugins::recent_year::version("unknown"));
     movian::plugins::CookieJar jar{};
     constexpr char site[] = "https://mirror.example/top";
     char cookies[4096];

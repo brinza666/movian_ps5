@@ -9,6 +9,7 @@
     var consent = false;
     var loadOption = global.__movianLoadOption;
     var nativeHttp = global.__movianHttp;
+    var nativeRecentYear = global.__movianRecentYear;
     var nativeReadStore = global.__movianReadStore;
     var nativeSaveStore = global.__movianSaveStore;
     var nativeParseHtml = global.__movianParseHtml;
@@ -361,12 +362,26 @@
         try { version=JSON.parse(Plugin.manifest).version; } catch (_) { return url; }
         var old=version==='0.1.3.10'?'2021':version==='0.1.7'?'2026':'';
         if (!old || !/^https:\/\/[^/?#]+\/browse\.php\?/.test(url)) return url;
-        var now=new Date(), year=now.getFullYear();
-        if (year<2020 || year>2100) return url;
-        // Early January releases mostly still belong to the previous year.
-        if (now.getMonth()===0 && now.getDate()<=7) year--;
-        if (year<=Number(old)) return url;
-        return url.replace(new RegExp('([?&]d=)'+old+'(?=&|$)'), '$1'+String(year));
+        // Snapshot from native time() using bounded UTC arithmetic; never ask
+        // Duktape Date to enter its platform timezone/conversion callbacks.
+        var year=nativeRecentYear;
+        if (typeof year!=='number' || year<2020 || year>2100 ||
+            year!==(year|0) || year<=Number(old) || url.indexOf('#')>=0) return url;
+        // Strict empty query, exactly one year key. No dynamic regex, and no
+        // modification of explicitly searched years or other URL parameters.
+        var q=url.indexOf('?'), fields=url.slice(q+1).split('&'), idx=-1, search=0;
+        for(var i=0;i<fields.length;++i) {
+            if(fields[i].indexOf('s=')===0) {
+                if(fields[i]!=='s=' || ++search!==1) return url;
+            }
+            if(fields[i].indexOf('d=')===0) {
+                if(fields[i]!=='d='+old || idx!==-1) return url;
+                idx=i;
+            }
+        }
+        if(idx<0 || search!==1) return url;
+        fields[idx]='d='+String(year);
+        return url.slice(0,q+1)+fields.join('&');
     }
     function httpRequestSync(url, ctrl) {
         ctrl = ctrl || {};

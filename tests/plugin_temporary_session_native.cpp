@@ -3,6 +3,8 @@
 #include "plugins.hpp"
 #include "plugin_http.hpp"
 #include "plugin_temporary_session.hpp"
+#include "plugin_recent_year.hpp"
+#include "settings.hpp"
 #include <cassert>
 #include <cstdio>
 #include <cstring>
@@ -28,6 +30,11 @@ int movian::plugins::http_request(const char *url,bool,const Header *headers,int
     else if(!strcmp(url,"http://temp.invalid/plain"))expected="";
     else if(!strcmp(url,"https://other.invalid/cross"))expected="other=legacy";
     else if(!strcmp(url,"https://temp.invalid/redirect")){expected="qa=rotated";response.status=302;set="Location: https://other.invalid/cross\r\nSet-Cookie: extra=derived; Path=/\r\n";}
+    else if(!strncmp(url,"https://temp.invalid/browse.php?",sizeof("https://temp.invalid/browse.php?")-1)) {
+        const int hint=recent_year::hint(static_cast<std::int64_t>(time(nullptr)));
+        char want[128];snprintf(want,sizeof want,"https://temp.invalid/browse.php?s=&d=%d&w=3",hint>2021?hint:2021);
+        assert(!strcmp(url,want));expected="qa=temporary";
+    }
     assert(expected&&!strcmp(cookie,expected)); // No network, all destinations fixed.
     snprintf(response.headers,sizeof response.headers,"%sContent-Type: text/plain\r\n",set);
     constexpr char answer[]="fixture success";assert(capacity>=sizeof answer);
@@ -69,13 +76,18 @@ int main() {
     assert(bytes("download0/plugins-v23/bridge-b.stores/httpcookies").find("normal=server")!=std::string::npos);
     assert(temporary_cookie_bridge_import(k,origin,"qa=temporary",12,100,st)==ok);
     assert(kinozal_restore_session("https://temp.invalid/first")); // Synthetic exact match, no keyring read or request.
+    movian::settings::get().debug_log=true;
+    route(k,"nfilms:"); // Known version recent route, Date deliberately forbidden inside fixture.
     assert(!kinozal_restore_session("https://other.invalid/cross"));
     assert(!fs::exists("download0/plugins-v23/KinoZal.TV.stores"));
     assert(temporary_cookie_bridge_clear(a,origin,st)==ok&&!st.temporary_active);route(a,"legacy");
     const auto log=bytes("download0/plugin-http.log");
     assert(log.find("qa=temporary")==std::string::npos&&log.find("qa=rotated")==std::string::npos&&log.find("extra=derived")==std::string::npos);
-    assert(requests==12);
+    for(const char *stage:{"route-js-begin","native-http-entry","before-restore","after-restore","before-session","after-session","route-js-return","route-page-return"})
+        assert(log.find(std::string("plugin recent stage=")+stage)!=std::string::npos);
+    assert(log.find("https://temp.invalid/browse.php")==std::string::npos);
+    assert(requests==13);
     temporary_cookie_bridge_clear_all();
     assert(temporary_cookie_bridge_status(k,origin,st)==ok&&!st.temporary_active);
-    puts("Temporary native-host API and Duktape HTTP: rotation, redacted JS headers, explicit header, HTTPS scope/redirect, legacy jar unchanged, clear and auto-login matching passed");
+    puts("Temporary native-host API and Duktape HTTP: rotation, redacted JS headers, explicit header, HTTPS scope/redirect, legacy jar unchanged, clear, auto-login matching and native recent-year hint passed");
 }

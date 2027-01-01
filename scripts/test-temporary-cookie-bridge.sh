@@ -36,8 +36,10 @@ for ident,name in [('bridge-a','bridge-a.zip'),('bridge-b','bridge-b.zip'),('Kin
         headers={'Cookie':'explicit=only'} if route=='explicit' else {}
         assertion="if(!r.headers_lc['set-cookie'])throw new Error('missing legacy cookie header');" if route=='legacy-write' else "if(r.headers_lc['set-cookie']||r.headers_lc['set-cookie2'])throw new Error('unexpected cookie header');"
         source+= "new page.Route("+json.dumps(ident+':'+route)+",function(p){var r=http.request("+json.dumps(url)+",{headers:"+json.dumps(headers)+"});"+assertion+"p.type='directory';p.appendItem('fixture:done','directory',{title:String(r)});});\n"
+    if ident=='KinoZal.TV':
+        source+="new page.Route('KinoZal.TV:nfilms:',function(p){Date=function(){throw new Error('Date forbidden');};var r=http.request('https://temp.invalid/browse.php?s=&d=2021&w=3');p.type='directory';p.appendItem('fixture:done','directory',{title:String(r)});});\n"
     with zipfile.ZipFile(name,'w') as archive:
-        archive.writestr('plugin.json',json.dumps(dict(id=ident,title=ident,version="1",apiversion=2,file="main.js",type="ecmascript")))
+        archive.writestr('plugin.json',json.dumps(dict(id=ident,title=ident,version="0.1.3.10" if ident=='KinoZal.TV' else "1",apiversion=2,file="main.js",type="ecmascript")))
         archive.writestr('main.js',source)
 PY
 timeout 15s ./fixture

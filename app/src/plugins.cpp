@@ -5,6 +5,7 @@
 #include "fs.hpp"
 #include "plugin_http.hpp"
 #include "plugin_http_trace.hpp"
+#include "plugin_recent_year.hpp"
 #include "plugin_cookies.hpp"
 #include "plugin_cookie_bridge.hpp"
 #include "plugin_temporary_session.hpp"
@@ -45,6 +46,7 @@ struct PluginBudget
     std::uint64_t deadline;
     std::size_t used = 0;
     unsigned requests = 0;
+    bool trace_recent=false;
     char plugin_id[64]{};
     void *archive = nullptr;
 };
@@ -722,8 +724,20 @@ int session_request(const char *id, const char *url, bool post, Header *headers,
     return rc;
 }
 
+void recent_stage(const PluginBudget &budget,const char *stage,int rc=0) noexcept
+{
+    if(!budget.trace_recent||!settings::get().debug_log)return;
+    if(auto *log=std::fopen(MOVIAN_DOWNLOAD0 "/plugin-http.log","a")) {
+        std::fprintf(log,"plugin recent stage=%s request=%u rc=%d\n",stage,budget.requests,rc);
+        std::fclose(log);
+    }
+}
 duk_ret_t request_http(duk_context *ctx)
 {
+    duk_memory_functions mem{};
+    duk_get_memory_functions(ctx,&mem);
+    auto &budget=*static_cast<PluginBudget *>(mem.udata);
+    recent_stage(budget,"native-http-entry");
     const char *url = duk_require_string(ctx, 0);
     const bool post = duk_get_boolean(ctx, 1);
     duk_size_t length = 0;
@@ -747,9 +761,6 @@ duk_ret_t request_http(duk_context *ctx)
             // Keep the strings rooted across the call.
         }
     }
-    duk_memory_functions mem{};
-    duk_get_memory_functions(ctx, &mem);
-    auto &budget = *static_cast<PluginBudget *>(mem.udata);
     const bool kinozal = !std::strcmp(budget.plugin_id, kinozal_id);
     // KinoZal 0.1.3.10's Films route runs two loaders with three GETs each.
     const unsigned request_limit = kinozal ? 6 : 4;
@@ -764,9 +775,13 @@ duk_ret_t request_http(duk_context *ctx)
     HttpResponse response;
     // Count session restoration and the page fetch as HTTP wait time.
     const auto started = monotonic_ms();
+    recent_stage(budget,"before-restore");
     const bool restored=kinozal&&kinozal_restore_session(url);
+    recent_stage(budget,"after-restore",restored?1:0);
     http_trace::Session trace{};
+    recent_stage(budget,"before-session");
     const int rc = session_request(budget.plugin_id,url,post,headers,count,payload,length,body,capacity,response,nullptr,true,&trace);
+    recent_stage(budget,"after-session",rc);
     const auto elapsed = monotonic_ms() - started;
     budget.deadline += elapsed;
     if (kinozal)
@@ -804,8 +819,10 @@ duk_ret_t request_http(duk_context *ctx)
     return 1;
 }
 
-void install_bindings(duk_context *ctx)
+void install_bindings(duk_context *ctx,int year_hint)
 {
+    duk_push_int(ctx,year_hint);
+    duk_put_global_string(ctx,"__movianRecentYear");
     duk_push_string(ctx, kinozal_primary_host);
     duk_put_global_string(ctx, "__movianKinozalPrimaryHost");
     duk_push_c_function(ctx, load_option, 1);
@@ -1248,7 +1265,9 @@ bool open(const Plugin &plugin, const char *url, Page &page, char *error, int ca
         archive.remember(plugin.archive);
         engine.budget.archive = &archive;
     }
-    install_bindings(ctx);
+    engine.budget.trace_recent=recent_year::route(checked.id,url)&&recent_year::version(checked.version);
+    const int year_hint=engine.budget.trace_recent?recent_year::hint(static_cast<std::int64_t>(time(nullptr))):0;
+    install_bindings(ctx,year_hint);
     if (!evaluate(ctx, bootstrap, error, capacity))
         return false;
     engine.budget.deadline = monotonic_ms() + 300;
@@ -1274,7 +1293,11 @@ bool open(const Plugin &plugin, const char *url, Page &page, char *error, int ca
         return false;
     duk_get_global_string(ctx, "openPluginPage");
     duk_push_string(ctx, url ? url : "");
-    const bool page_ok=duk_pcall(ctx,1)==DUK_EXEC_SUCCESS && duk_safe_call(ctx,read_page,&page,1,1)==DUK_EXEC_SUCCESS;
+    recent_stage(engine.budget,"route-js-begin",year_hint?1:0);
+    const int js_rc=duk_pcall(ctx,1);
+    recent_stage(engine.budget,"route-js-return",js_rc);
+    const bool page_ok=js_rc==DUK_EXEC_SUCCESS && duk_safe_call(ctx,read_page,&page,1,1)==DUK_EXEC_SUCCESS;
+    recent_stage(engine.budget,"route-page-return",page_ok?0:1);
     if(settings::get().debug_log) {
         unsigned stream=0, directory=0;
         for(int i=0;i<page.count;++i){stream+=!std::strcmp(page.items[i].type,"stream")||!std::strcmp(page.items[i].type,"video");directory+=!std::strcmp(page.items[i].type,"directory");}
