@@ -184,11 +184,11 @@ with an isolated fixture. These are independent acceptance tests for each row.
 | S016 | Video → Step when seeking backward | Implemented PS5 presets with inherited shared step; host persistence test passed. Console acceptance and exact desktop parity pending. |
 | S017 | Video → Step when seeking forward | Implemented PS5 presets with inherited shared step; host persistence test passed. Console acceptance and exact desktop parity pending. |
 | S018 | Video → Up / Down during video playback controls | Implemented PS5 legacy seek and Master volume choices; persistence and bounded volume host-tested. Per-file volume and channel +/- remain pending. |
-| S019 | Video → Video zoom | number: observe, exercise consumer, reset/reopen |
-| S020 | Video → Vertical scale | number: observe, exercise consumer, reset/reopen |
-| S021 | Video → Vertical pan | number: observe, exercise consumer, reset/reopen |
-| S022 | Video → Horizontal scale | number: observe, exercise consumer, reset/reopen |
-| S023 | Video → Horizontal pan | number: observe, exercise consumer, reset/reopen |
+| S019 | Video → Video zoom | Bounded global 50–150% presets; both playback engines use the common compositor. Live adjustment/reset; geometry/persistence host-tested. Console pending. |
+| S020 | Video → Vertical scale | Independent 50–150% relative fitted height, clipped to viewport; live adjustment and persisted settings. Console pending. |
+| S021 | Video → Vertical pan | Bounded ±20% of original viewport height; live adjustment and persisted setting. Console pending. |
+| S022 | Video → Horizontal scale | Independent 50–150% relative fitted width, clipped to viewport; live adjustment and persisted settings. Console pending. |
+| S023 | Video → Horizontal pan | Bounded ±20% viewport width; live adjustment and persisted setting. Console pending. |
 | S024 | Video → Stretch video to widescreen | toggle: observe, exercise consumer, reset/reopen |
 | S025 | Video → Stretch video to fullscreen | toggle: observe, exercise consumer, reset/reopen |
 | S026 | Video → Video frame interpolation | toggle: observe, exercise consumer, reset/reopen |
@@ -249,7 +249,7 @@ with an isolated fixture. These are independent acceptance tests for each row.
 | S081 | Look and feel → Font and icon size | number: observe, exercise consumer, reset/reopen |
 | S082 | Look and feel → Interface horizontal shrink | number: observe, exercise consumer, reset/reopen |
 | S083 | Look and feel → Interface vertical shrink | number: observe, exercise consumer, reset/reopen |
-| S084 | Look and feel → Wrap when reaching beginning/end of lists | toggle: observe, exercise consumer, reset/reopen |
+| S084 | Look and feel → Wrap when reaching beginning/end of lists | M7-default On; supported media list (not grid), settings category/row, plugin/torrent and player track/settings lists. Single-step wrap or clamp; page/grid/value edits remain bounded. Host navigation/persistence tested; console pending. |
 | S085 | Look and feel → Emulate Up/Down buttons with mouse wheel | toggle: observe, exercise consumer, reset/reopen |
 | S086 | Look and feel → Loading Indicator | select: observe, exercise consumer, reset/reopen |
 | S087 | Look and feel → Custom background image | text: observe, exercise consumer, reset/reopen |

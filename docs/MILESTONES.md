@@ -64,3 +64,11 @@ Fresh official M7 7.0.273 was run offline in a private Ubuntu environment. Obser
 | C04 / S079 | Ignore leading case-insensitive English “The ” in media filename ordering. Preserve displayed names/paths, ties, folder priority and date ordering. Local bounded-directory and persistence regression; isolated FTP service fixture passed cached-listing refresh, and optional SMB2/FTP fixture extended (SMB2 pending). |
 
 Batch B acceptance on the separate private console build based on the private baseline: master volume 100→95→100 during local HEVC fixture, mode and 32 MiB RAM cache setting persisted across restart, empty-cache clear action clicked; actual inactive cache eviction is host-only. All original preferences restored. Not evidence of an exact public binary or all desktop features.
+
+## Working batch D — live video geometry and navigation
+| Task | Status / acceptance |
+| --- | --- |
+| D04 / S019–S023 | Global zoom, independent axis scales and vertical/horizontal pan; applied by the common compositor for hardware/software playback. In-player Video adjustments panel changes the displayed picture during playback, with single reset restoring fitted geometry. Host geometry, extreme input, persistence and reset regression passed; target visual acceptance pending. |
+| D05 / S084 | M7-default list wrapping; supported media, settings, plugin/torrent and player lists honor On/Off while grid and page jumps remain bounded. Host regression covers first/last, empty/single row, section skipping and persistence; target UI pending. |
+
+Batch C private console acceptance: default banner/title rendered; Title Off hid only automatic title, AAC track/status appeared, duration Off hid automatic overlay while manual controls remained accessible. Local disposable filename sort changed order and restored. All four settings survived restart, original values restored. This is separate from exact public build; timer boundaries were host-tested and subtitle/SMB2 rendering remain pending.
