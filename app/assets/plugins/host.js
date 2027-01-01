@@ -300,6 +300,37 @@
                         detail: String(choices[index][1])});
     }
 
+    // API-v2 globalSettings.createInt. A controller activation cycles the
+    // declared bounded integer range; the same existing option assignment
+    // persists the selected value and the plugin's next VM invokes callback.
+    // No arrays proportional to the range, no native filesystem APIs.
+    function integerOption(id, title, initial, min, max, step, unit, changed, items) {
+        function int32(value) {
+            return typeof value === 'number' && isFinite(value) &&
+                Math.floor(value) === value && value >= -2147483648 && value <= 2147483647;
+        }
+        if (typeof id !== 'string' || !/^[A-Za-z0-9_.-]{1,63}$/.test(id) ||
+            id === '.' || id === '..' || !int32(initial) || !int32(min) ||
+            !int32(max) || !int32(step) || step <= 0 || min > max)
+            throw new Error('Invalid plugin integer setting');
+        var value = Math.max(min, Math.min(max, initial));
+        var stored = loadOption(id);
+        if (typeof stored === 'string' && /^-?[0-9]{1,10}$/.test(stored)) {
+            var n = Number(stored);
+            if (int32(n) && n >= min && n <= max) value = n;
+        }
+        if (typeof changed === 'function') changed(value);
+        if (items.length >= 16) return;
+        var detail = String(value) + (unit === undefined || unit === null || unit === ''
+            ? '' : ' ' + richText(unit).slice(0, 40));
+        if (min === max) {
+            items.push({title: richText(title), type: 'notice', url: '', detail: detail});
+            return;
+        }
+        var next = value >= max ? min : Math.min(max, value + step);
+        items.push({title: richText(title), type: 'option', url: id + '=' + next, detail: detail});
+    }
+
     function query(values) {
         if (typeof values === 'string') return values;
         return Object.keys(values || {}).map(function (key) {
@@ -410,6 +441,9 @@
         },
         createMultiOpt: function (id, title, choices, changed) {
             multiOption(id, title, choices, changed, options, 'option');
+        },
+        createInt: function (id, title, initial, min, max, step, unit, changed) {
+            integerOption(id, title, initial, min, max, step, unit, changed, options);
         }
     };
 

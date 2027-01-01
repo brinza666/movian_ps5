@@ -24,6 +24,10 @@ command -v "$node" >/dev/null || { echo "Node.js required for plugin checks. Set
 "$node" tests/plugin_http_callbacks.js
 "$node" tests/plugin_kvstore.js
 "$node" tests/plugin_page_model.js
+"$node" tests/plugin_integer_setting.js
+if [[ -n ${MOVIAN_HOST_PLUGIN_HEADERS:-} ]]; then
+    bash scripts/test-plugin-integer-setting.sh
+fi
 
 echo "[self-check] Building host fixtures with $jobs jobs"
 fixture_make=(make --no-print-directory -f scripts/self-check.mk out="$scratch")
