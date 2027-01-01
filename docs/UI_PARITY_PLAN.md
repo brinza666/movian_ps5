@@ -112,3 +112,21 @@ pause/resume and cancelling seek preview retained the position. A straight
 run delivered all 288,768 PCM frames, zero drops. A paused run submitted
 244,736 of 288,768 decoded PCM frames (existing pause queue clear accounts
 for some loss; further pause/audio continuity investigation pending).
+
+### Stage 5 choice dialogs and pause continuity
+The opt-in M7 appearance now includes bounded scrolling choice dialogs
+(up to ten visible rows), explicit saved-versus-preview values, numeric
+slider endpoints, and pending states. The host test reached all 13 disk
+cache choices, canceled without mutation, committed and reloaded a fixture
+value, and restored it. Native RAM cache choices and the 4–32 peer-request
+slider were previewed then canceled; saved Auto and 16 remained unchanged.
+Tracker protocol and remote-control setting labels show the actual values.
+
+The separate pause fix preserves queued PCM and playback counters (the old
+clear reset both) and pauses new decoder work at packet boundaries.
+Host sample-order tests pass. Native 1080p HEVC paused picture was
+pixel-identical during the pause; after seek preview cancel/resume,
+all 288,768 PCM frames were decoded and submitted, zero ring drops,
+180 hardware video frames, EOF. Paused committed seek also resumed and
+reached EOF without stalling; exact seek landing still needs dedicated
+keyframe/PTS testing. No claim of audibility from counters alone.

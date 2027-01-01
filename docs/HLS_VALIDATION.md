@@ -100,3 +100,16 @@ frames and 193,536 PCM frames at 48 kHz, clean EOF. Next test that private
 audio-only path on the console, without video or AudioOut; then identify
 remaining differences. Restore guard after every probe; no claim that
 full TS HLS playback is working.
+
+## TS native audio-only differential
+An isolated diagnostic added AAC decode and stereo float resampling (48 kHz)
+to the successful stream-info packet-only probe. No application video decoder,
+hardware picture, AudioOut or external provider traffic. PS5 open and
+stream-info returned success, AAC decoder open returned 0, all 309 packets
+(120 video and 189 audio), 189 decoded AAC frames and 193,536 resampled
+PCM frames completed, then decoder/resampler and demux cleanup reached EOF.
+Exactly three GETs for the owned synthetic fixture, same process survived.
+This narrows the prior playback failure further; thread ownership, video
+decode/BSF, output and timing integration remain unverified. Next isolate
+opening from reading across the actual thread boundary before a combined
+playback attempt. Normal guarded build restored after this one-run test.
