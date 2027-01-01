@@ -51,6 +51,7 @@ fi
 (mkdir -p "$scratch/profile-work" && cd "$scratch/profile-work" && ../profile-reset)
 "$scratch/stpp-server"
 timeout 15s python3 tests/listener_ports.py "$scratch/listener-ports"
+(mkdir -p "$scratch/discovery-work" && cd "$scratch/discovery-work" && timeout 10s ../network-discovery)
 starter=${PS5_STARTER:-$HOME/work/ps5-homebrew-starter}
 if [[ -f $starter/kit/tests/test_elevation.cpp ]]; then
     python3 tests/title_access_client.py "$starter" "$scratch" "${CXX:-c++}"

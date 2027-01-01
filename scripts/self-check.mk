@@ -23,6 +23,7 @@ $(out)/$(1).obj/%.o: %.cpp
 endef
 
 $(eval $(call program,listener-ports,tests/listener_ports.cpp app/src/network.cpp app/src/network_ftp_server.cpp app/src/fs.cpp app/src/diagnostics.cpp,$(host) -pthread))
+$(eval $(call program,network-discovery,tests/network_discovery.cpp app/src/network_discovery.cpp app/src/network.cpp app/src/network_ftp_server.cpp app/src/fs.cpp app/src/diagnostics.cpp,$(host) -DMOVIAN_DISCOVERY_TEST -pthread))
 $(eval $(call program,plugin-uninstall,tests/plugin_uninstall.cpp,$(host)))
 $(eval $(call program,cookie-bridge,tests/plugin_cookie_bridge.cpp,$(host) -pthread))
 $(eval $(call program,profile-reset,app/src/profile_reset.cpp app/src/title_access_io.cpp app/src/fs.cpp tests/profile_reset.cpp,$(host)))

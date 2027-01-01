@@ -17,6 +17,7 @@
 #include "avdec.hpp"
 #include "fs.hpp"
 #include "network.hpp"
+#include "network_discovery.hpp"
 #include "network_runtime.hpp"
 #include <cerrno>
 #include "hwdec.h"
@@ -184,6 +185,7 @@ enum class Overlay
     browser_choice,
     menu_info,
     home_network,
+    service_discovery,
     network_login,
     torrent_settings,
     item,
@@ -1986,6 +1988,9 @@ void draw_home(screen::Canvas &c) noexcept
 }
 
 stpp::Discovery g_scan;
+network::ServiceDiscovery g_service_scan;
+network::DiscoveredService g_service_choice{};
+int g_service_row=0;
 stpp::Peer g_peer, g_selected_peer;
 const char *g_scan_status = "Triangle to find a Movian peer";
 
@@ -1993,7 +1998,7 @@ const char *network_rows[] = {"Address", "Username", "Password", "Domain", "Open
 void draw_home_network(screen::Canvas &c) noexcept
 {
     c.rect(0,90,screen::width,918,Color::bg,225);
-    c.round_rect(360,210,1200,650,18,Color::surface2);
+    c.round_rect(360,210,1200,750,18,Color::surface2);
     c.text(410.f,270.f,"Local network",font::semibold,36,Color::text);
     char label[128];
     snprintf(label,sizeof label,"Server %d of %d   Left / Right changes server",g_network_slot+1,network::max_connections);
@@ -2013,8 +2018,27 @@ void draw_home_network(screen::Canvas &c) noexcept
                  g_peer.name,g_peer.url);
     }
     c.text(420.f,759.f,g_peer.port ? label : g_scan_status,font::regular,23,Color::accent);
-    c.text(410.f,797.f,"smb2://server/share   or   ftp://server:port/folder",font::regular,22,Color::muted);
-    c.text(410.f,831.f,"Cross edit / open    Circle back    Login details are saved on this title",font::regular,21,Color::muted);
+    if(g_network_row==7)c.round_rect(395,784,1130,56,8,Color::hover);
+    c.text(420.f,821.f,"Discover advertised SMB / FTP servers",font::medium,25,Color::text);
+    c.text(410.f,872.f,"smb2://server/share   or   ftp://server:port/folder",font::regular,22,Color::muted);
+    c.text(410.f,907.f,"Cross edit / open    Circle back    Login details are saved on this title",font::regular,21,Color::muted);
+}
+
+void draw_service_discovery(screen::Canvas &c) noexcept
+{
+    c.rect(0,90,screen::width,918,Color::bg,225);
+    c.round_rect(360,210,1200,720,18,Color::surface2);
+    c.text(410.f,270.f,"SMB / FTP discovery",font::semibold,36,Color::text);
+    c.text(410.f,320.f,g_service_scan.active()?"Seeking DNS-SD advertisements…":g_service_scan.failed()?"Discovery unavailable. Triangle retry":g_service_scan.count()?"Advertised, not yet authenticated or connected":"No advertisements found; manual address remains available",font::regular,24,Color::muted);
+    const int first=std::max(0,g_service_row-6);
+    for(int i=first;i<g_service_scan.count()&&i<first+7;++i){
+        const auto &service=g_service_scan.result(i);const int y=355+(i-first)*62;
+        if(i==g_service_row)c.round_rect(395,y,1130,56,8,Color::hover);
+        char label[160],shown[160];std::snprintf(label,sizeof label,"%s  %s  %s:%u",service.protocol==network::ServiceProtocol::smb?"SMB":"FTP",service.name,service.host,service.port);
+        c.text(420.f,float(y+37),fit(label,1060,shown,sizeof shown,font::regular,25),font::regular,25,Color::text);
+    }
+    c.text(410.f,825.f,"Cross select (SMB: enter share name)    Triangle retry    Circle back",font::regular,22,Color::muted);
+    c.text(410.f,862.f,"Only IPv4 mDNS-advertised services. Other servers can be added manually.",font::regular,22,Color::muted);
 }
 
 void draw_network_login(screen::Canvas &c) noexcept {
@@ -5437,6 +5461,24 @@ bool handle_overlay(unsigned pressed) noexcept
         }
         return true;
     }
+    if(g_overlay==Overlay::service_discovery){
+        if(pressed&(pad::circle|pad::options)){g_service_scan.cancel();g_overlay=Overlay::home_network;}
+        else if(pressed&pad::triangle){g_service_row=0;(void)g_service_scan.start();}
+        else if(pressed&pad::up)g_service_row=std::max(0,g_service_row-1);
+        else if(pressed&pad::down)g_service_row=std::min(std::max(0,g_service_scan.count()-1),g_service_row+1);
+        else if((pressed&pad::cross)&&g_service_scan.count()){
+            g_service_choice=g_service_scan.result(std::clamp(g_service_row,0,g_service_scan.count()-1));
+            g_service_scan.cancel();
+            if(g_service_choice.protocol==network::ServiceProtocol::smb){
+                if(keyboard::open("SMB share name","Enter a share advertised by your server","",120,false))g_network_keyboard=20;
+            }else{
+                const int slot=network::add_discovered(g_service_choice,nullptr);
+                if(slot<0)screen::notify("Could not save server; check available slots");
+                else {g_network_slot=slot;g_network_row=0;g_overlay=Overlay::home_network;}
+            }
+        }
+        return true;
+    }
     if (g_overlay == Overlay::home_network)
     {
         if(pressed & (pad::circle|pad::options)) {
@@ -5455,7 +5497,8 @@ bool handle_overlay(unsigned pressed) noexcept
         else if(pressed & (pad::left|pad::right))
             g_network_slot=(g_network_slot+(pressed&pad::left?network::max_connections-1:1))%network::max_connections;
         else if(pressed & pad::up) g_network_row=std::max(0,g_network_row-1);
-        else if(pressed & pad::down) g_network_row=std::min(6,g_network_row+1);
+        else if(pressed & pad::down) g_network_row=std::min(7,g_network_row+1);
+        else if((pressed&pad::cross)&&g_network_row==7){g_service_row=0;g_scan.cancel();g_overlay=Overlay::service_discovery;(void)g_service_scan.start();}
         else if ((pressed & pad::cross) && g_network_row == 6) {
             if (g_peer.port) {
                 g_selected_peer = g_peer;
@@ -5635,6 +5678,7 @@ bool handle_overlay(unsigned pressed) noexcept
 
 bool update_local() noexcept
 {
+    if(g_service_scan.active()&&g_overlay!=Overlay::service_discovery)g_service_scan.cancel();
     if(network::poll()) {
         g_videos_dirty=true;
         if (g_plugin_import && g_zip_depth && network::is_path(g_zip_stack[g_zip_depth].path))
@@ -5690,6 +5734,14 @@ bool update_local() noexcept
     if(g_network_keyboard>=0) {
         const auto state=keyboard::poll();
         if(state==keyboard::State::open) return (player::active() && player::tick()) || page_ready || torrent_ready;
+        if(g_network_keyboard==20){
+            if(state==keyboard::State::accepted){
+                const int slot=network::add_discovered(g_service_choice,keyboard::text());
+                if(slot<0)screen::notify("Invalid share or no free server slot");
+                else {g_network_slot=slot;g_network_row=0;g_overlay=Overlay::home_network;}
+            }
+            keyboard::clear();g_network_keyboard=-1;return true;
+        }
         if(state==keyboard::State::accepted) {
             const char *text=keyboard::text();
             auto &c=g_network_keyboard>=10?g_login_draft:network::config().connections[g_network_slot];
@@ -5880,6 +5932,7 @@ bool update_local() noexcept
 
     if (g_overlay != Overlay::none)
     {
+        if(g_overlay==Overlay::service_discovery)dirty=g_service_scan.poll()||dirty;
         if (g_overlay == Overlay::home_network) {
             const auto result = g_scan.poll(g_peer);
             if (result != stpp::Discovery::Result::pending) {
@@ -6167,6 +6220,8 @@ void draw(screen::Canvas &canvas) noexcept
         draw_resume_prompt(canvas);
     else if (g_overlay == Overlay::home_network)
         draw_home_network(canvas);
+    else if(g_overlay==Overlay::service_discovery)
+        draw_service_discovery(canvas);
     else if (g_overlay == Overlay::network_login)
         draw_network_login(canvas);
     else if (g_overlay == Overlay::torrent_settings)
